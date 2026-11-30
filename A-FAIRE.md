@@ -1,25 +1,29 @@
-# À faire — Memory Line (remis au propre le 30/11)
+# À faire — Memory Line (ménage du 30/11 au soir)
 
-Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mise en ligne de `main` (ou, exceptionnellement, d'une étiquette `prod-…` quand `main` contenait du travail non vérifié). L'historique et le détail de chaque travail sont dans `git log` et dans les commentaires du code (versions longues de ce fichier : `git show 93da4f0:A-FAIRE.md`, `git show 108d185:A-FAIRE.md`). Ce que Margaux doit faire de son côté, elle le sait : ce n'est pas suivi ici.
+Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mise en ligne de `main` (ou, exceptionnellement, d'une étiquette `prod-…` quand `main` contenait du travail non vérifié). L'historique et le détail de chaque travail sont dans `git log` et dans les commentaires du code (versions longues de ce fichier : `git show 5b09d99:A-FAIRE.md`, `git show 93da4f0:A-FAIRE.md`, `git show 108d185:A-FAIRE.md`).
 
-## 0. État au 30/11 après-midi
+## 0. État au 30/11 au soir
 
-- **En ligne** : étiquette `prod-30-11-aprem` (`32c3fbc`, 30/11 vers 14 h 30) = `dd2c0ef` (pixel Meta) + défilement infini de la page du stand (plus de plafond à 200 affiches) + **stand sans code** (adresse de la tablette inchangée `/?stand=<numéro>`) + **écran de veille vidéo** de la tablette (BO › Ventes stand › « Vidéos de la tablette », migration 0124). Faite depuis un arbre à part (`../ml-hotfix`) parce que `main` contenait du travail non vérifié.
-- **Sur `main`, vérifié, PAS en ligne** (part à la prochaine mise en ligne de `main`) :
-  - travail du 28/11 fini et relu (`1395354`) : « Gérer les cookies » + pas de bandeau à la tablette + en-tête 768–1280 px ; petits défauts du configurateur, emojis (avertissement non imprimable, ♥ ☀ ❄ en couleur) partout y compris photo IA et ciel ; BO « Tout traduire » d'une page ; pages légales et recherche en japonais et chinois (migration 0123, son `when` est repoussé après 0124 exprès) ; panier : rien pour un motif seul ; plein écran avec l'étape « Texte » à part sur toutes les affiches (3 étapes pour une affiche à un seul fond, accord d'Alexandra) ;
-  - recadrage de la photo avant l'affiche IA ; repères d'alignement « comme sur Canva » et boutons gauche/centre/droite quand on fait glisser une ligne (fenêtre photo IA) ;
-  - courrier des nouveautés envoyé à la boutique (copie à Alexandra) à chaque mise en ligne (§5) ;
-  - **mur de photos** : serveur fait (4 modèles en portrait, fond blanc par défaut, composition pleine définition, produit en brouillon par la migration 0125) ; la fenêtre et sa relecture sont EN COURS le 30/11 après-midi — vérifier qu'elles sont commitées avant de mettre en ligne.
+- **En ligne** : tout `main` (étiquette `prod-30-11-soir`, puis la mise en ligne de 20 h 15 : plus de case « Frais de port encaissés » aux ventes du stand). Tout le travail des 28-30/11 est en prod : cookies (« Gérer les cookies », pas de bandeau à la tablette), plein écran et étape « Texte » sur toutes les affiches, petits défauts du configurateur, BO « Tout traduire », pages légales et recherche en japonais et chinois, mur de photos, texte déplaçable, taille des personnages, défilement infini de la page du stand, stand sans code, écran de veille vidéo de la tablette, pixel Meta.
+- **En brouillon au BO, donc invisibles pour les clientes** (à publier quand Margaux le veut) : l'affiche du stand de Mulhouse (`mulhouse-marche-de-noel-affiche-personnalisee`, passée en brouillon le 28/11 à 10 h 09) et le mur de photos (`mur-de-photos` : vérifier son prix, repris de l'affiche photo, et lui mettre une image).
 - Marché de Noël de Mulhouse : du 20/11 au 27/12, 11 h – 20 h.
-- Abandonnés par Alexandra (ne plus proposer) : message rouge « crédit » ; lectures de contrôle des ventes du stand du 26/11 ; personnages refaits des affiches classiques (dossier supprimé, récupérable : `git checkout 3e005f2 -- travaux/personnages-unifies` ; **Alexandra fournira elle-même les nouveaux personnages**) ; retouche du chat de « Papa, trois enfants et un chat » ; essai réel de « Tout traduire » en local ; aperçu trop petit sur téléphone tenu en largeur ; mot de passe/jeton dans l'adresse de la tablette (risque d'intrusion accepté le 30/11 : « les gens connaissent pas l'url »).
+- **Vérifications** (Alexandra, 30/11 : « tu fais plus les vérifs tu fais minimum c moi qui teste tout côté front ») : compiler et tests rapides seulement ; pas de parcours au navigateur ni d'agents de relecture. Alexandra teste le front.
+- Abandonnés (ne plus proposer) : message rouge « crédit » ; lectures de contrôle des ventes du stand du 26/11 ; personnages refaits des affiches classiques (Alexandra fournira elle-même les nouveaux personnages ; ancien travail récupérable : `git checkout 3e005f2 -- travaux/personnages-unifies`) ; retouche du chat de « Papa, trois enfants et un chat » ; essai réel de « Tout traduire » en local ; aperçu trop petit sur téléphone tenu en largeur ; mot de passe/jeton dans l'adresse de la tablette (risque accepté le 30/11).
 
-## 0.1 Ce qui RESTE
+## 0.1 Ce qui RESTE pour Claude (code)
 
-1. **Finir le mur de photos** (fenêtre + relecture), puis à la prochaine mise en ligne : Margaux publie le produit « Mur de photos » au BO, vérifie son prix (repris de l'affiche photo) et lui met une image. Plus tard, à la demande : paysage, réglages d'arrondi et d'espace, rouvrir un mur depuis le panier (les photos d'origine sont purgées après 6 h).
-2. **Mettre `main` en ligne** quand Alexandra le dit, avec le fichier `apps/api/nouveautes/<date>.md` (§5). Pendant l'ouverture du marché : seulement sur son « met en prod ».
-3. **Avec la copie de la prod (PC de la maison)** : refaire en vrai les parcours vérifiés le 30/11 sur base jetable ou réponses simulées (fiches produit, motifs du stand, ja/zh). Sur le PC du bureau, la base locale `memoryline-db` n'a pas les dernières migrations : les fiches produit locales répondent 503 tant qu'on ne les y passe pas.
-4. **Affiche du stand de Mulhouse, à décider** : brancher le contrôle serveur de la couleur du motif (`couleurDuMotifRefusee`, prêt et testé, PAS branché : « touche pas aux commandes ») ; la ligne 2 par défaut reste en français dans toutes les langues. Pendant le marché, masquer un motif plutôt que l'archiver.
-5. **Pixel Meta, à dire à Margaux** : dans Events Manager, DÉSACTIVER la « Correspondance avancée automatique » ; ne PAS ajouter aussi le pixel dans GTM. Limites connues : pas de Purchase pour un paiement confirmé plus tard (il faudrait l'API Conversions) ; GA4 reçoit les adresses à jeton dans page_location (à masquer dans GA4) ; gtm.js se charge avant l'accord (Consent Mode, à décider).
+1. **Défilement infini dans le BO** (30/11, « vérifie tous les écrans » : fait seulement pour la page du stand) : BO Clients (50 par page, API plafonnée à 200), BO IA (60, API à 200), BO Personnages (pages de 6), listes plafonnées par l'API (produits, menu, collections à 1 000 ; cartes cadeaux à 500 ; promotions à 60), `affiches-demo.ts` (`.limit(200)`), page des affiches du site (réglage « affiches par page »).
+2. **Page /mulhouse de la tablette** : sa grille montrait une collection de 80 affiches, pas seulement l'Alsace (Neuschwanstein). À regarder avec Margaux : elle remplace la grille au BO (Pages › mulhouse), ou une migration pose la liste de 64 (0101_page_mulhouse.sql).
+3. **Vitesse** : passe « 4G lente » ; relancer PageSpeed après le changement d'image de l'accueil (Alexandra la remplace elle-même). Au 17/11 : SEO, accessibilité et bonnes pratiques à 100, performance à 78.
+4. **Japonais et chinois, restes** : noms des pièces du module sans traduction au BO ; un texte ja/zh tapé sur l'affiche ne s'imprime pas (polices d'impression : après le marché).
+5. **À la demande seulement** : mur de photos en paysage, réglages d'arrondi et d'espace, rouvrir un mur depuis le panier ; « Reprendre les affiches de la page d'un stand » dans les affiches de démonstration ; idées en réserve (0.4).
+6. **En attente d'un autre** : import Shopify (les deux CSV d'Alexandra, § 4) ; « Continuer avec Google » (identifiant client de Margaux : origine `https://memoryline.fr`, redirection `https://memoryline.fr/api/compte/google/retour`, marche à suivre https://claude.ai/artifact/Nvgds4ofJy18vtSGZhVLZ8 ; code rangé, `git revert 4748977` pour le remettre ; `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` posés par Alexandra dans `~/memoryline/.env`, puis `docker compose -f docker-compose.prod.yml up -d --force-recreate api` ; phrase sur Google dans la page Confidentialité).
+
+## 0.1 bis À décider par Alexandra
+
+- Affiche du stand : brancher le contrôle serveur de la couleur du motif (`couleurDuMotifRefusee`, prêt et testé, PAS branché : « touche pas aux commandes ») ; la ligne 2 par défaut reste en français dans toutes les langues. Pendant le marché, masquer un motif plutôt que l'archiver.
+- Cookies : `gtm.js` se charge avant l'accord (Consent Mode de Google : rien ne mesure sans accord, mais le script est chargé).
+- Touchent aux commandes, donc seulement sur demande : la facture PDF retire les emojis ; la vignette d'aperçu reste sur le disque après qu'on retire l'article.
 
 ## 0.2 Règles
 
@@ -58,41 +62,24 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
 - **21/11** (Alexandra : « touche pas aux commandes ») : on ne touche à aucune commande, ni à leurs données, ni à leur logique, ni à la caisse. SAL-0006 : validée à 11 h 32 (29 €), rouverte, revalidée à 20 h 03 pour un autre client (35 €) ; la vente du matin reste hors des comptes, et une vente rouverte ne se referme pas d'elle-même. Écartées : trace de chaque suppression de vente ; suppression d'une vente payée seulement si annulée ou en test.
 
 ## 0.6 À faire avec Margaux
+
+- **Publier** au BO l'affiche du stand et le mur de photos quand elle le veut (0, « En brouillon »).
+- **Pixel Meta** : dans Events Manager, DÉSACTIVER la « Correspondance avancée automatique » ; ne PAS ajouter aussi le pixel dans GTM. Dans le Gestionnaire de publicités, chaque ensemble optimisé sur les conversions doit avoir « Site web », le pixel 1156538100082754 et l'évènement « Achat » (sinon erreur « Fenêtre d'attribution non valide… #1885533 ») ; si le pixel n'y apparaît pas, l'attribuer au compte publicitaire dans les paramètres de l'entreprise. Limites connues : pas de Purchase pour un paiement confirmé plus tard (il faudrait l'API Conversions) ; GA4 reçoit les adresses à jeton dans page_location (à masquer dans GA4).
 - **Vidéos de la tablette** : filmer 2-3 tutos (enregistrement d'écran, 20 à 40 s, sans son), les déposer au BO › Ventes stand, allumer l'interrupteur.
-- **Premier vrai essai de « Créer des fonds »** : vérifier que le modèle accepte plusieurs images et le format 1024 × 1536, juger le rendu « bâtiment / paysage », recaler le coût par image (0,25 € estimé, `ia.fondCoutParVersionCents`).
-- **Nettoyer les personnages de test en prod** (BO) : coiffure « TEST » de « Femme 2 », second fauteuil de « Femme fauteuil roulant », archiver « Femme test », « emond » et « ddd », rattacher leur décor aux 6 affiches grisées, imprimer une A4 d'essai en « Taille réelle ».
+- **Premier vrai essai de « Créer des fonds »** (BO › Atelier) : vérifier que le modèle accepte plusieurs images et le format 1024 × 1536, juger le rendu « bâtiment / paysage », recaler le coût par image (0,25 € estimé, `ia.fondCoutParVersionCents`).
+- **Nettoyer les personnages de test en prod** (BO), avant un lot de démo : coiffure « TEST » (position 503) liée à « Femme 2 » ; second fauteuil (accessoire 17) de « Femme fauteuil roulant » ; archiver « Femme test », « emond » et « ddd » ; rattacher leur décor aux 6 affiches grisées (COMPIÈGNE Beaux-monts, Beaux-monts sunset et Hotel de ville, CÔTE D'OPALE Plage #2, MONTAGNE Neige, PARIS Tour Eiffel sunset #1) ; imprimer une A4 d'essai en « Taille réelle ».
 
 ## 0.7 Restés ouverts
+
 - **Chiffres dans le PDF** (« ça met erreur, uniquement au téléchargement du PDF, pas avec toutes les polices ») : pas reproduit en local. Refaire le téléchargement qui échoue, PUIS lire les journaux de l'API de prod (accord d'Alexandra donné) avec le numéro de la commande.
-- **Ventes du stand disparues** : SAL-0002, 0003, 0004 et 0007 supprimées sans trace (SAL-0001 : vente d'essai, à sa demande). À voir avec Margaux ; SAL-0002 et 0003 se restaurent (sauvegarde « avant-restauration »), 0004 et 0007 sont perdues.
-
-## 2. Dans le code (Claude)
-
-- **Défilement infini sur les autres écrans** (30/11, « vérifie tous les écrans ») : fait seulement pour la page du stand. Repérés, non traités : BO Clients (50 par page, API plafonnée à 200), BO IA (60 par page, API à 200), BO Personnages (pages de 6), listes du BO limitées par l'API (produits, menu, collections à 1 000 ; cartes cadeaux à 500 ; promotions à 60), `affiches-demo.ts` (`.limit(200)`), page des affiches du site (réglage « affiches par page »).
-- **Affiches de démonstration (BO › Atelier)** : pas de « Reprendre les affiches de la page d'un stand » ; à ajouter si Margaux le demande (`api.stands()`, `api.page(id)`, `references` → `ex-<id>`).
-- **Page /mulhouse de la tablette** : elle montre une collection de 80 affiches, pas seulement l'Alsace. Soit Margaux remplace la grille dans BO › Pages › mulhouse, soit une migration (liste de 64 dans 0101_page_mulhouse.sql).
-- **Japonais et chinois, restes** : noms des pièces du module sans traduction au BO ; un texte ja/zh tapé sur l'affiche ne s'imprime pas (polices d'impression).
-- **Restes de la recette du 16-17/11** : la facture PDF retire les emojis ; la vignette d'aperçu reste sur le disque après qu'on retire l'article (touchent aux commandes : ne pas corriger sans demande).
-- **Chargements / PageSpeed** : passe « 4G lente » à faire ; relancer PageSpeed après le changement d'image de l'accueil (Alexandra remplace elle-même cette image). Au 17/11 : SEO, accessibilité et bonnes pratiques à 100 ; performance à 78.
-- **Import Shopify** : dès qu'Alexandra dépose les deux CSV (§4).
-- **« Continuer avec Google » (après le marché)** : Margaux crée l'identifiant client Google (https://claude.ai/artifact/Nvgds4ofJy18vtSGZhVLZ8) avec l'origine `https://memoryline.fr` et l'URI de redirection `https://memoryline.fr/api/compte/google/retour`. Le code est rangé (`git revert 4748977`) ; pour l'allumer : remettre le code, poser `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` dans `~/memoryline/.env` (Alexandra), puis `docker compose -f docker-compose.prod.yml up -d --force-recreate api`. Margaux ajoute la phrase sur Google à la page Confidentialité.
+- **Ventes du stand disparues le 21/11** : SAL-0002, 0003, 0004 et 0007 supprimées sans trace (SAL-0001 : vente d'essai, à sa demande). À voir avec Margaux ; SAL-0002 et 0003 se restaurent depuis la sauvegarde « avant-restauration » du 21/11 — les sauvegardes de la base sont gardées 14 jours : **plus possible après le 5/12 environ** ; 0004 et 0007 sont perdues.
 
 ## 3. Pour Alexandra
 
-- **Créer des fonds (BO › Atelier, 20/11), premier vrai essai avec Margaux** : en ligne depuis le 20/11 à 22 h 35 (migration `0111_fonds_ia`). Testé en local seulement avec le faux dessinateur (réglage `ia.fondBouchon` = 1, ignoré en production) : aucun vrai appel à OpenAI n'a encore été fait. Au premier essai : vérifier que la clé OpenAI de la prod accepte plusieurs images en entrée (photo + 2 décors d'exemple, ou version + photo en discussion) et la taille 1024 × 1536, juger le rendu avec le style « bâtiment / paysage » et, au besoin, retoucher la consigne propre aux fonds (écran, « Réglages des fonds »), puis caler le coût estimé par image (0,25 € par défaut) sur la facture OpenAI.
-- **Affiches de démonstration (20/11), avant de tirer le lot du marché** : l'outil est en ligne depuis le 20/11 (migration `0110_affiches_demo`, vérifié le 21/11). Dans le BO de la prod (constats faits sur les données locales, la prod peut différer) :
-  - **Personnages** : la coiffure position 503 « TEST », calée pour Femme 6 seulement, est aussi liée à Femme 2 (dos), sans calage : la retirer de Femme 2 ou lui donner un calage « hair:503 », puis renommer la pièce. « Femme fauteuil roulant » a l'accessoire 17 « Wheel Chair 1 », un second fauteuil par-dessus le sien : le lui retirer. Archiver les personnages d'essai : les trois « Femme test », « emond » et « ddd » (deux captures d'écran PNG que l'impression ne sait pas dessiner). Le tirage les écarte déjà (nom contenant « test » ou « essai », dessin qui n'est pas un SVG, tenue du BO gardée pour un « Fauteuil roulant »), mais le site les propose encore aux clients.
-  - **Décors** : une affiche sans décor rattaché, dont plusieurs décors de sa ville sont à égalité en tête de liste, reste grisée dans l'outil. En local : COMPIÈGNE Beaux-monts, Beaux-monts sunset et Hotel de ville, CÔTE D'OPALE Plage #2, MONTAGNE Neige, PARIS Tour Eiffel sunset #1. Rattacher son décor sur sa fiche : aujourd'hui, le site leur présélectionne le décor d'une autre affiche de la ville.
-  - **Impression** : une A4 d'essai sur l'imprimante de Margaux, en « Taille réelle », puis regarder les vignettes du lot avant d'imprimer le reste (« Refaire au hasard » pour une affiche ratée).
-- **Webhook Stripe live** : passer son URL à `https://memoryline.fr/api/payments/stripe/webhook` (Stripe ne suit pas les redirections), puis BO › Réglages › Paiements › « Vérifier ».
-- **Search Console** : propriété « Domaine » memoryline.fr (un TXT de plus dans la zone OVH, sans toucher au SPF) et plan du site. Ensuite, rejouer `node apps/web/scripts/verifier-anciennes-adresses.mjs https://memoryline.fr` et suivre les 404 (chaque ancienne adresse en 404 va dans BO › Redirections).
-- **Redirections Shopify** : admin Shopify › Contenu › Menus › Redirections d'URL › Exporter, puis BO › Boutique en ligne › Redirections › Importer.
-- **Stripe › Payment method domains** : ajouter memoryline.fr.
-- **À J+7 (24/11)** : ne pas détacher le domaine de Shopify avant. Ensuite, mettre le mot de passe sur la boutique Shopify ; sur le serveur, effacer `.env.avant-domaine` et les images `secours-{api,web,admin}:avant-domaine`.
-- **Sur le serveur** :
-  - `rm ~/.env` : un fichier parasite dans `/home/debian`, avec une ligne MAIL_FROM. Ce n'est pas celui de `~/memoryline` ;
-  - les vieilles copies du `.env`, avec d'anciens secrets : `.env.avant-20260929-135415`, `.env.avant-20260929-142119`, `.env.avant-bascule`, `.env.avant-jeu-essai`, `.env.avant-prod` (Claude ne touche pas aux `.env`) ;
-  - copier les sauvegardes hors du serveur au moins une fois par semaine (la dernière ligne de `sauvegarder.sh` donne la commande). `restaurer.sh` n'existe pas. Ne jamais restaurer une sauvegarde d'avant le vidage du 17/11 à 08 h 38.
+- **Webhook Stripe live** : son URL doit être `https://memoryline.fr/api/payments/stripe/webhook` (Stripe ne suit pas les redirections), puis BO › Réglages › Paiements › « Vérifier ». Et **Stripe › Payment method domains** : ajouter memoryline.fr. (Pas vérifiable d'ici : à cocher quand c'est fait.)
+- **Search Console** : propriété « Domaine » memoryline.fr (un TXT de plus dans la zone OVH, sans toucher au SPF) et plan du site ; puis `node apps/web/scripts/verifier-anciennes-adresses.mjs https://memoryline.fr` et chaque ancienne adresse en 404 dans BO › Redirections.
+- **Redirections Shopify** : PAS FAITES (1 seule redirection en prod le 30/11) : admin Shopify › Contenu › Menus › Redirections d'URL › Exporter, puis BO › Boutique en ligne › Redirections › Importer. Ensuite, mettre le mot de passe sur la boutique Shopify.
+- **Sauvegardes** : les copier hors du serveur au moins une fois par semaine (la dernière ligne de `sauvegarder.sh` donne la commande). `restaurer.sh` n'existe pas. Ne jamais restaurer une sauvegarde d'avant le vidage du 17/11 à 08 h 38.
 
 ## 4. Import de l'historique Shopify
 
@@ -121,14 +108,15 @@ L'import est prêt et sûr sur la base en service (`apps/api/scripts/import-hist
 **Mettre en ligne** (Git Bash, à la racine du dépôt ; seul ce qui est commité part) :
 ```
 rm -f ../memoryline-deploiement.tar ../memoryline-deploiement.tar.gz
-git -c core.autocrlf=false archive --format=tar -o ../memoryline-deploiement.tar HEAD -- . ':(exclude)data/memoryline-archive'
+git -c core.autocrlf=false archive --format=tar -o ../memoryline-deploiement.tar HEAD -- . ':(exclude)data/memoryline-archive' ':(exclude)travaux'
 tar --force-local -rf ../memoryline-deploiement.tar apps/api/fonts/AnotherShabby-Regular.ttf apps/web/public/fonts/AnotherShabby-Regular.ttf
 gzip -9 ../memoryline-deploiement.tar
 ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "uptime; free -m"
 scp -i ~/.ssh/memoryline_deploiement ../memoryline-deploiement.tar.gz debian@51.255.34.187:~/memoryline-deploiement.tar.gz
-ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "tar -xzf ~/memoryline-deploiement.tar.gz -C ~/memoryline apps/api/scripts/mettre-en-ligne.sh && bash ~/memoryline/apps/api/scripts/mettre-en-ligne.sh"
+ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "tar -xzf ~/memoryline-deploiement.tar.gz -C ~/memoryline apps/api/scripts/mettre-en-ligne.sh && bash ~/memoryline/apps/api/scripts/mettre-en-ligne.sh; rm -f ~/memoryline-deploiement.tar.gz"
 ```
 - `mettre-en-ligne.sh` fait la sauvegarde, la construction, les migrations et le redémarrage. Il efface aussi du serveur les fichiers retirés du dépôt.
+- `travaux/` (fichiers de travail, captures) ne part PAS sur le serveur depuis le 30/11 (exclu de l'archive et de `.dockerignore`) : le serveur n'en a pas besoin.
 - Avant chaque mise en ligne, écrire `apps/api/nouveautes/<date>.md` (ex. `2026-11-30-1430.md` ; tutoiement, sans jargon, ce qui change pour Margaux et ses clientes et où le trouver au BO) et le commiter : `mettre-en-ligne.sh` l'envoie à la boutique à la fin (30/11). Un fichier déjà envoyé à la main commence par `<!-- envoyé : 2026-11-30 -->`. Envoi à la main sur le serveur : `cd ~/memoryline && docker compose -f docker-compose.prod.yml exec -T api sh -c 'cd /app/apps/api && npx tsx scripts/envoyer-nouveautes.ts'` (`--essai` pour seulement voir le courrier).
 - Une page de maintenance s'affiche pendant environ 2 minutes. Ne pas lancer PageSpeed à ce moment-là : le 17/11, un SEO à 42 venait de là.
 - La clé `~/.ssh/memoryline_deploiement` est sur le PC du bureau. Sans elle (PC de la maison), on retire `-i …` et Alexandra tape elle-même le mot de passe.
@@ -153,6 +141,7 @@ ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "tar -xzf ~/memoryl
 - Journal de l'API : `docker compose -f docker-compose.prod.yml logs api`, dans `~/memoryline`.
 - Page de maintenance à la main : `touch ~/memoryline/maintenance/ACTIVE`, puis `rm`.
 - Lister les variables du `.env` sans les secrets : `grep -oE '^[A-Za-z_]+=' ~/memoryline/.env`.
+- Ménage du 30/11 (accord d'Alexandra) : plus de vieilles copies du `.env` (il ne reste que `.env` et `.env.example`), plus de `~/.env` parasite, plus d'images Docker `secours-*`, plus de `travaux/` ni de copies temporaires. 18 Go libres sur 40.
 - **Piège** : un copier-coller depuis une conversation change `www.memoryline.fr` en lien Markdown, jusque dans le `.env`. Contrôler avec `grep '^DOMAINE_WWW=' .env | tr '.' ' '`.
 
 **Règles**

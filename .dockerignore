@@ -17,3 +17,7 @@ data
 # Les sauvegardes du serveur : elles vivent à côté du projet, elles n'ont
 # rien à faire dans une image.
 sauvegardes
+
+# Les fichiers de travail (captures, essais) : ils restent dans le dépôt,
+# jamais sur le serveur ni dans une image (30/11).
+travaux
