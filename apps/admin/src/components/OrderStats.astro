@@ -76,11 +76,18 @@ const cartes = stats
             : 0,
         ),
       },
-      {
-        titre: "Frais de port encaissés",
-        valeur: formatPrice(stats.periode.portCents),
-        evo: evolution(stats.periode.portCents, stats.precedent.portCents),
-      },
+      // Pas aux ventes du stand (30/11, Alexandra : « tu peux enlever la colonne
+      // frais de port sur les commandes stands ») : on y repart avec son
+      // affiche, il n'y a jamais de port — la case disait toujours 0 €.
+      ...(channel === "salon"
+        ? []
+        : [
+            {
+              titre: "Frais de port encaissés",
+              valeur: formatPrice(stats.periode.portCents),
+              evo: evolution(stats.periode.portCents, stats.precedent.portCents),
+            },
+          ]),
       {
         // Le seul chiffre qui dit quoi FAIRE, là où les autres disent ce qui
         // s'est passé : les commandes payées qui restent à préparer.
@@ -157,7 +164,11 @@ function lienPeriode(jours: number): string {
       </span>
     </div>
 
-    <div class="grid gap-px overflow-hidden rounded-lg border border-bo-border bg-bo-border sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div
+      class={`grid gap-px overflow-hidden rounded-lg border border-bo-border bg-bo-border sm:grid-cols-2 lg:grid-cols-3 ${
+        cartes.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-6"
+      }`}
+    >
       {cartes.map((c) => (
         <div class="bg-bo-surface px-4 py-3">
           <div class="text-xs text-bo-muted">{c.titre}</div>
