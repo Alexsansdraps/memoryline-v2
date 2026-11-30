@@ -75,7 +75,7 @@ test(
     const [stand] = await db
       .insert(schema.stands)
       .values({
-        code: nouveauCode(),
+        code: nouveauCode(), // ne sert plus depuis le 30/11 (plus de code du stand), reste obligatoire
         nom: `TEST-A-IMPRIMER-${suffixe}`,
         ouvert: true,
         actif: true,
@@ -107,7 +107,7 @@ test(
     const valider = (cartId: string) =>
       app.request("/salon/commandes", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-salon-code": stand!.code },
+        headers: { "content-type": "application/json", "x-stand": String(stand!.id) },
         body: JSON.stringify({ cartId, name: "Essai À imprimer", email }),
       });
     const grouper = (action: string, liste: number[]) =>
@@ -301,7 +301,7 @@ test(
       assert.equal(((await res.json()) as { count: number }).count, 1);
       res = await app.request("/salon/commandes/rouvrir", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-salon-code": stand!.code },
+        headers: { "content-type": "application/json", "x-stand": String(stand!.id) },
         body: JSON.stringify({ cartId: p2.cartId, numero: numero2 }),
       });
       assert.equal(res.status, 200, await res.clone().text());

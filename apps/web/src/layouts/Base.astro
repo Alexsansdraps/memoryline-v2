@@ -757,13 +757,12 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
         window.addEventListener("pageshow", arrivePage);
       })();
     </script>
-    {/* Le code du stand, arrivé par l'adresse que donne le back-office
-        (« /?stand=1&code=… »). Il est rangé dans la tablette — c'est là que
-        la dernière étape le relit (CommandeStand.tsx) — puis retiré aussitôt
-        de la barre d'adresse : un code affiché devant le client, et gardé
-        dans l'historique d'une tablette qui passe de main en main, n'est plus
-        un code. Rien n'est vérifié ici : l'étape de validation le soumet au
-        stand avant de s'en servir. */}
+    {/* Plus de code du stand rangé dans la tablette (30/11, Alexandra :
+        « enlever le système de code de stand, c'est chiant et inutile ! »,
+        puis « non laisse l'url comme elle est en fait ») : l'adresse donnée
+        par le back-office reste « /?stand=<numéro> », gardée de page en page
+        ci-dessous ; les îlots envoient ce numéro en en-tête
+        (api-navigateur.ts, enteteNumeroStand). */}
     {/* Le mode stand vit dans l'adresse (?stand=1), sans cookie (17/11) :
         chaque lien et chaque formulaire de la page le garde, au moment où on
         le suit. Les îlots qui changent de page par programme passent par
@@ -838,23 +837,9 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
     {
       Astro.locals.stand && (
         <script is:inline>
-          (function () {
-            try {
-              var adresse = new URL(window.location.href);
-              var code = (adresse.searchParams.get("code") || "").trim();
-              if (!code) return;
-              localStorage.setItem("ml_salon_code", code);
-              adresse.searchParams.delete("code");
-              history.replaceState(
-                history.state,
-                "",
-                adresse.pathname + adresse.search + adresse.hash,
-              );
-            } catch (e) {
-              // Stockage refusé (navigation privée) : le code se saisira à la
-              // main, à la dernière étape.
-            }
-          })();
+          // L'ancien code du stand, retenu par la tablette jusqu'au 30/11 : il
+          // ne sert plus à rien (plus de code du stand), on l'efface.
+          try { localStorage.removeItem("ml_salon_code"); } catch (e) {}
         </script>
       )
     }
@@ -1671,6 +1656,19 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
       </div>
     </div>
 
+    {/* L'écran de veille vidéo de la tablette (30/11, Alexandra : « des
+        petites vidéos à mettre (sans son) avec comme un tuto tu vois, pour
+        que les gens regardent avant et quand ils touchent la tablette ça se
+        stoppe. Ca se remet au bout de 10 mn »). Au stand seulement, jamais
+        sur le site ; caché tant que lib/veille-stand.ts ne le lance pas, et
+        jamais lancé sans vidéo allumée (BO › Ventes stand). */}
+    {Astro.locals.stand && (
+      <div id="ml-veille" hidden aria-hidden="true">
+        <video muted playsinline disablepictureinpicture preload="auto" />
+        <p>{tr("stand.veille.toucher")}</p>
+      </div>
+    )}
+
     {/* La recherche instantanée : en-tête sur grand écran, plein écran sur
         téléphone. */}
     <script>
@@ -1678,6 +1676,8 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
       brancherRechercheInstantanee();
       import { signalerStandFerme } from "../lib/stand-etat.ts";
       void signalerStandFerme();
+      import { demarrerVeilleDuStand } from "../lib/veille-stand.ts";
+      void demarrerVeilleDuStand();
       import { brancherMotsDePasse } from "../lib/mots-de-passe.ts";
       brancherMotsDePasse();
     </script>

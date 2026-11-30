@@ -49,6 +49,7 @@ const API_URL =
 import {
   PUBLIC_API_URL,
   ajouterAuPanier,
+  enteteNumeroStand,
   enteteStand,
   getCartId,
   lirePanier,
@@ -1280,17 +1281,18 @@ export const browserApi = {
 /* ---------------------------------------------------------------------------
  * Stand de salon.
  *
- * Le code du stand voyage dans un EN-TÊTE, jamais dans l'adresse : l'URL
- * s'affiche en clair devant le client, et se retrouve dans l'historique du
- * navigateur comme dans les journaux du proxy.
+ * Plus de code du stand depuis le 30/11 (Alexandra : « enlever le système de
+ * code de stand, c'est chiant et inutile ! ») : chaque appel porte le numéro
+ * du stand de l'adresse de la tablette, en en-tête X-Stand (api-navigateur.ts,
+ * enteteNumeroStand). Rien à taper, rien à retenir.
  * ------------------------------------------------------------------------- */
 
 export interface EtatSalon {
   ouvert: boolean;
   evenement: string | null;
-  /** Le code présenté ouvre-t-il le stand ? Le code n'est jamais renvoyé. */
+  /** Le numéro de la tablette est-il celui d'un stand ouvert ? */
   autorise: boolean;
-  /** Le code est celui d'un stand fermé (salon.ts). */
+  /** Le numéro est celui d'un stand fermé (salon.ts). */
   standFerme?: boolean;
 }
 
@@ -1323,16 +1325,12 @@ export class ErreurSalon extends Error {
   }
 }
 
-async function salonFetch<T>(
-  chemin: string,
-  code: string | null,
-  corps?: unknown,
-): Promise<T> {
+async function salonFetch<T>(chemin: string, corps?: unknown): Promise<T> {
   const res = await fetch(`${PUBLIC_API_URL}${chemin}`, {
     method: corps ? "POST" : "GET",
     headers: {
       ...(corps ? { "Content-Type": "application/json" } : {}),
-      ...(code ? { "X-Salon-Code": code } : {}),
+      ...enteteNumeroStand(),
     },
     body: corps ? JSON.stringify(corps) : undefined,
   });
@@ -1350,14 +1348,12 @@ async function salonFetch<T>(
 }
 
 export const salonApi = {
-  etat: (code: string | null) => salonFetch<EtatSalon>("/salon/etat", code),
-  commander: (
-    code: string | null,
-    corps: { cartId: string; name: string; email: string },
-  ) => salonFetch<CommandeSalon>("/salon/commandes", code, corps),
+  etat: () => salonFetch<EtatSalon>("/salon/etat"),
+  commander: (corps: { cartId: string; name: string; email: string }) =>
+    salonFetch<CommandeSalon>("/salon/commandes", corps),
   /** Rouvre une vente tout juste validée : elle redevient le panier de la tablette. */
-  rouvrir: (code: string | null, corps: { cartId: string; numero: string }) =>
-    salonFetch<{ ok: true }>("/salon/commandes/rouvrir", code, corps),
+  rouvrir: (corps: { cartId: string; numero: string }) =>
+    salonFetch<{ ok: true }>("/salon/commandes/rouvrir", corps),
 };
 
 /**

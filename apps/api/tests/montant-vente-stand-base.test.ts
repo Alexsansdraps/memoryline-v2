@@ -77,7 +77,7 @@ test(
     const [stand] = await db
       .insert(schema.stands)
       .values({
-        code: nouveauCode(),
+        code: nouveauCode(), // ne sert plus depuis le 30/11 (plus de code du stand), reste obligatoire
         nom: `TEST-MONTANT-${suffixe}`,
         ouvert: true,
         actif: true,
@@ -277,7 +277,7 @@ test(
       // 5. La tablette ne rouvre plus une vente corrigée au BO.
       res = await app.request("/salon/commandes/rouvrir", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-salon-code": stand!.code },
+        headers: { "content-type": "application/json", "x-stand": String(stand!.id) },
         body: JSON.stringify({ cartId, numero: vente!.number }),
       });
       assert.equal(res.status, 409);

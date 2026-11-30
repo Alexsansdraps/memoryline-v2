@@ -132,8 +132,12 @@ function contientUneGrille(blocs: BlocPage[] | null | undefined): boolean {
  */
 /** Le nombre d'affiches d'une grille neuve. */
 const AFFICHES_PAR_DEFAUT = 48;
-/** Le plus qu'une grille puisse montrer (même borne que l'API, cms.ts). */
-const AFFICHES_MAX = 200;
+/**
+ * Le plus qu'une grille puisse montrer (même borne que l'API, cms.ts).
+ * 30/11 : plus de plafond à 200, « on doit pouvoir en mettre à l'infini des
+ * produits par page » (Alexandra) ; ce n'est plus qu'un garde-fou.
+ */
+const AFFICHES_MAX = 100_000;
 /** Au-delà, « + Ajouter une collection » disparaît (même borne que l'API, cms.ts). */
 const COLLECTIONS_MAX = 20;
 

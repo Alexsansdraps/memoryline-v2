@@ -65,7 +65,7 @@ import {
   ipDeLaRequete,
   normaliserPhoto,
 } from "./ia.js";
-import { ALPHABET, codeFourni, nouveauCode, standDuCode } from "./salon.js";
+import { ALPHABET, nouveauCode, numeroFourni, standDuNumero } from "./salon.js";
 
 const relais = schema.aiPhotoRelays;
 
@@ -187,20 +187,19 @@ export type OrigineRelais = "stand" | "site";
 /**
  * Le chemin d'une ouverture, d'après ce que porte la requête (21/11).
  *
- * « site » seulement quand AUCUN code n'accompagne la requête : ni `?code=`
- * ni en-tête X-Salon-Code. Un code présent mais vide, ou faux, reste sur le
- * chemin du stand et y est refusé (403) comme avant : une tablette dont le
- * code s'est perdu doit le redemander à la vendeuse, pas glisser en silence
- * vers les règles du site — elle y serait freinée au sixième client.
+ * « site » seulement quand AUCUN numéro de stand n'accompagne la requête
+ * (en-tête X-Stand, 30/11 : il remplace le code du stand, supprimé —
+ * Alexandra : « enlever le système de code de stand, c'est chiant et
+ * inutile ! »). Un en-tête présent mais vide, ou qui ne désigne aucun stand
+ * ouvert, reste sur le chemin du stand et y est refusé (403) : la tablette ne
+ * doit pas glisser en silence vers les règles du site — elle y serait
+ * freinée au sixième client.
  *
- * Les deux valeurs telles que Hono les rend : `undefined` quand le paramètre
- * ou l'en-tête est absent, une chaîne (même vide) quand il est là.
+ * La valeur telle que Hono la rend : `undefined` quand l'en-tête est absent,
+ * une chaîne (même vide) quand il est là.
  */
-export function origineDeLOuverture(
-  codeEnParametre: string | undefined,
-  codeEnEntete: string | undefined,
-): OrigineRelais {
-  return codeEnParametre === undefined && codeEnEntete === undefined ? "site" : "stand";
+export function origineDeLOuverture(numeroEnEntete: string | undefined): OrigineRelais {
+  return numeroEnEntete === undefined ? "site" : "stand";
 }
 
 /** Secondes restantes avant l'expiration, jamais négatives. */
@@ -335,9 +334,10 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
   /* ----------------------- tablette ou page du site ----------------------- */
 
   /**
-   * Ouvre un relais. En-tête X-Salon-Code (ou ?code=) : le code d'un stand
-   * ouvert, pour la tablette. Sans code du tout, un relais du site (21/11),
-   * sous ses garde-fous propres (frein par IP plus serré, plafond global).
+   * Ouvre un relais. En-tête X-Stand (30/11, à la place du code du stand) :
+   * le numéro d'un stand ouvert, pour la tablette. Sans cet en-tête, un
+   * relais du site (21/11), sous ses garde-fous propres
+   * (frein par IP plus serré, plafond global).
    *
    * Renvoie le code court, l'adresse à ouvrir sur le téléphone, le jeton de
    * l'écran, la durée de validité et l'origine du relais. `resteSecondes`
@@ -346,7 +346,7 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
    */
   app.post("/ia/relais", async (c) => {
     const ip = ipDeLaRequete(c);
-    const origine = origineDeLOuverture(c.req.query("code"), c.req.header("x-salon-code"));
+    const origine = origineDeLOuverture(c.req.header("x-stand"));
     // Chaque chemin n'use QUE son frein (relecture du 21/11) : les demandes
     // du site, même refusées, ne doivent pas entamer celui de la tablette du
     // stand quand elles sortent par la même adresse (wifi, partage 4G).
@@ -357,8 +357,8 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
     let code: string | null;
 
     if (origine === "stand") {
-      const stand = await standDuCode(codeFourni(c));
-      if (!stand) return c.json({ error: "Code du stand incorrect." }, 403);
+      const stand = await standDuNumero(numeroFourni(c));
+      if (!stand) return c.json({ error: "Tablette non reconnue : rouvrez l'adresse du stand." }, 403);
       if (!stand.ouvert) return c.json({ error: "Le stand est fermé." }, 403);
 
       // Les plus anciens relais encore valables de ce stand sont fermés au-delà

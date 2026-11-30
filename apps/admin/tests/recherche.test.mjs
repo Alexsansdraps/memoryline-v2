@@ -271,7 +271,8 @@ test("les exemples des champs (placeholder) ne font plus répondre d'écran", ()
 });
 
 test("un lien d'écran ne transporte jamais un mot vide ; un texte non affiché mène à son ancre", () => {
-  for (const q of ["code du stand", "mot de passe", "retirer de la liste"])
+  // « adresse de la tablette » remplace « code du stand », supprimé le 30/11.
+  for (const q of ["adresse de la tablette", "mot de passe", "retirer de la liste"])
     for (const h of hrefs(chercher(q))) assert.ok(!/trouver=(du|de|la|dans)(&|$)/.test(h), `${q} → ${h}`);
   // « Retirer de la liste » est l'infobulle d'un bouton : rien à surligner.
   assert.ok(hrefs(chercher("retirer de la liste")).includes("/lettre#ancre=inscrits"));

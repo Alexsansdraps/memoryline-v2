@@ -161,8 +161,8 @@ export interface AfficheIAProps {
   sansPrix?: boolean;
   /**
    * La tablette du stand : la photo peut alors venir du téléphone du client
-   * (RelaisPhoto.tsx), avec le code du stand. Sur le site, le même relais
-   * existe depuis le 21/11, sans code, mais sur un grand écran seulement
+   * (RelaisPhoto.tsx), avec le numéro du stand (plus de code depuis le
+   * 30/11). Sur le site, le même relais existe depuis le 21/11, mais sur un grand écran seulement
    * (voir `grandEcran`) : sur un téléphone, le visiteur a sa photo sous la
    * main, dans l'appareil qui affiche la page.
    */
@@ -3078,7 +3078,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   occupé puis fermé : une photo arrivée du téléphone effacerait
                   l'affiche qu'on est en train de composer (choisirPhoto). */}
               {/* Sur le site aussi depuis le 21/11, sur un grand écran : même
-                  place, mêmes règles, sans code du stand. */}
+                  place, mêmes règles, sans numéro de stand. */}
               {/* Dans un autre onglet (27/11), il reste ouvert et à l'écoute :
                   l'étape est cachée, pas démontée. La photo qui arrive se voit
                   dans l'aperçu, toujours en vue sur la tablette. */}

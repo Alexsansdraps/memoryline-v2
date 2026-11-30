@@ -484,10 +484,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
    * (Base.astro), sans quoi la vendeuse verrait réapparaître les prix du site
    * en pleine vente.
    *
-   * Le mode ne porte AUCUN droit : il ne fait qu'enlever des montants de
-   * l'affichage. Ce qui autorise vraiment à enregistrer une vente, c'est le
-   * code du stand, qui voyage dans un en-tête au moment de valider — jamais
-   * dans l'adresse, où il resterait dans l'historique de la tablette.
+   * Plus de code du stand depuis le 30/11 (Alexandra : « enlever le système
+   * de code de stand, c'est chiant et inutile ! », puis « non laisse l'url
+   * comme elle est en fait ») : la tablette envoie le numéro de l'adresse en
+   * en-tête au moment de valider, et l'API enregistre la vente si ce stand
+   * existe et est ouvert.
    */
   // Le mode stand se lit dans l'ADRESSE, et seulement là (17/11 : « sur
   // memoryline.fr on ne doit plus être en mode stand ; pas de cookie »). La
@@ -506,20 +507,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
    * La tablette n'affiche que la page de SON stand (18/11, Alexandra : « quand
    * je vais sur memoryline.fr/?stand=1, je dois avoir que la page /mulhouse »).
    *
-   * `?stand=` ne désignait aucun stand : c'était un simple « mode stand »,
-   * sans cookie depuis le 17/11, et le code du stand ne vit que dans la
-   * tablette (son stockage), envoyé en en-tête à la validation. Sa valeur est
-   * désormais le NUMÉRO du stand (BO › Ventes stand donne
-   * « /?stand=<numéro>&code=… ») ; l'ancienne adresse « ?stand=1 » désigne le
-   * stand n° 1, celui de Mulhouse. La tablette se range d'elle-même sur le
-   * stand de son code (lib/stand-etat.ts).
+   * Sa valeur est le NUMÉRO du stand (BO › Ventes stand donne
+   * « /?stand=<numéro> », sans « &code=… » depuis le 30/11) ; l'adresse
+   * « ?stand=1 » désigne le stand n° 1, celui de Mulhouse.
    *
    * Un stand qui a une page : l'ACCUEIL de la tablette y mène, sauf demandé
    * exprès (`accueil=1` : le logo et les liens vers l'accueil). Le reste du
    * site reste ouvert (19/11, Margaux : « sur tous les stands ils doivent
    * voir toutes les pages du site du menu ») : menu, recherche, catalogue,
-   * autres pages, toujours sans prix (tablette-stand.ts). Le code éventuel
-   * suit : la tablette le range en arrivant (Base.astro).
+   * autres pages, toujours sans prix (tablette-stand.ts).
    */
   const valeurStand = stand ? valeurDuStand(demande) : null;
   context.locals.standValeur = valeurStand;
@@ -530,8 +526,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const accueilDemande = context.url.searchParams.get(PARAMETRE_ACCUEIL) === "1";
     if (page && lecture && cheminRameneALaPageDuStand(sansLangue, accueilDemande)) {
       const suite = new URLSearchParams({ stand: valeurStand });
-      const code = context.url.searchParams.get("code");
-      if (code) suite.set("code", code);
       return context.redirect(
         `${prefixe}/pages/${encodeURIComponent(page.slug)}?${suite.toString()}`,
         302,

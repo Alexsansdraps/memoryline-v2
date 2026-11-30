@@ -42,7 +42,7 @@ import sharp from "sharp";
 import { FILIGRANE, debutDuMoisAParis } from "@memoryline/types";
 import { db, schema } from "./db/client.js";
 import { clientDeLaRequete } from "./comptes.js";
-import { requeteDuStand } from "./cadres.js";
+import { numeroFourni, standDuNumero } from "./stand-tablette.js";
 import { HORS_VENTES } from "./statuts-vente.js";
 import { supprimerPourToujours } from "./suppression.js";
 import { traductionDe } from "./traductions.js";
@@ -547,7 +547,7 @@ export const ESSAIS_PAR_JOUR_SITE = 3;
 export interface OrigineDemande {
   /** « stand » : la tablette d'un stand, reconnue ; « site » : tout le reste. */
   origine: "stand" | "site";
-  /** Le stand, quand il est connu : celui du code de la tablette, sinon celui de sa page (?stand=N). */
+  /** Le stand, quand il est connu : celui du numéro de la tablette (en-tête X-Stand). */
   standId: number | null;
 }
 
@@ -556,34 +556,18 @@ export interface OrigineDemande {
  * stand. Écrit sur l'affiche (BO › Affiches IA le montre) ; « stand » la
  * soustrait à la limite d'essais du jour.
  *
- * Le mode stand seul (en-tête X-Stand, ?stand=N dans l'adresse) ne donne
- * aucun droit (cadres.ts) : n'importe qui peut l'ajouter à l'adresse. Il ne
- * suffit donc que pendant l'ouverture d'un stand. Ce qui prouve la tablette,
- * c'est le code du stand qu'elle a retenu (en-tête X-Salon-Code, comme au
- * relais photo et à la validation d'une vente) : avec lui, « stand » à toute
- * heure, et le stand de ce code. Sans lui, le stand du numéro de la page,
- * s'il existe.
+ * Depuis le 30/11 (Alexandra : « enlever le système de code de stand, c'est
+ * chiant et inutile ! », puis « non laisse l'url comme elle est en fait »),
+ * plus de code : la tablette envoie le numéro de son stand (en-tête X-Stand,
+ * comme au relais photo et à la validation d'une vente). « stand » seulement
+ * si ce stand existe, n'est pas archivé et est OUVERT — comme avant pour une
+ * tablette sans code : n'importe qui peut ajouter « ?stand=1 » à l'adresse,
+ * et cela lèverait sinon la limite des 3 essais du jour à toute heure.
  */
-export async function origineDeLaDemande(c: Context, standDeLaPage: unknown): Promise<OrigineDemande> {
-  const s = schema.stands;
-  const code = String(c.req.header("x-salon-code") ?? "").trim().toUpperCase();
-  const [parCode] = code
-    ? await db.select({ id: s.id }).from(s).where(eq(s.code, code)).limit(1)
-    : [];
-  if (parCode) return { origine: "stand", standId: parCode.id };
-  if (!requeteDuStand(c)) return { origine: "site", standId: null };
-  const [ouvert] = await db
-    .select({ id: s.id })
-    .from(s)
-    .where(and(eq(s.ouvert, true), eq(s.actif, true), isNull(s.archivedAt)))
-    .limit(1);
-  if (!ouvert) return { origine: "site", standId: null };
-  const numero = Number(standDeLaPage);
-  const [parNumero] =
-    Number.isInteger(numero) && numero > 0
-      ? await db.select({ id: s.id }).from(s).where(eq(s.id, numero)).limit(1)
-      : [];
-  return { origine: "stand", standId: parNumero?.id ?? null };
+export async function origineDeLaDemande(c: Context): Promise<OrigineDemande> {
+  const stand = await standDuNumero(numeroFourni(c));
+  if (stand?.ouvert) return { origine: "stand", standId: stand.id };
+  return { origine: "site", standId: null };
 }
 
 /**
@@ -2261,7 +2245,8 @@ export function mountIaRoutes(app: Hono): void {
     // ligne n'existe, et passaient toutes — jusqu'à 10 au lieu de 3. Comme le
     // relais photo du site (ia-relais.ts). Le verrou ne tient que ces deux
     // requêtes courtes, et la tablette ne le prend jamais.
-    const provenance = await origineDeLaDemande(c, body.stand);
+    // Le numéro de la tablette, en en-tête (30/11 : plus de code du stand).
+    const provenance = await origineDeLaDemande(c);
     const publicId = randomUUID();
     const ligne = await db.transaction(async (tx) => {
       if (provenance.origine === "site") {

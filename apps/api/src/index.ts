@@ -110,6 +110,7 @@ import {
   mountRelancePanier,
 } from "./relance-panier.js";
 import { mountSalonRoutes } from "./salon.js";
+import { mountVideosTablette } from "./videos-tablette.js";
 import { bornesDuVendeur, standsDuVendeur } from "./vendeurs.js";
 import {
   lieuxRetraitPublics,
@@ -2620,6 +2621,11 @@ mountRelancePanier(app);
 
 // Commandes prises au stand : pas de prix a l'ecran, pas de paiement en ligne.
 mountSalonRoutes(app);
+// L'écran de veille vidéo de la tablette du stand (30/11, Alexandra : « des
+// petites vidéos à mettre (sans son) avec comme un tuto […] quand ils touchent
+// la tablette ça se stoppe. Ca se remet au bout de 10 mn ») : ce que la
+// tablette joue (/salon/veille) et le dépôt au BO (/admin/stand-videos…).
+mountVideosTablette(app);
 
 // Les lieux où retirer sa commande (chalets, atelier), réglés au back-office.
 mountLieuxRetrait(app);

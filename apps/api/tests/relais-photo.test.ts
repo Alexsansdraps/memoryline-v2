@@ -4,13 +4,16 @@
  *   MSYS_NO_PATHCONV=1 docker exec -w /app/apps/api memoryline-api npx tsx --test tests/relais-photo.test.ts
  *
  * Alexandra : « tu peux mettre le module de qr code pour envoyer une image sur
- * le site classique aussi pas que en mode stand ». Un relais ouvert SANS code
- * de stand est un relais « site » (stand_id nul), sous ses garde-fous propres ;
- * un code présent, même vide ou faux, reste sur le chemin du stand, refusé
- * comme avant.
+ * le site classique aussi pas que en mode stand ». Un relais ouvert SANS
+ * en-tête X-Stand est un relais « site » (stand_id nul), sous ses garde-fous
+ * propres ; un en-tête présent, même vide ou faux, reste sur le chemin du
+ * stand, refusé. (30/11 : le numéro du stand, en-tête X-Stand, remplace le
+ * code du stand, supprimé — Alexandra : « enlever le système de code de
+ * stand, c'est chiant et inutile ! », puis « non laisse l'url comme elle est
+ * en fait ».)
  *
  * Sans base : la règle qui choisit le chemin, le frein, et les refus du stand
- * qui tombent avant la première lecture (code vide). Sur la BASE LOCALE, et
+ * qui tombent avant la première lecture (pas un numéro). Sur la BASE LOCALE, et
  * elle seule : la vraie application, de l'ouverture à la confirmation, avec
  * un stand d'essai « TEST-RELAIS-… » et des relais dont tous les codes sont
  * notés, effacés à la fin avec leurs photos. Hors de la base du conteneur
@@ -40,14 +43,14 @@ function ipNeuve(): string {
 /*  Sans base                                                                */
 /* ------------------------------------------------------------------------ */
 
-test("aucun code → site ; un code présent, même vide, → stand", () => {
-  assert.equal(origineDeLOuverture(undefined, undefined), "site");
-  assert.equal(origineDeLOuverture("", undefined), "stand");
-  assert.equal(origineDeLOuverture(undefined, ""), "stand");
-  assert.equal(origineDeLOuverture("  ", undefined), "stand");
-  assert.equal(origineDeLOuverture("K7M2QX", undefined), "stand");
-  assert.equal(origineDeLOuverture(undefined, "K7M2QX"), "stand");
-  assert.equal(origineDeLOuverture("FAUX", "K7M2QX"), "stand");
+// 30/11 : plus de code du stand (Alexandra : « enlever le système de code de
+// stand, c'est chiant et inutile ! ») ; le numéro du stand, en-tête X-Stand,
+// le remplace.
+test("aucun en-tête X-Stand → site ; un en-tête présent, même vide, → stand", () => {
+  assert.equal(origineDeLOuverture(undefined), "site");
+  assert.equal(origineDeLOuverture(""), "stand");
+  assert.equal(origineDeLOuverture("  "), "stand");
+  assert.equal(origineDeLOuverture("3"), "stand");
 });
 
 test("le frein laisse passer `max` passages par clé, puis refuse", () => {
@@ -59,25 +62,18 @@ test("le frein laisse passer `max` passages par clé, puis refuse", () => {
   assert.equal(depasse("b"), false);
 });
 
-test("un code de stand présent mais vide est refusé (403), sans glisser vers le site", async () => {
-  // standDuCode("") répond sans lire la base : ces refus tournent partout.
+test("un X-Stand vide, ou qui n'est pas un numéro (ancien code court), est refusé (403), sans glisser vers le site", async () => {
+  // standDuNumero répond sans lire la base pour ce qui n'a pas la forme d'un
+  // numéro : ces refus tournent partout.
   const app = new Hono();
   mountRelaisPhotoRoutes(app);
-  const parEntete = await app.request("/ia/relais", {
-    method: "POST",
-    headers: { "X-Salon-Code": "", "X-Forwarded-For": ipNeuve() },
-  });
-  assert.equal(parEntete.status, 403);
-  const parParametre = await app.request("/ia/relais?code=", {
-    method: "POST",
-    headers: { "X-Forwarded-For": ipNeuve() },
-  });
-  assert.equal(parParametre.status, 403);
-  const blanc = await app.request("/ia/relais", {
-    method: "POST",
-    headers: { "X-Salon-Code": "   ", "X-Forwarded-For": ipNeuve() },
-  });
-  assert.equal(blanc.status, 403);
+  for (const valeur of ["", "   ", "0", "-1", "apercu", "K7M2QX"]) {
+    const res = await app.request("/ia/relais", {
+      method: "POST",
+      headers: { "X-Stand": valeur, "X-Forwarded-For": ipNeuve() },
+    });
+    assert.equal(res.status, 403, `X-Stand « ${valeur} »`);
+  }
 });
 
 /* ------------------------------------------------------------------------ */
@@ -112,18 +108,17 @@ test(
     const { db, schema } = await import("../src/db/client.js");
     const { and, eq, gt, inArray, isNull, sql: raw } = await import("drizzle-orm");
     const { cheminDisque } = await import("../src/ia.js");
-    const { ALPHABET } = await import("../src/salon.js");
     const relais = schema.aiPhotoRelays;
 
     const marque = `TEST-RELAIS-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
-    // Un code de stand tiré au sort, et un autre qui n'existe sûrement pas.
-    const tirer = () =>
-      Array.from({ length: 6 }, () => ALPHABET[randomBytes(1)[0]! % ALPHABET.length]).join("");
-    const codeStand = tirer();
-    const codeFaux = tirer();
+    // La colonne `code` du stand ne sert plus (30/11) mais reste unique et
+    // obligatoire : une valeur au hasard. La tablette, elle, envoie le NUMÉRO.
+    const tirer = () => `TEST-${randomBytes(12).toString("hex")}`;
+    let numeroStand = "";
     const codesOuverts: string[] = [];
     let standId: number | null = null;
     let standFermeId: number | null = null;
+    let standArchiveId: number | null = null;
 
     // Le plafond du site, réglé juste au-dessus de ce qui est déjà ouvert sur
     // cette base : trois relais « site » le remplissent.
@@ -151,14 +146,23 @@ test(
     try {
       const [stand] = await db
         .insert(schema.stands)
-        .values({ code: codeStand, nom: marque, ouvert: true, actif: false })
+        .values({ code: tirer(), nom: marque, ouvert: true, actif: false })
         .returning({ id: schema.stands.id });
       standId = stand!.id;
+      numeroStand = String(standId);
       const [ferme] = await db
         .insert(schema.stands)
         .values({ code: tirer(), nom: `${marque}-ferme`, ouvert: false, actif: false })
-        .returning({ id: schema.stands.id, code: schema.stands.code });
+        .returning({ id: schema.stands.id });
       standFermeId = ferme!.id;
+      const [archive] = await db
+        .insert(schema.stands)
+        .values({ code: tirer(), nom: `${marque}-archive`, ouvert: true, actif: false, archivedAt: new Date() })
+        .returning({ id: schema.stands.id });
+      standArchiveId = archive!.id;
+      // Un numéro qu'aucun stand ne porte : au-delà du plus grand.
+      const [plus] = await db.select({ n: raw<number>`coalesce(max(id), 0)::int` }).from(schema.stands);
+      const numeroInconnu = String((plus?.n ?? 0) + 1000);
 
       // 1. Le site, sans code : 201, origine « site », stand_id nul.
       const resSite = await ouvrir();
@@ -172,23 +176,29 @@ test(
       assert.ok(site.resteSecondes > 14 * 60 && site.resteSecondes <= 15 * 60);
       assert.equal((await ligneDu(site.code))?.standId, null);
 
-      // 2. La tablette, avec le code d'un stand ouvert (en-tête, ou ?code=) :
-      //    201, origine « stand », rattaché au stand.
-      const resStand = await ouvrir({ "X-Salon-Code": codeStand.toLowerCase() });
+      // 2. La tablette d'un stand ouvert, avec son numéro (X-Stand) : 201,
+      //    origine « stand », rattaché au stand. Plus de code (30/11).
+      const resStand = await ouvrir({ "X-Stand": numeroStand });
       assert.equal(resStand.status, 201);
       const tablette = await lu(resStand);
       assert.equal(tablette.origine, "stand");
       assert.equal((await ligneDu(tablette.code))?.standId, standId);
-      const resParam = await ouvrir({}, `/ia/relais?code=${codeStand}`);
-      assert.equal(resParam.status, 201);
-      assert.equal((await lu(resParam)).origine, "stand");
 
-      // 3. Un code faux, ou celui d'un stand fermé : 403, comme avant — et
-      //    rien d'inscrit.
+      // 3. Le numéro d'aucun stand, celui d'un stand fermé ou archivé : 403 ;
+      //    l'ancien en-tête X-Salon-Code seul : un relais du site — rien
+      //    d'inscrit au nom d'un stand.
       const avant = await db.select({ n: raw<number>`count(*)::int` }).from(relais);
-      assert.equal((await ouvrir({ "X-Salon-Code": codeFaux })).status, 403);
-      assert.equal((await ouvrir({}, `/ia/relais?code=${codeFaux}`)).status, 403);
-      assert.equal((await ouvrir({ "X-Salon-Code": ferme!.code })).status, 403);
+      assert.equal((await ouvrir({ "X-Stand": numeroInconnu })).status, 403);
+      assert.equal((await ouvrir({ "X-Stand": String(standFermeId) })).status, 403);
+      assert.equal((await ouvrir({ "X-Stand": String(standArchiveId) })).status, 403);
+      // L'ancien en-tête X-Salon-Code ne veut plus rien dire : un relais du
+      // site, sans stand (effacé aussitôt, pour garder le plafond plus bas).
+      const resAncien = await ouvrir({ "X-Salon-Code": "K7M2QX" });
+      assert.equal(resAncien.status, 201);
+      const ancien = await lu(resAncien);
+      assert.equal(ancien.origine, "site");
+      assert.equal((await ligneDu(ancien.code))?.standId, null);
+      await db.delete(relais).where(eq(relais.code, ancien.code));
       const apres = await db.select({ n: raw<number>`count(*)::int` }).from(relais);
       assert.equal(apres[0]!.n, avant[0]!.n);
 
@@ -262,7 +272,7 @@ test(
       const corpsRefus = (await refus.json()) as Record<string, unknown>;
       assert.deepEqual(Object.keys(corpsRefus), ["error"]);
       assert.equal(typeof corpsRefus.error, "string");
-      const tabletteMalgre = await ouvrir({ "X-Salon-Code": codeStand });
+      const tabletteMalgre = await ouvrir({ "X-Stand": numeroStand });
       assert.equal(tabletteMalgre.status, 201);
       assert.equal((await lu(tabletteMalgre)).origine, "stand");
       // Un relais fermé libère sa place.
@@ -300,7 +310,7 @@ test(
       // qui sort par la MÊME adresse ouvre toujours le sien.
       const tabletteMemeIp = await appFrein.request("/ia/relais", {
         method: "POST",
-        headers: { "X-Forwarded-For": memeIp, "X-Salon-Code": codeStand },
+        headers: { "X-Forwarded-For": memeIp, "X-Stand": numeroStand },
       });
       assert.equal(tabletteMemeIp.status, 201);
       assert.equal((await lu(tabletteMemeIp)).origine, "stand");
@@ -324,7 +334,7 @@ test(
         }
         await db.delete(relais).where(inArray(relais.code, codesOuverts));
       }
-      for (const id of [standId, standFermeId])
+      for (const id of [standId, standFermeId, standArchiveId])
         if (id !== null) await db.delete(schema.stands).where(eq(schema.stands.id, id));
       const restes = await db
         .select({ id: schema.stands.id })

@@ -69,7 +69,7 @@ test(
     const [stand] = await db
       .insert(schema.stands)
       .values({
-        code: nouveauCode(),
+        code: nouveauCode(), // ne sert plus depuis le 30/11 (plus de code du stand), reste obligatoire
         nom: `TEST-RELECTURE-${suffixe}`,
         ouvert: true,
         actif: true,
@@ -99,7 +99,7 @@ test(
     const valider = async (cartId: string) => {
       const r = await app.request("/salon/commandes", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-salon-code": stand!.code },
+        headers: { "content-type": "application/json", "x-stand": String(stand!.id) },
         body: JSON.stringify({ cartId, name: "Essai relecture", email }),
       });
       assert.equal(r.status, 200, await r.clone().text());
@@ -108,7 +108,7 @@ test(
     const rouvrir = (cartId: string, numero: string) =>
       app.request("/salon/commandes/rouvrir", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-salon-code": stand!.code },
+        headers: { "content-type": "application/json", "x-stand": String(stand!.id) },
         body: JSON.stringify({ cartId, numero }),
       });
     const terminer = (liste: number[]) =>

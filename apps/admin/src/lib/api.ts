@@ -454,6 +454,31 @@ export interface PageARanger {
 }
 
 /**
+ * Une vidéo de l'écran de veille de la tablette du stand (30/11, Alexandra :
+ * « des petites vidéos à mettre (sans son) avec comme un tuto tu vois »),
+ * pour tous les stands. apps/api/src/videos-tablette.ts.
+ */
+export interface VideoTablette {
+  id: number;
+  /** « /assets/tablette-….mp4 » : à préfixer par apiUrl() pour la lire. */
+  url: string;
+  /** Le nom du fichier déposé. */
+  nom: string;
+  /** Poids en octets. */
+  taille: number;
+  position: number;
+  active: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+}
+
+/** L'interrupteur général et les minutes sans contact (10 par défaut). */
+export interface ReglagesVeille {
+  actif: boolean;
+  minutes: number;
+}
+
+/**
  * Un stand : un endroit et un moment où l'on vend en personne.
  *
  * Plusieurs peuvent être ouverts en même temps, chacun avec son code : c'est
@@ -461,11 +486,11 @@ export interface PageARanger {
  */
 export interface StandBo {
   id: number;
-  /**
-   * Le code d'accès de la tablette. Null pour un vendeur : seule la
-   * propriétaire le voit et le donne (il permet d'enregistrer des ventes).
+  /*
+   * Plus de code d'accès (30/11, Alexandra : « enlever le système de code de
+   * stand, c'est chiant et inutile ! ») : l'adresse de la tablette est
+   * « /?stand=<id> », rien d'autre.
    */
-  code: string | null;
   nom: string;
   /** Où trouver le stand, en texte libre : montré à la caisse du site sous « Retrait au stand ». */
   emplacement?: string | null;
@@ -2530,10 +2555,10 @@ export function adminApi(request?: Request) {
         stands: StandBo[];
         orphelines: { commandes: number; cents: number };
       }>("GET", "/admin/stands", undefined, cookie),
-    /** Ouvre un nouveau stand. Le code est tiré par le serveur. */
+    /** Ouvre un nouveau stand. */
     creerStand: (corps: { nom: string; ouvert?: boolean }) =>
       req<{ ok: true; stand: StandBo }>("POST", "/admin/stands", corps, cookie),
-    /** Renomme, ouvre, ferme, ou donne un nouveau code d'accès. */
+    /** Renomme, ouvre ou ferme (30/11 : plus de nouveau code). */
     majStand: (
       id: number,
       corps: {
@@ -2541,7 +2566,6 @@ export function adminApi(request?: Request) {
         emplacement?: string;
         actif?: boolean;
         ouvert?: boolean;
-        nouveauCode?: boolean;
         dateDebut?: string;
         dateFin?: string;
         horaires?: unknown;
@@ -2586,6 +2610,30 @@ export function adminApi(request?: Request) {
      */
     supprimerStand: (id: number) =>
       req<{ ok: boolean; supprime: boolean }>("DELETE", `/admin/stands/${id}`, undefined, cookie),
+    /**
+     * L'écran de veille vidéo de la tablette (30/11) : réglages, vidéos
+     * rangées puis archivées. Le dépôt d'une vidéo part du navigateur
+     * (multipart, jusqu'à 60 Mo), pas d'ici.
+     */
+    videosTablette: () =>
+      req<{ reglages: ReglagesVeille; maxOctets: number; videos: VideoTablette[] }>(
+        "GET",
+        "/admin/stand-videos",
+        undefined,
+        cookie,
+      ),
+    /** L'ordre de la boucle : toutes les vidéos non archivées, dans l'ordre voulu. */
+    ordreVideosTablette: (ids: number[]) =>
+      req<{ ok: boolean }>("POST", "/admin/stand-videos/ordre", { ids }, cookie),
+    /** Allume ou éteint une vidéo. */
+    basculerVideoTablette: (id: number) =>
+      req<VideoTablette>("POST", `/admin/stand-videos/${id}/toggle`, {}, cookie),
+    /** Archive une vidéo, ou la restaure (elle revient éteinte, en fin de boucle). */
+    archiverVideoTablette: (id: number, archive = true) =>
+      req<VideoTablette>("POST", `/admin/stand-videos/${id}/archive`, { archive }, cookie),
+    /** L'interrupteur « Écran de veille vidéo » et les minutes sans contact. */
+    reglagesVeilleTablette: (r: ReglagesVeille) =>
+      req<{ reglages: ReglagesVeille }>("POST", "/admin/stand-videos/reglages", r, cookie),
     /**
      * Archive une commande, ou la restaure. Il n'y a plus de suppression :
      * elle emportait en cascade les lignes, les expéditions, les
