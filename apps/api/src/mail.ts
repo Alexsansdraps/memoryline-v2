@@ -444,8 +444,11 @@ export function piedDeCourrier(langue: Langue = "fr"): string {
 /**
  * `langue` pose l'attribut `lang` du document, qui suit celle du texte : un
  * lecteur d'écran lirait sinon une phrase allemande avec l'accent français.
+ *
+ * Exporté le 30/11 pour le courrier des nouveautés (nouveautes.ts), qui doit
+ * porter le même habillage que les autres courriers de la boutique.
  */
-function gabarit(titre: string, contenu: string, langue: Langue = "fr"): string {
+export function gabarit(titre: string, contenu: string, langue: Langue = "fr"): string {
   return `<!doctype html>
 <html lang="${langue}"><body style="margin:0;background:#f3f3f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#121212">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f3f3;padding:24px 0">

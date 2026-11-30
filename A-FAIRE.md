@@ -189,6 +189,7 @@ scp -i ~/.ssh/memoryline_deploiement ../memoryline-deploiement.tar.gz debian@51.
 ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "tar -xzf ~/memoryline-deploiement.tar.gz -C ~/memoryline apps/api/scripts/mettre-en-ligne.sh && bash ~/memoryline/apps/api/scripts/mettre-en-ligne.sh"
 ```
 - `mettre-en-ligne.sh` fait la sauvegarde, la construction, les migrations et le redémarrage. Il efface aussi du serveur les fichiers retirés du dépôt.
+- Avant chaque mise en ligne, écrire `apps/api/nouveautes/<date>.md` (ex. `2026-11-30-1430.md` ; tutoiement, sans jargon, ce qui change pour Margaux et ses clientes et où le trouver au BO) et le commiter : `mettre-en-ligne.sh` l'envoie à la boutique à la fin (30/11). Un fichier déjà envoyé à la main commence par `<!-- envoyé : 2026-11-30 -->`. Envoi à la main sur le serveur : `cd ~/memoryline && docker compose -f docker-compose.prod.yml exec -T api sh -c 'cd /app/apps/api && npx tsx scripts/envoyer-nouveautes.ts'` (`--essai` pour seulement voir le courrier).
 - Une page de maintenance s'affiche pendant environ 2 minutes. Ne pas lancer PageSpeed à ce moment-là : le 17/11, un SEO à 42 venait de là.
 - La clé `~/.ssh/memoryline_deploiement` est sur le PC du bureau. Sans elle (PC de la maison), on retire `-i …` et Alexandra tape elle-même le mot de passe.
 

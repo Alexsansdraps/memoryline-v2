@@ -141,3 +141,18 @@ fi
 
 echo
 echo "Mise en ligne terminée."
+
+# Le courrier des nouveautés à la boutique (30/11, Alexandra : « fais un petit
+# fix qui envoie un mail à margaux à chaque mise en ligne avec les nouveautés
+# expliquées pour une personne pas dans le dev »). Envoie les fichiers de
+# apps/api/nouveautes/ pas encore envoyés. Un échec ne fait JAMAIS échouer la
+# mise en ligne, déjà faite : il est dit ici, et le fichier repartira la fois
+# suivante (ou à la main, même commande).
+# La page de maintenance part AVANT le courrier (30/11, relecture) : sinon le
+# site resterait fermé pendant l'envoi (le trap EXIT la retire de nouveau,
+# sans effet). `timeout` : un envoi qui ne répond pas ne bloque pas le script.
+rm -f "$HOME/memoryline/maintenance/ACTIVE"
+echo "Courrier des nouveautés à la boutique…"
+if ! timeout 180 $COMPOSE exec -T api sh -c 'cd /app/apps/api && npx tsx scripts/envoyer-nouveautes.ts'; then
+  echo "ATTENTION : le courrier des nouveautés n'est pas parti (voir plus haut). Le site, lui, est bien en ligne."
+fi
