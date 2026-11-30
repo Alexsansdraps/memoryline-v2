@@ -114,9 +114,10 @@ test("lireAffichesChoisies : un numéro illisible ou trop d'affiches sont refus�
   assert.throws(() => lireAffichesChoisies(["abc"], "La page"), /n'a pas pu être reconnue/);
   assert.throws(() => lireAffichesChoisies(["0"], "La page"), /n'a pas pu être reconnue/);
   assert.throws(() => lireAffichesChoisies("1,2", "La page"), /n'a pas pu être lue/);
-  const trop = Array.from({ length: 201 }, (_, i) => String(i + 1));
-  assert.throws(() => lireAffichesChoisies(trop, "La page"), /au plus 200 affiches/);
-  assert.equal(lireAffichesChoisies(trop.slice(0, 200), "La page").length, 200);
+  // 30/11 : plus de plafond à 200 (« on doit pouvoir en mettre à l'infini
+  // des produits par page », Alexandra) ; seul un garde-fou à 100 000 reste.
+  const beaucoup = Array.from({ length: 1000 }, (_, i) => String(i + 1));
+  assert.equal(lireAffichesChoisies(beaucoup, "La page").length, 1000);
 });
 
 test("lireSections : une section par collection, chaque affiche une fois", () => {

@@ -163,7 +163,7 @@ function blocsDepuisCorps(corps: string): BlocPage[] {
 /** Le nombre d'affiches d'une grille neuve. */
 const AFFICHES_PAR_DEFAUT = 48;
 /** Le plus qu'une grille puisse montrer (même borne que l'API, cms.ts). */
-const AFFICHES_MAX = 200;
+const AFFICHES_MAX = 100_000; // 30/11 : plus de plafond à 200 (Alexandra), simple garde-fou
 /** Au-delà, « + Ajouter une collection » disparaît (même borne que l'API, cms.ts). */
 const COLLECTIONS_MAX = 20;
 

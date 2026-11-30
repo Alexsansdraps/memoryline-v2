@@ -163,7 +163,7 @@ const ADRESSES_RESERVEES: string[] = [
  * collection du marché (80 affiches, l'Alsace en tête), et elle tronquait à
  * 48. Une page en reçoit 48 par défaut (BO › Pages) ; davantage se demande.
  */
-const LIMITE_PRODUITS_MAX = 200;
+const LIMITE_PRODUITS_MAX = 100_000; // 30/11 : plus de plafond à 200 (Alexandra : « on doit pouvoir en mettre à l’infini des produits par page »), simple garde-fou
 
 /**
  * Le nombre de collections qu'une même rangée peut réunir.

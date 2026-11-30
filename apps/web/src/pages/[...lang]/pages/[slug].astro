@@ -569,6 +569,60 @@ const descriptionPage =
     }
   </article>
 
+  <style is:inline>
+    .ml-lot-cache { display: none !important; }
+  </style>
+  <script is:inline>
+    // Défilement infini (30/11). Alexandra : « enlever les "200" produits par
+    // page et faire scroll infini », « on doit pouvoir en mettre à l'infini
+    // des produits par page » (l'écran du stand). Toutes les vignettes sont
+    // dans la page (plus de plafond, cms.ts) ; on n'en montre qu'un lot, puis
+    // le suivant en approchant du bas, jusqu'à la dernière. Ordre et rendu
+    // inchangés. Dès qu'un filtre sert, tout est rendu au filtre, qui garde
+    // la main. Sans JavaScript ou sans IntersectionObserver : tout se voit.
+    (function () {
+      var LOT = 60;
+      if (!("IntersectionObserver" in window)) return;
+      var vignettes = Array.prototype.slice.call(
+        document.querySelectorAll("ul.ml-grille-produits > li"),
+      );
+      if (vignettes.length <= LOT) return;
+      var sections = Array.prototype.slice.call(document.querySelectorAll("[data-section]"));
+      var montrees = 0;
+      var obs;
+      function majSections() {
+        sections.forEach(function (s) {
+          var toutes = s.querySelectorAll("ul.ml-grille-produits > li");
+          var cachees = s.querySelectorAll("ul.ml-grille-produits > li.ml-lot-cache");
+          s.classList.toggle("ml-lot-cache", toutes.length > 0 && toutes.length === cachees.length);
+        });
+      }
+      function montrerJusqua(n) {
+        montrees = Math.min(n, vignettes.length);
+        vignettes.forEach(function (li, i) {
+          li.classList.toggle("ml-lot-cache", i >= montrees);
+        });
+        majSections();
+        if (obs) obs.disconnect();
+        if (montrees >= vignettes.length) return;
+        obs = new IntersectionObserver(
+          function (entrees) {
+            if (entrees.some(function (e) { return e.isIntersecting; })) montrerJusqua(montrees + LOT);
+          },
+          { rootMargin: "0px 0px 1200px 0px" },
+        );
+        obs.observe(vignettes[montrees - 1]);
+      }
+      montrerJusqua(LOT);
+      function toutMontrer() {
+        if (montrees < vignettes.length) montrerJusqua(vignettes.length);
+      }
+      document.querySelectorAll("[data-filtre-texte],[data-filtre-lieu],[data-filtre-rayon]").forEach(function (c) {
+        c.addEventListener("input", toutMontrer);
+        c.addEventListener("change", toutMontrer);
+      });
+    })();
+  </script>
   <script is:inline>
     // Les filtres d'une page d'affiches choisies (18/11) : la recherche par
     // nom ou lieu (accents et capitales mis de côté, chaque mot doit s'y
