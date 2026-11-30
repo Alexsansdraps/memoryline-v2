@@ -566,7 +566,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * empilée, celle où on la voit.
    */
   function alignerLigne(rangDansLignes: number, cote: "gauche" | "centre" | "droite") {
-    if (!boiteAffiche || modeCiel()) return;
+    // Le ciel aussi depuis le 30/11 (Alexandra : « faut que ça soit le cas
+    // partout, toutes les affiches, tous les supports »).
+    if (!boiteAffiche) return;
     const rangAffiche = lignesAffichees().findIndex((l) => l.rang === rangDansLignes);
     const ligne = lignesAffichees()[rangAffiche];
     const el = boiteAffiche.querySelector<HTMLElement>(`[data-rang-texte="${rangAffiche}"]`);
@@ -1033,9 +1035,20 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   });
   /** La hauteur du bloc de texte, pour placer le dessin autour (27/11 au soir). */
   const hauteurTexteCiel = () => (lignesRemplies().length ? placesDuCiel().hauteur : 0);
-  /** Les lignes remplies telles qu'on les dessine : posées d'office sur un ciel. */
+  /**
+   * Les lignes remplies telles qu'on les dessine : posées d'office sur un ciel.
+   * 30/11, Alexandra : « faut que ça soit le cas partout, toutes les affiches,
+   * tous les supports, que le texte se comporte pareil et avec le truc canva
+   * aussi » : une ligne du ciel DÉPLACÉE (glissée ou alignée) garde sa place à
+   * elle, qui part au panier et à l'impression ; une ligne jamais touchée
+   * garde exactement la place calculée (placesDuCiel), comme avant.
+   */
   const lignesAffichees = () =>
-    modeCiel() ? lignesRemplies().map((l) => ({ ...l, ...placesDuCiel().places.get(l.rang) })) : lignesRemplies();
+    modeCiel()
+      ? lignesRemplies().map((l) =>
+          typeof l.x === "number" && typeof l.y === "number" ? l : { ...l, ...placesDuCiel().places.get(l.rang) },
+        )
+      : lignesRemplies();
 
   /*
    * Les ombres chinoises du ciel (27/11, Alexandra : « les personnages tu
@@ -1981,7 +1994,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             value: b.value ?? "",
             font: b.font ?? x.font,
             ...(b.taille === "s" || b.taille === "l" ? { taille: b.taille } : {}),
-            ...(!modeCiel() && typeof b.x === "number" && typeof b.y === "number" ? { x: b.x, y: b.y } : {}),
+            // Sur un ciel aussi depuis le 30/11 (« toutes les affiches, tous
+            // les supports ») : la place lue se garde ; celle qui n'est que la
+            // place calculée est retirée plus bas, une fois le ciel remis.
+            ...(typeof b.x === "number" && typeof b.y === "number" ? { x: b.x, y: b.y } : {}),
           };
         }),
       );
@@ -2007,6 +2023,25 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       setApercu(apercuVu);
       setEtape("pret");
       setLigneModifiee(item.id);
+      /*
+       * 30/11, Alexandra : « faut que ça soit le cas partout, toutes les
+       * affiches, tous les supports ». Le panier d'un ciel porte la place de
+       * CHAQUE ligne, déplacée ou non : celle qui tombe sur la place calculée
+       * (à 0,002 près) n'a jamais été déplacée, elle redevient libre de
+       * suivre le dessin, comme avant ; les autres gardent leur place.
+       */
+      if (modeCiel()) {
+        const calculees = placesDuCiel().places;
+        setLignes((l) =>
+          l.map((x, rang) => {
+            const p = calculees.get(rang);
+            if (typeof x.x !== "number" || typeof x.y !== "number" || !p) return x;
+            if (Math.abs(x.x - p.x) > 0.002 || Math.abs(x.y - p.y) > 0.002) return x;
+            const { x: _x, y: _y, ...reste } = x;
+            return reste;
+          }),
+        );
+      }
       ouvrir();
       setVolet("texte");
     } catch {
@@ -2236,10 +2271,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             {/* Alignement rapide (30/11, Alexandra : « et centré gauche,
                 milieu, droite aussi c bien ») : la ligne contre la marge
                 gauche, au centre exact ou contre la marge droite, à la même
-                hauteur (alignerLigne). Pas sur le ciel, où les lignes se
-                posent d'office. */}
-            <Show when={!modeCiel()}>
-              <div role="group" aria-label={tr("ia.aligner")} class="mt-2.5 flex items-center gap-2.5">
+                hauteur (alignerLigne). Sur le ciel aussi depuis le 30/11
+                (« toutes les affiches, tous les supports »). */}
+            <div role="group" aria-label={tr("ia.aligner")} class="mt-2.5 flex items-center gap-2.5">
                 <For each={ALIGNEMENTS_LIGNE}>
                   {(a) => (
                     <button
@@ -2257,7 +2291,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   )}
                 </For>
               </div>
-            </Show>
           </label>
         )}
       </Index>
@@ -2908,11 +2941,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     <Show when={typeof ligne().x !== "number"}>
                       <div
                         data-rang-texte={rang}
-                        title={modeCiel() ? undefined : tr("ia.deplacer_ligne")}
-                        onPointerDown={(e) => !modeCiel() && attraperLigne(e, ligne().rang)}
+                        title={tr("ia.deplacer_ligne")}
+                        onPointerDown={(e) => attraperLigne(e, ligne().rang)}
                         style={{
-                          "pointer-events": modeCiel() ? "none" : "auto",
-                          cursor: modeCiel() ? "default" : "move",
+                          "pointer-events": "auto",
+                          cursor: "move",
                           "touch-action": "none",
                           "user-select": "none",
                           "font-family": familleCss(policeDeLigne(ligne().font, rang)),
@@ -2949,8 +2982,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     <Show when={typeof ligne().x === "number"}>
                       <div
                         data-rang-texte={rang}
-                        title={modeCiel() ? undefined : tr("ia.deplacer_ligne")}
-                        onPointerDown={(e) => !modeCiel() && attraperLigne(e, ligne().rang)}
+                        title={tr("ia.deplacer_ligne")}
+                        onPointerDown={(e) => attraperLigne(e, ligne().rang)}
                         style={{
                           position: "absolute",
                           left: `${(ligne().x ?? 0.5) * 100}%`,
@@ -2961,8 +2994,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                           // les pose.
                           "text-align": "center",
                           "white-space": "nowrap",
-                          "pointer-events": modeCiel() ? "none" : "auto",
-                          cursor: modeCiel() ? "default" : "move",
+                          "pointer-events": "auto",
+                          cursor: "move",
                           "touch-action": "none",
                           "user-select": "none",
                           "font-family": familleCss(policeDeLigne(ligne().font, rang)),
