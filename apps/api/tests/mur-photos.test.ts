@@ -1,0 +1,265 @@
+/**
+ * Le mur de photos (30/11) : modèles, lecture de la demande et composition,
+ * sans base ni disque.
+ *
+ *   MSYS_NO_PATHCONV=1 docker exec -w /app/apps/api memoryline-api npx tsx --test tests/mur-photos.test.ts
+ *
+ * Alexandra, 30/11 : « propose aussi plusieurs photos pour en faire un canva
+ * comme insta les gens choisissent leur modèle », « vas y mur de photos c
+ * bien fais », puis « simplifie au max le dev pour faire vite stp ».
+ * Ce que ces essais gardent :
+ *   - chaque modèle couvre sa zone sans trou ni chevauchement, et ses cases
+ *     tombent dans la page, marges et espaces respectés ;
+ *   - les refus : modèle inconnu, mauvais nombre de photos, nom de photo qui
+ *     n'est pas celui d'un dépôt (chemin, photo relayée, pleine définition
+ *     d'une autre affiche), cadrage hors de la photo, fond inconnu, texte
+ *     trop long ;
+ *   - la composition : A3 à 300 ppp, le fond, une photo par case, les coins
+ *     arrondis, la ligne de texte dans sa bande, l'avertissement « floue ».
+ *
+ * Si MUR_SORTIE est donné (dossier), le mur de sept photos d'essai y est
+ * écrit en JPEG réduit, pour le regarder.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import sharp from "sharp";
+import { composerMur, lireDemandeMur } from "../src/mur-photos.js";
+import {
+  FONDS_MUR,
+  MESURES_MUR,
+  MODELES_MUR,
+  MODELES_MUR_PAR_ID,
+  PAGE_MUR,
+  geometrieDuMur,
+  pppDansLaCase,
+} from "../src/mur-photos-modeles.js";
+
+const uuid = (i: number) => `0000000${i}-1111-4222-8333-444444444444`.slice(-36);
+const nomPhoto = (i: number) => `ia/${uuid(i)}.jpg`;
+
+/** Une photo d'essai d'une seule couleur, à la taille voulue. */
+const unie = (couleur: string, l = 1600, h = 1200) =>
+  sharp({ create: { width: l, height: h, channels: 3, background: couleur } }).jpeg({ quality: 95 }).toBuffer();
+
+/** La couleur d'un pixel de la page composée. */
+async function pixel(png: Buffer, x: number, y: number): Promise<[number, number, number]> {
+  const { data } = await sharp(png).extract({ left: x, top: y, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+  return [data[0]!, data[1]!, data[2]!];
+}
+const hex = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
+const proche = (a: number[], b: number[], tol = 12) => a.every((v, i) => Math.abs(v - b[i]!) <= tol);
+
+test("chaque modèle pave sa zone, sans trou ni chevauchement", () => {
+  for (const m of MODELES_MUR) {
+    assert.equal(m.cases.length, m.nombre, m.id);
+    const aire = m.cases.reduce((s, c) => s + c.l * c.h, 0);
+    assert.ok(Math.abs(aire - 1) < 1e-9, `${m.id} : aire ${aire}`);
+    for (const c of m.cases) {
+      assert.ok(c.x >= -1e-9 && c.y >= -1e-9 && c.x + c.l <= 1 + 1e-9 && c.y + c.h <= 1 + 1e-9, m.id);
+    }
+    for (let i = 0; i < m.cases.length; i++)
+      for (let j = i + 1; j < m.cases.length; j++) {
+        const a = m.cases[i]!;
+        const b = m.cases[j]!;
+        const l = Math.min(a.x + a.l, b.x + b.l) - Math.max(a.x, b.x);
+        const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+        assert.ok(l <= 1e-9 || h <= 1e-9, `${m.id} : cases ${i} et ${j} se chevauchent`);
+      }
+  }
+});
+
+test("la géométrie : marge, espace entre photos, bande du texte", () => {
+  const { largeur, hauteur } = PAGE_MUR;
+  const S = Math.min(largeur, hauteur);
+  for (const m of MODELES_MUR)
+    for (const avecTexte of [false, true]) {
+      const g = geometrieDuMur(m, avecTexte, largeur, hauteur);
+      const marge = Math.round(MESURES_MUR.marge * S);
+      const minX = Math.min(...g.cases.map((c) => c.x));
+      const minY = Math.min(...g.cases.map((c) => c.y));
+      const maxX = Math.max(...g.cases.map((c) => c.x + c.l));
+      const maxY = Math.max(...g.cases.map((c) => c.y + c.h));
+      assert.ok(Math.abs(minX - marge) <= 1 && Math.abs(minY - marge) <= 1, `${m.id} : marge haut/gauche`);
+      assert.ok(Math.abs(largeur - maxX - marge) <= 1, `${m.id} : marge droite`);
+      const bas = hauteur - maxY;
+      const attendu = marge + (avecTexte ? Math.round(MESURES_MUR.bandeTexte * S) : 0);
+      assert.ok(Math.abs(bas - attendu) <= 2, `${m.id} : marge du bas ${bas} au lieu de ${attendu}`);
+      if (avecTexte) {
+        assert.ok(g.texte && g.texte.base > maxY && g.texte.base < hauteur - marge / 2, `${m.id} : texte sous les photos`);
+      } else assert.equal(g.texte, null);
+      // Deux cases voisines de la première rangée : un espace entier entre elles.
+      const rangee = g.cases.filter((c) => Math.abs(c.y - minY) <= 1).sort((a, b) => a.x - b.x);
+      for (let i = 1; i < rangee.length; i++) {
+        const ecart = rangee[i]!.x - (rangee[i - 1]!.x + rangee[i - 1]!.l);
+        assert.ok(Math.abs(ecart - MESURES_MUR.espace * S) <= 2, `${m.id} : espace ${ecart}`);
+      }
+    }
+});
+
+test("ppp : une photo de 2048 px sur toute la largeur d'un A3", () => {
+  // 2048 px sur 297 mm (11,69 pouces) : 175 ppp.
+  assert.equal(pppDansLaCase(2048, PAGE_MUR.largeur, "A3"), 175);
+  assert.equal(pppDansLaCase(2048, PAGE_MUR.largeur, "A4"), 248);
+});
+
+test("lireDemandeMur : ce qui passe et ce qui est refusé", () => {
+  const sept = (photos: unknown[] = [1, 2, 3, 4, 5, 6, 7].map(nomPhoto)) => ({ modele: "sept", photos });
+  const ok = lireDemandeMur({ ...sept(), fond: "creme", texte: { texte: "  La famille\u0007 ", police: "caveat" }, format: "A4" });
+  assert.ok(ok.ok);
+  if (ok.ok) {
+    assert.equal(ok.demande.photos[0], `${uuid(1)}.jpg`);
+    assert.equal(ok.demande.fond, "creme");
+    assert.deepEqual(ok.demande.texte, { texte: "La famille", police: "caveat" });
+    assert.equal(ok.demande.format, "A4");
+    assert.equal(ok.demande.cadrages.length, 7);
+  }
+
+  assert.equal(lireDemandeMur({ modele: "huit", photos: [] }).ok, false);
+  assert.equal(lireDemandeMur(sept([1, 2, 3].map(nomPhoto))).ok, false);
+  for (const mauvaise of [
+    "../../etc/passwd",
+    "ia/../secret.jpg",
+    `ia/relais-${uuid(1)}.jpg`,
+    `ia/${uuid(1)}-pleine.png`,
+    `ia/${uuid(1)}-apercu.jpg`,
+    "ia/ABCDEF01-1111-4222-8333-444444444444.jpg",
+    42,
+  ])
+    assert.equal(lireDemandeMur(sept([mauvaise, ...[2, 3, 4, 5, 6, 7].map(nomPhoto)])).ok, false, String(mauvaise));
+  for (const cadrage of [
+    { x: -0.2, y: 0, l: 0.5, h: 0.5 },
+    { x: 0.6, y: 0, l: 0.5, h: 0.5 },
+    { x: 0, y: 0, l: 0, h: 0.5 },
+    { x: 0, y: 0, l: 0.5, h: "0.5x" },
+    { x: 0, y: 0, l: 0.5, h: 0.5, tour: 5 },
+  ])
+    assert.equal(lireDemandeMur({ ...sept(), cadrages: [cadrage] }).ok, false, JSON.stringify(cadrage));
+  assert.equal(lireDemandeMur({ ...sept(), cadrages: new Array(8).fill(null) }).ok, false);
+  assert.equal(lireDemandeMur({ ...sept(), fond: "fuchsia" }).ok, false);
+  assert.equal(lireDemandeMur({ ...sept(), texte: { texte: "x".repeat(MESURES_MUR.caracteresMax + 1) } }).ok, false);
+  // Un cadrage valide, tourné d'un quart de tour, passe.
+  const tourne = lireDemandeMur({ ...sept(), cadrages: [{ x: 0.1, y: 0.1, l: 0.5, h: 0.6, tour: 1 }] });
+  assert.ok(tourne.ok && tourne.demande.cadrages[0]?.tour === 1);
+});
+
+const COULEURS = ["#c0392b", "#2980b9", "#27ae60", "#8e44ad", "#f39c12", "#16a085", "#d35400"];
+
+test("composerMur : A3 à 300 ppp, le fond, une photo par case, les coins arrondis", async () => {
+  for (const id of ["deux", "quatre", "six", "sept"]) {
+    const m = MODELES_MUR_PAR_ID.get(id)!;
+    const lu = lireDemandeMur({ modele: id, photos: COULEURS.slice(0, m.nombre).map((_, i) => nomPhoto(i + 1)), fond: "noir" });
+    assert.ok(lu.ok);
+    if (!lu.ok) continue;
+    const photos = await Promise.all(COULEURS.slice(0, m.nombre).map((c) => unie(c)));
+    const r = await composerMur(lu.demande, photos);
+    const meta = await sharp(r.png).metadata();
+    assert.equal(meta.width, PAGE_MUR.largeur, id);
+    assert.equal(meta.height, PAGE_MUR.hauteur, id);
+    assert.equal(meta.density, 300, id);
+    assert.equal(meta.format, "png", id);
+    assert.ok(proche(await pixel(r.png, 5, 5), hex(FONDS_MUR.find((f) => f.id === "noir")!.couleur)), `${id} : fond`);
+    const g = geometrieDuMur(m, false, PAGE_MUR.largeur, PAGE_MUR.hauteur);
+    for (let i = 0; i < g.cases.length; i++) {
+      const c = g.cases[i]!;
+      const centre = await pixel(r.png, c.x + Math.floor(c.l / 2), c.y + Math.floor(c.h / 2));
+      assert.ok(proche(centre, hex(COULEURS[i]!)), `${id} case ${i} : ${centre} au lieu de ${COULEURS[i]}`);
+      // Le coin de la case est arrondi : on y voit le fond.
+      assert.ok(proche(await pixel(r.png, c.x + 2, c.y + 2), hex("#121212")), `${id} case ${i} : coin`);
+      // Un peu à l'intérieur sur le bord, la photo.
+      assert.ok(proche(await pixel(r.png, c.x + Math.floor(c.l / 2), c.y + 2), hex(COULEURS[i]!)), `${id} case ${i} : bord`);
+    }
+    assert.deepEqual(r.flous, [], id);
+  }
+});
+
+test("composerMur : la ligne de texte, dans sa bande et entre les marges", async () => {
+  const m = MODELES_MUR_PAR_ID.get("quatre")!;
+  const photos = await Promise.all(COULEURS.slice(0, 4).map((c) => unie(c)));
+  for (const texte of ["Été 2026", "M".repeat(MESURES_MUR.caracteresMax)]) {
+    const lu = lireDemandeMur({
+      modele: "quatre",
+      photos: [1, 2, 3, 4].map(nomPhoto),
+      fond: "blanc",
+      texte: { texte, police: "serif" },
+    });
+    assert.ok(lu.ok);
+    if (!lu.ok) return;
+    const r = await composerMur(lu.demande, photos);
+    const g = geometrieDuMur(m, true, PAGE_MUR.largeur, PAGE_MUR.hauteur);
+    const basPhotos = Math.max(...g.cases.map((c) => c.y + c.h));
+    // La bande du texte, sous les photos.
+    const bande = await sharp(r.png)
+      .extract({ left: 0, top: basPhotos + 4, width: PAGE_MUR.largeur, height: PAGE_MUR.hauteur - basPhotos - 4 })
+      .greyscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { width, height } = bande.info;
+    let encre = 0;
+    let gauche = width;
+    let droite = 0;
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        if (bande.data[y * width + x]! < 128) {
+          encre++;
+          gauche = Math.min(gauche, x);
+          droite = Math.max(droite, x);
+        }
+    assert.ok(encre > 1000, `« ${texte.slice(0, 12)} » : du texte dans la bande (${encre} px)`);
+    const marge = MESURES_MUR.marge * PAGE_MUR.largeur;
+    assert.ok(gauche >= marge * 0.5 && droite <= PAGE_MUR.largeur - marge * 0.5, `« ${texte.slice(0, 12)} » : de ${gauche} à ${droite}, hors des marges`);
+  }
+});
+
+test("composerMur : une photo trop petite est signalée « floue »", async () => {
+  const lu = lireDemandeMur({ modele: "deux", photos: [nomPhoto(1), nomPhoto(2)], format: "A3" });
+  assert.ok(lu.ok);
+  if (!lu.ok) return;
+  const r = await composerMur(lu.demande, [await unie("#cccccc", 400, 300), await unie("#999999", 2048, 1536)]);
+  assert.deepEqual(r.flous, [0]);
+});
+
+test("le mur de sept photos d'essai, rendu en JPEG à regarder", async () => {
+  // Sept « photos » qui se voient : un dégradé, une forme, un numéro, des
+  // tailles et des sens différents (portrait, paysage, carré).
+  const tailles: [number, number][] = [[2048, 1365], [1536, 2048], [2048, 2048], [1600, 1200], [1200, 1600], [2048, 1152], [1800, 1350]];
+  const photos = await Promise.all(
+    tailles.map(([l, h], i) =>
+      sharp(
+        Buffer.from(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}">` +
+            `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${COULEURS[i]}"/><stop offset="1" stop-color="#f6e7c8"/></linearGradient></defs>` +
+            `<rect width="${l}" height="${h}" fill="url(#g)"/>` +
+            `<circle cx="${l / 2}" cy="${h / 2}" r="${Math.min(l, h) / 4}" fill="#ffffff" fill-opacity="0.55"/>` +
+            `<text x="${l / 2}" y="${h / 2 + Math.min(l, h) / 10}" text-anchor="middle" font-family="DM Serif Display" font-size="${Math.min(l, h) / 3.5}" fill="#121212">${i + 1}</text>` +
+            `</svg>`,
+        ),
+      )
+        .jpeg({ quality: 90 })
+        .toBuffer(),
+    ),
+  );
+  const lu = lireDemandeMur({
+    modele: "sept",
+    photos: [1, 2, 3, 4, 5, 6, 7].map(nomPhoto),
+    // La 2e photo recadrée sur son haut, la 4e tournée d'un quart de tour.
+    cadrages: [null, { x: 0, y: 0, l: 1, h: 0.5, tour: 0 }, null, { x: 0, y: 0, l: 1, h: 1, tour: 1 }],
+    fond: "blanc",
+    texte: { texte: "La famille, été 2026", police: "serif" },
+    format: "A3",
+  });
+  assert.ok(lu.ok);
+  if (!lu.ok) return;
+  const debut = Date.now();
+  const r = await composerMur(lu.demande, photos);
+  const duree = Date.now() - debut;
+  console.log(`  mur de 7 photos : ${r.largeur} x ${r.hauteur}, ${(r.png.byteLength / 1e6).toFixed(1)} Mo, ${duree} ms, flous : [${r.flous}]`);
+  assert.ok(duree < 20_000, `composition en ${duree} ms`);
+  if (process.env.MUR_SORTIE) {
+    await writeFile(
+      join(process.env.MUR_SORTIE, "mur-7-photos.jpg"),
+      await sharp(r.png).resize({ height: 1400 }).jpeg({ quality: 80 }).toBuffer(),
+    );
+  }
+});

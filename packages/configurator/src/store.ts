@@ -56,6 +56,15 @@ export const STEPS = ["background", "characters", "format"] as const;
  * les trois étapes de STEPS.
  */
 export const ETAPES_AFFICHE_A_MOTIF = ["background", "texte", "characters", "format"] as const;
+/**
+ * 30/11 (décision d'Alexandra du 28/11, « Sur toutes ») : TOUTES les
+ * affiches personnalisables ont le texte dans sa propre étape. Celle qui
+ * propose plusieurs fonds prend les quatre étapes ci-dessus (« 1. Fond »,
+ * « 2. Texte », « 3. Personnages », « 4. Format ») ; celle qui n'a qu'un fond
+ * — la plupart — n'aurait rien à choisir à « 1. Fond » (la galerie ne
+ * s'affiche qu'à partir de deux fonds) : elle commence au texte.
+ */
+export const ETAPES_UN_SEUL_FOND = ["texte", "characters", "format"] as const;
 export type Step = (typeof STEPS)[number] | (typeof ETAPES_AFFICHE_A_MOTIF)[number];
 
 /* -------------------------------------------------------------------------- */

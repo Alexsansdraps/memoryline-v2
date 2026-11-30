@@ -25,6 +25,8 @@ export function messagesDuConfigurateur(
     // L'affiche à motifs (28/11) : quatre étapes, le texte à part.
     etapeMotifFond: tr("cfg.etape.motif_fond"),
     etapeTexte: tr("cfg.etape.texte"),
+    // 30/11 : « Fond » seul, le texte ayant son étape sur toutes les affiches.
+    etapeFondSeul: tr("cfg.etape.fond_seul"),
     // 27/11 : les trois tailles par ligne (petit / moyen / grand).
     tailleLigne: tr("cfg.taille_ligne"),
     taillesLigne: [tr("cfg.taille_s"), tr("cfg.taille_m"), tr("cfg.taille_l")],

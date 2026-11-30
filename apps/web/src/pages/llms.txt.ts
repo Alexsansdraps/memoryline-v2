@@ -219,9 +219,11 @@ async function composer(base: string): Promise<string> {
     "",
     "## Personnalisation et commande",
     "",
-    // Les trois étapes du module de personnalisation (packages/configurator,
-    // STEPS et MESSAGES_DEFAUT) et le déroulé de la commande (CGV, article 4).
-    `1. Choisir une affiche personnalisable, puis la composer dans le module de personnalisation de sa fiche, en trois étapes : « Fond & texte » (le fond, jusqu'à ${NB_LIGNES_AFFICHE} lignes de texte — un lieu, des prénoms, une date —, leur police et leur couleur), « Personnages » (ajouter des personnages, choisir vêtements, pantalon, coupe de cheveux, accessoires et leurs couleurs, les placer sur l'affiche), « Format » (${POSTER_FORMATS.join(" ou ")}${cadresSite && cadresEnVente.length ? ", cadre en option" : ""}, nombre d'exemplaires).`,
+    // Les étapes du module de personnalisation (packages/configurator,
+    // ETAPES_AFFICHE_A_MOTIF / ETAPES_UN_SEUL_FOND et MESSAGES_DEFAUT ; le
+    // texte a son étape depuis le 30/11) et le déroulé de la commande (CGV,
+    // article 4).
+    `1. Choisir une affiche personnalisable, puis la composer dans le module de personnalisation de sa fiche, étape par étape : « Fond » (quand la fiche propose plusieurs fonds), « Texte » (jusqu'à ${NB_LIGNES_AFFICHE} lignes — un lieu, des prénoms, une date —, leur police, leur taille et leur couleur), « Personnages » (ajouter des personnages, choisir vêtements, pantalon, coupe de cheveux, accessoires et leurs couleurs, les placer sur l'affiche), « Format » (${POSTER_FORMATS.join(" ou ")}${cadresSite && cadresEnVente.length ? ", cadre en option" : ""}, nombre d'exemplaires).`,
     "2. Ajouter l'affiche au panier, saisir ses coordonnées et l'adresse de livraison, choisir le mode de livraison, puis payer.",
   );
   const moyens = [paiement?.stripe ? "carte bancaire (Stripe)" : "", paiement?.paypal ? "PayPal" : ""].filter(Boolean);

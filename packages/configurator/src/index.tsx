@@ -20,8 +20,8 @@ import {
   prixDuCadreCents,
 } from "@memoryline/types";
 import {
-  STEPS,
   ETAPES_AFFICHE_A_MOTIF,
+  ETAPES_UN_SEUL_FOND,
   SLOTS,
   type Step,
   type Slot,
@@ -156,7 +156,8 @@ export interface ConfiguratorProps {
   onBack?: () => void;
   /**
    * Les étapes proposées, dans leur ordre : une partie de STEPS. Absente ou
-   * vide, les trois, comme toujours.
+   * vide, celles de toutes les affiches (30/11 : le texte à part, voir
+   * `etapes` plus bas).
    *
    * L'affiche tirée d'une photo (apps/web, AfficheIA) n'ouvre le module que
    * sur « Personnages » (20/11) : son fond est l'image créée, ses textes et
@@ -232,23 +233,36 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
   const STEP_LABELS = (): Record<Step, string> => ({
     // Sur une affiche à motifs, la première étape n'a plus le texte (28/11) :
     // « Motif et fond », le texte a la sienne.
-    background: props.vueMotifs ? msg().etapeMotifFond : msg().etapeFond,
+    // 30/11 : sur toutes les autres, « Fond » seul dès que le texte a son
+    // étape ; « Fond & texte » ne reste qu'à un hôte qui n'en donne pas.
+    background: props.vueMotifs
+      ? msg().etapeMotifFond
+      : texteAPart()
+        ? msg().etapeFondSeul
+        : msg().etapeFond,
     texte: msg().etapeTexte,
     characters: msg().etapePersonnages,
     format: msg().etapeFormat,
   });
   /**
-   * Les étapes de cette ouverture : celles de l'hôte (`etapes`), sinon les
-   * trois — les quatre d'une affiche à motifs (28/11). Une liste vide vaut
-   * absente : sans aucune étape, le module ne saurait ni où commencer ni
-   * quoi montrer.
+   * Les étapes de cette ouverture : celles de l'hôte (`etapes`), sinon celles
+   * de toutes les affiches personnalisables depuis le 30/11 (décision
+   * d'Alexandra du 28/11, « Sur toutes ») : le texte dans sa propre étape,
+   * comme sur l'affiche à motifs. Quatre étapes quand il y a un fond à
+   * choisir (plusieurs fonds, ou des motifs) ; trois, « 1. Texte »,
+   * « 2. Personnages », « 3. Format », quand le fond est unique — la
+   * plupart des affiches : « 1. Fond » n'y aurait rien montré. Une liste
+   * vide vaut absente : sans aucune étape, le module ne saurait ni où
+   * commencer ni quoi montrer.
    */
   const etapes = (): readonly Step[] =>
     props.etapes && props.etapes.length > 0
       ? props.etapes
-      : props.vueMotifs
+      : props.vueMotifs || props.backgrounds.length > 1
         ? ETAPES_AFFICHE_A_MOTIF
-        : STEPS;
+        : ETAPES_UN_SEUL_FOND;
+  /** Le texte a-t-il son étape (30/11) ? Alors celle du fond n'a plus que le fond. */
+  const texteAPart = () => etapes().includes("texte");
 
   const characterById = (
     id: string | number,
@@ -1190,7 +1204,7 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
             nulle part, et sa place revient aux personnages. */}
         <Show when={etapes().length > 1}>
           <div
-            class={props.vueMotifs ? "ml-cfg-etapes ml-cfg-etapes-quatre" : "ml-cfg-etapes"}
+            class={etapes().length >= 4 ? "ml-cfg-etapes ml-cfg-etapes-quatre" : "ml-cfg-etapes"}
             style={{
               display: "flex",
               "flex-wrap": "nowrap",
@@ -1248,8 +1262,9 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
                       le numéro des étapes qu'on n'est pas en train de faire
                       (`.ml-cfg-etape-nom`, global.css du site) — quatre noms
                       entiers ne tiennent pas sur une rangée de 390 px. Le
-                      nom reste lu par le lecteur d'écran. */}
-                  <Show when={props.vueMotifs} fallback={<>{i + 1}. {STEP_LABELS()[s]}</>}>
+                      nom reste lu par le lecteur d'écran. Depuis le 30/11,
+                      toute affiche à quatre étapes (plusieurs fonds). */}
+                  <Show when={etapes().length >= 4} fallback={<>{i + 1}. {STEP_LABELS()[s]}</>}>
                     <span class="ml-cfg-etape-num">{i + 1}.</span>
                     <span class="ml-cfg-etape-nom"> {STEP_LABELS()[s]}</span>
                   </Show>
@@ -1261,11 +1276,12 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
 
         {/* L'étape du fond — et, sur une affiche à motifs, celle du texte, à
             part (28/11, « 2. Texte ») : le même composant, coupé en deux.
-            Sans vueMotifs, une seule étape, celle de toujours. */}
+            Depuis le 30/11, toutes les affiches (texte à part) ; « tout »
+            ne reste qu'à un hôte qui donne ses étapes sans « texte ». */}
         <Show when={state.step === "background" || state.step === "texte"}>
           <StepBackgroundText
             state={state}
-            partie={props.vueMotifs ? (state.step === "texte" ? "texte" : "fond") : "tout"}
+            partie={state.step === "texte" ? "texte" : texteAPart() ? "fond" : "tout"}
             backgrounds={props.backgrounds}
             assetBaseUrl={props.assetBaseUrl}
             onSelectBackground={selectBackground}

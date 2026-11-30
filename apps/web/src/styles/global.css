@@ -1548,7 +1548,10 @@ html[data-stand="1"] .ml-modal-panel {
    le bouton « Voir sur un mur » ôtés) et les étapes plus larges que dans la
    fenêtre : la rangée des quatre étapes y tient sans rien couper. Sur un
    téléphone, l'un sous l'autre (règle des 768 px, plus bas). L'éditeur d'un
-   personnage garde sa colonne unique (`data-etape="personnage"`). */
+   personnage garde sa colonne unique (`data-etape="personnage"`).
+   30/11 (décision d'Alexandra du 28/11, « Sur toutes ») : la fenêtre de
+   TOUTES les affiches personnalisables (ProductConfigurator.tsx) et celle
+   des affiches IA au site (AfficheIA.tsx) prennent ce plein écran. */
 .ml-modal-plein-ecran {
   padding: 0;
 }
@@ -1574,6 +1577,21 @@ html[data-stand="1"] .ml-modal-panel {
      colonne. */
   .ml-modal-plein-ecran .ml-cfg-root .ml-cfg-mur {
     margin-inline: auto;
+  }
+  /* La fenêtre des affiches IA, photo et ciel étoilé (30/11 : plein écran au
+     site aussi, AfficheIA.tsx) : les mêmes colonnes, et l'aperçu — avec ce
+     qui l'accompagne dessous — à la taille que permet la hauteur, centré
+     dans la sienne ; une affiche en paysage, à la même hauteur. */
+  .ml-modal-plein-ecran .ml-ia-grille {
+    grid-template-columns: minmax(280px, 1fr) minmax(360px, 520px);
+  }
+  .ml-modal-plein-ecran .ml-ia-apercu {
+    width: 100%;
+    max-width: calc((100dvh - 200px) / 1.4142);
+    margin-inline: auto;
+  }
+  .ml-modal-plein-ecran .ml-ia-apercu[data-sens="paysage"] {
+    max-width: calc((100dvh - 200px) * 1.4142);
   }
 }
 

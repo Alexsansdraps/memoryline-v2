@@ -2694,8 +2694,13 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           juste en dessous, dit déjà la même chose. */}
 
       <Show when={ouverte()}>
+    {/* En PLEIN ÉCRAN au site aussi (30/11, décision d'Alexandra du 28/11 :
+        « Sur toutes ») : jusque-là seulement à la tablette. Même rendu que la
+        fenêtre des affiches personnalisables (`ml-modal-plein-ecran`,
+        global.css) : aperçu et étapes côte à côte au-dessus de 768 px, l'un
+        sous l'autre en dessous. */}
     <div
-      class="ml-modal-overlay"
+      class="ml-modal-overlay ml-modal-plein-ecran"
       role="dialog"
       aria-modal="true"
       aria-label={modeCiel() ? tr("ciel.titre_fenetre") : tr("ia.titre")}
@@ -2711,7 +2716,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
         format — la faisait rapetisser et descendre de 70 px sur un grand
         écran, petits onglets compris, qui fuyaient sous la souris. La colonne
         d'un seul tenant d'avant la remplissait de toute façon. Au téléphone
-        et sur la tablette en portrait, elle est déjà plein écran. */}
+        et sur la tablette en portrait, elle est déjà plein écran. (30/11 :
+        plein écran partout, la règle `ml-modal-plein-ecran` l'emporte.) */}
     <div class="ml-modal-panel md:h-[92vh]">
       <header class="ml-modal-head">
         <h2 class="text-xl sm:text-2xl">{modeCiel() ? tr("ciel.titre_fenetre") : tr("ia.titre")}</h2>
@@ -2787,9 +2793,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
         }}
       </Show>
       {/* Dans la modale (1040 px au plus) : l'aperçu à gauche à une taille où
-          l'on juge une affiche, les réglages à droite. */}
+          l'on juge une affiche, les réglages à droite. En plein écran (30/11),
+          `ml-ia-grille` et `ml-ia-apercu` (global.css) reprennent les colonnes
+          de la fenêtre des affiches personnalisables : l'aperçu aussi grand
+          que la hauteur le permet, les étapes à 520 px au plus. */}
       <div
-        class="grid gap-8 items-start md:grid-cols-[minmax(0,380px)_minmax(0,1fr)]"
+        class="ml-ia-grille grid gap-8 items-start md:grid-cols-[minmax(0,380px)_minmax(0,1fr)]"
         style={{ display: composer() ? "none" : undefined }}
       >
         {/* ------------------------------ Aperçu ------------------------- */}
@@ -2797,7 +2806,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             colonne des réglages dépasse l'écran, et l'aperçu — la photo, la
             création en cours, les textes qu'on tape — sortait de la vue au
             moment précis où l'on touchait ce qui le change. */}
-        <div class="md:sticky md:top-0">
+        <div class="ml-ia-apercu md:sticky md:top-0" data-sens={sensAffiche()}>
           <div
             ref={boiteAffiche}
             class="relative w-full overflow-hidden border border-ink/10 bg-paper-deep"

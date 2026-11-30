@@ -516,6 +516,8 @@ export const ui = {
     "cfg.etape.format": "Format",
     "cfg.etape.motif_fond": "Motif et fond",
     "cfg.etape.texte": "Texte",
+    // 30/11 : « 1. Fond » seul, le texte a son étape sur toutes les affiches.
+    "cfg.etape.fond_seul": "Fond",
     "cfg.ligne1_champ": "Ligne 1",
 
     "cfg.taille_ligne": "Taille du texte",
@@ -1531,6 +1533,7 @@ export const ui = {
     "cfg.etape.format": "Size",
     "cfg.etape.motif_fond": "Design & background",
     "cfg.etape.texte": "Text",
+    "cfg.etape.fond_seul": "Background",
     "cfg.ligne1_champ": "Line 1",
 
     "cfg.taille_ligne": "Text size",
@@ -2522,6 +2525,7 @@ export const ui = {
     "cfg.etape.format": "Format",
     "cfg.etape.motif_fond": "Motiv & Hintergrund",
     "cfg.etape.texte": "Text",
+    "cfg.etape.fond_seul": "Hintergrund",
     "cfg.ligne1_champ": "Zeile 1",
 
     "cfg.taille_ligne": "Textgröße",
@@ -3510,6 +3514,7 @@ export const ui = {
     "cfg.etape.format": "Formato",
     "cfg.etape.motif_fond": "Motivo e sfondo",
     "cfg.etape.texte": "Testo",
+    "cfg.etape.fond_seul": "Sfondo",
     "cfg.ligne1_champ": "Riga 1",
 
     "cfg.taille_ligne": "Dimensione del testo",
@@ -4486,6 +4491,7 @@ export const ui = {
     "cfg.etape.format": "Formato",
     "cfg.etape.motif_fond": "Motivo y fondo",
     "cfg.etape.texte": "Texto",
+    "cfg.etape.fond_seul": "Fondo",
     "cfg.ligne1_champ": "Línea 1",
 
     "cfg.taille_ligne": "Tamaño del texto",
@@ -5420,6 +5426,7 @@ export const ui = {
     "cfg.etape.format": "サイズ",
     "cfg.etape.motif_fond": "モチーフと背景",
     "cfg.etape.texte": "テキスト",
+    "cfg.etape.fond_seul": "背景",
     "cfg.ligne1_champ": "1行目",
 
     "cfg.taille_ligne": "文字サイズ",
@@ -6291,6 +6298,7 @@ export const ui = {
     "cfg.etape.format": "尺寸",
     "cfg.etape.motif_fond": "图案与背景",
     "cfg.etape.texte": "文字",
+    "cfg.etape.fond_seul": "背景",
     "cfg.ligne1_champ": "第1行",
 
     "cfg.taille_ligne": "文字大小",

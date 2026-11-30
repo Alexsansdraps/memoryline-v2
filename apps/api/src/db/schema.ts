@@ -189,6 +189,16 @@ export const products = pgTable(
      */
     skyEnabled: boolean("sky_enabled").notNull().default(false),
     /**
+     * Affiche « mur de photos » (30/11, Alexandra : « propose aussi plusieurs
+     * photos pour en faire un canva comme insta les gens choisissent leur
+     * modèle », puis « vas y mur de photos c bien fais ») : sur sa fiche, le
+     * client choisit un modèle et y pose plusieurs de ses photos ; le serveur
+     * compose le visuel sans IA (apps/api/src/mur-photos.ts). Va avec
+     * `aiEnabled`, comme le ciel : la suite — panier, aperçu filigrané,
+     * impression — est celle des affiches IA. Migration 0125.
+     */
+    photoWallEnabled: boolean("photo_wall_enabled").notNull().default(false),
+    /**
      * Consignes de style propres à CETTE affiche, ajoutées au style commun de
      * la boutique. C'est ici qu'on écrit « vue de la plage, ciel de coucher de
      * soleil, personnages de dos » — ce que la photo du client ne dit pas.

@@ -1,0 +1,320 @@
+/**
+ * Le mur de photos (30/11) : plusieurs photos du client sur une seule
+ * affiche, composées par le serveur en pleine définition, SANS IA.
+ *
+ * Alexandra, 30/11 : « propose aussi plusieurs photos pour en faire un canva
+ * comme insta les gens choisissent leur modèle t'en penses quoi ? », « vas y
+ * mur de photos c bien fais », puis « simplifie au max le dev pour faire
+ * vite stp ». Les modèles et la géométrie : mur-photos-modeles.ts.
+ *
+ * BRANCHÉ SUR LE CHEMIN DE L'AFFICHE PHOTO, sans le modifier :
+ *   - les photos arrivent par POST /ia/photo (ou le relais du téléphone),
+ *     réduites à 2048 px et ré-encodées — chacune rend « ia/<uuid>.jpg » ;
+ *   - POST /ia/mur compose le mur et écrit une ligne `ai_generation` comme
+ *     le ciel étoilé (ciel.ts) : modèle MODELE_MUR, statut « prete »,
+ *     « ia/<publicId>-pleine.png » (A3 à 300 ppp) et l'aperçu filigrané
+ *     « ia/<publicId>-apercu.jpg » (fabriquerApercu) ;
+ *   - le site met la ligne au panier avec `aiPublicId` : le panier montre
+ *     l'aperçu filigrané (apercus.ts), le paiement rattache la génération
+ *     (rattacherGenerationsAuPanier), le fichier d'impression part de la
+ *     pleine définition (configAImprimer, fichiers-impression.ts) — tout
+ *     cela comme pour une affiche IA, sans une ligne changée.
+ * Hors de BO › Affiches IA, du plafond et des 3 essais du jour (MODELE_MUR,
+ * ia.ts), comme le ciel : rien n'est payé à personne.
+ */
+import { randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import type { Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { eq } from "drizzle-orm";
+import sharp from "sharp";
+import { POLICES_AFFICHE } from "@memoryline/types";
+import { db, schema } from "./db/client.js";
+import { IA_DIR, MODELE_MUR, fabriquerApercu, ipDeLaRequete } from "./ia.js";
+import { compteurParMinute } from "./ciel.js";
+import { clientDeLaRequete } from "./comptes.js";
+import {
+  FONDS_MUR,
+  LARGEUR_MM_MUR,
+  MESURES_MUR,
+  MODELES_MUR,
+  MODELES_MUR_PAR_ID,
+  PAGE_MUR,
+  SEUIL_PPP_FLOU,
+  geometrieDuMur,
+  pppDansLaCase,
+  type FondMur,
+  type FormatMur,
+  type ModeleMur,
+} from "./mur-photos-modeles.js";
+
+/** La partie gardée d'une photo, en fractions de la photo (tournée de `tour` quarts de tour). */
+export interface CadrageMur {
+  x: number;
+  y: number;
+  l: number;
+  h: number;
+  /** Quarts de tour dans le sens horaire, appliqués AVANT le cadrage. */
+  tour: 0 | 1 | 2 | 3;
+}
+
+export interface DemandeMur {
+  modele: ModeleMur;
+  /** Noms dans data/assets/ia (« <uuid>.jpg »), dans l'ordre des cases. */
+  photos: string[];
+  /** Un cadrage par case ; null = la photo centrée qui couvre la case. */
+  cadrages: (CadrageMur | null)[];
+  fond: FondMur;
+  texte: { texte: string; police: string } | null;
+  format: FormatMur;
+}
+
+/** Une photo déposée par /ia/photo : « <uuid>.jpg », rien d'autre. */
+const NOM_PHOTO = /^(?:ia\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg)$/;
+
+/** Lit et contrôle le corps de POST /ia/mur. Exportée pour les essais. */
+export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande: DemandeMur } | { ok: false; error: string } {
+  const modele = MODELES_MUR_PAR_ID.get(String(b.modele ?? ""));
+  if (!modele) return { ok: false, error: "Modèle inconnu" };
+  if (!Array.isArray(b.photos) || b.photos.length !== modele.nombre)
+    return { ok: false, error: `Ce modèle attend ${modele.nombre} photos` };
+  const photos: string[] = [];
+  for (const p of b.photos) {
+    const nom = NOM_PHOTO.exec(String(p ?? "").split("?")[0] ?? "")?.[1];
+    if (!nom) return { ok: false, error: "Photo invalide : renvoyez-la d'abord à /ia/photo" };
+    photos.push(nom);
+  }
+  const brutsCadrages = Array.isArray(b.cadrages) ? b.cadrages : [];
+  if (brutsCadrages.length > modele.nombre) return { ok: false, error: "Trop de cadrages" };
+  const cadrages: (CadrageMur | null)[] = [];
+  for (let i = 0; i < modele.nombre; i++) {
+    const c = brutsCadrages[i] as Record<string, unknown> | null | undefined;
+    if (c == null) {
+      cadrages.push(null);
+      continue;
+    }
+    const [x, y, l, h] = [c.x, c.y, c.l, c.h].map(Number) as [number, number, number, number];
+    const tour = Number(c.tour ?? 0);
+    const e = 1e-3;
+    if (
+      ![x, y, l, h].every(Number.isFinite) ||
+      x < -e || y < -e || l <= 0.01 || h <= 0.01 || x + l > 1 + e || y + h > 1 + e ||
+      ![0, 1, 2, 3].includes(tour)
+    )
+      return { ok: false, error: `Cadrage invalide (photo ${i + 1})` };
+    cadrages.push({ x: Math.max(0, x), y: Math.max(0, y), l: Math.min(l, 1), h: Math.min(h, 1), tour: tour as CadrageMur["tour"] });
+  }
+  const fond = FONDS_MUR.find((f) => f.id === (b.fond ?? "blanc"))?.id;
+  if (!fond) return { ok: false, error: "Fond inconnu" };
+  const format: FormatMur = b.format === "A4" ? "A4" : "A3";
+  let texte: DemandeMur["texte"] = null;
+  const t = b.texte as Record<string, unknown> | null | undefined;
+  if (t && typeof t === "object") {
+    const valeur = String(t.texte ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+    if (valeur.length > MESURES_MUR.caracteresMax) return { ok: false, error: "Texte trop long" };
+    const police = POLICES_AFFICHE.find((p) => p.id === t.police)?.id ?? POLICES_AFFICHE[0]!.id;
+    if (valeur) texte = { texte: valeur, police };
+  }
+  return { ok: true, demande: { modele, photos, cadrages, fond, texte, format } };
+}
+
+const enXml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Une case remplie : la partie gardée, à la taille exacte de la case, coins arrondis. */
+async function remplirCase(
+  photo: Buffer,
+  cadrage: CadrageMur | null,
+  l: number,
+  h: number,
+  rayon: number,
+): Promise<{ image: Buffer; largeurGardee: number }> {
+  const tour = cadrage?.tour ?? 0;
+  // En PNG sans compression, pas en JPEG (relecture du 30/11) : une photo
+  // tournée ne doit pas perdre en qualité avant même d'être posée.
+  const tournee = tour ? await sharp(photo).rotate(tour * 90).png({ compressionLevel: 0 }).toBuffer() : photo;
+  const meta = await sharp(tournee).metadata();
+  const W = meta.width ?? 1;
+  const H = meta.height ?? 1;
+  let zone: { left: number; top: number; width: number; height: number };
+  if (cadrage) {
+    const left = Math.min(W - 1, Math.round(cadrage.x * W));
+    const top = Math.min(H - 1, Math.round(cadrage.y * H));
+    zone = {
+      left,
+      top,
+      width: Math.max(1, Math.min(W - left, Math.round(cadrage.l * W))),
+      height: Math.max(1, Math.min(H - top, Math.round(cadrage.h * H))),
+    };
+  } else {
+    // Sans cadrage : la plus grande partie centrée aux proportions de la case.
+    const r = l / h;
+    const width = Math.min(W, Math.round(H * r));
+    const height = Math.min(H, Math.round(W / r));
+    zone = { left: Math.round((W - width) / 2), top: Math.round((H - height) / 2), width, height };
+  }
+  const masque = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}"><rect width="${l}" height="${h}" rx="${rayon}" ry="${rayon}" fill="#fff"/></svg>`,
+  );
+  const image = await sharp(tournee)
+    .extract(zone)
+    // « cover » : un cadrage aux proportions un peu fausses (arrondis du
+    // navigateur) remplit quand même la case, sans bande ni déformation.
+    .resize({ width: l, height: h, fit: "cover", kernel: "lanczos3" })
+    .ensureAlpha()
+    .composite([{ input: masque, blend: "dest-in" }])
+    .png()
+    .toBuffer();
+  return { image, largeurGardee: zone.width };
+}
+
+/**
+ * Compose le mur en pleine définition (A3, 300 ppp), en PNG. `photos` : les
+ * fichiers déjà lus, dans l'ordre des cases. Rend aussi, case par case, si
+ * la photo risque d'être floue au format choisi. Exportée pour les essais.
+ */
+export async function composerMur(
+  d: DemandeMur,
+  photos: Buffer[],
+): Promise<{ png: Buffer; largeur: number; hauteur: number; flous: number[] }> {
+  const { largeur, hauteur } = PAGE_MUR;
+  const g = geometrieDuMur(d.modele, d.texte != null, largeur, hauteur);
+  const fond = FONDS_MUR.find((f) => f.id === d.fond)!;
+  const calques: { input: Buffer; left: number; top: number }[] = [];
+  const flous: number[] = [];
+  for (let i = 0; i < g.cases.length; i++) {
+    const c = g.cases[i]!;
+    const { image, largeurGardee } = await remplirCase(photos[i]!, d.cadrages[i] ?? null, c.l, c.h, g.rayon);
+    calques.push({ input: image, left: c.x, top: c.y });
+    if (pppDansLaCase(largeurGardee, c.l, d.format) < SEUIL_PPP_FLOU) flous.push(i);
+  }
+  if (d.texte && g.texte) {
+    const police = POLICES_AFFICHE.find((p) => p.id === d.texte!.police) ?? POLICES_AFFICHE[0]!;
+    const encre = fond.sombre ? "#ffffff" : "#121212";
+    const ligne = (corps: number, l: number, base: number = g.texte!.base, h: number = hauteur) =>
+      Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}">` +
+          `<text x="${l / 2}" y="${base}" text-anchor="middle" font-family="${enXml(police.famille)}, serif" ` +
+          `font-size="${corps}" fill="${encre}">${enXml(d.texte!.texte)}</text></svg>`,
+      );
+    // Une ligne trop longue pour tenir entre les marges est rendue plus
+    // petite, jamais coupée (relecture du 30/11 : 60 « M » sortaient de la
+    // feuille des deux côtés). Mesurée sur une toile trois fois plus large.
+    const largeurMax = largeur - 2 * MESURES_MUR.marge * Math.min(largeur, hauteur);
+    let corps = g.texte.corps;
+    try {
+      const mesure = ligne(corps, largeur * 3, Math.round(corps * 1.2), Math.ceil(corps * 1.6));
+      const { info } = await sharp(mesure).trim({ threshold: 1 }).toBuffer({ resolveWithObject: true });
+      if (info.width > largeurMax) corps = Math.max(8, Math.floor((corps * largeurMax) / info.width));
+    } catch {
+      // Rien à mesurer : le corps prévu.
+    }
+    calques.push({ input: ligne(corps, largeur), left: 0, top: 0 });
+  }
+  const png = await sharp({ create: { width: largeur, height: hauteur, channels: 3, background: fond.couleur } })
+    .composite(calques)
+    .withMetadata({ density: 300 })
+    .png({ compressionLevel: 6 })
+    .toBuffer();
+  return { png, largeur, hauteur, flous };
+}
+
+/** Composer un mur coûte une à deux secondes de processeur : 20 par minute et par adresse. */
+export const MURS_PAR_MINUTE = 20;
+const tropDeMurs = compteurParMinute(MURS_PAR_MINUTE);
+
+export function mountMurPhotosRoutes(app: Hono): void {
+  /** GET /ia/mur/modeles → les modèles (cases en fractions), les fonds, les mesures fixes. */
+  app.get("/ia/mur/modeles", (c: Context) =>
+    c.json(
+      {
+        modeles: MODELES_MUR,
+        fonds: FONDS_MUR,
+        mesures: MESURES_MUR,
+        page: PAGE_MUR,
+        largeurMm: LARGEUR_MM_MUR,
+        seuilPppFlou: SEUIL_PPP_FLOU,
+      },
+      200,
+      { "Cache-Control": "public, max-age=3600" },
+    ),
+  );
+
+  /**
+   * POST /ia/mur { productId, cartId, modele, photos: ["ia/<uuid>.jpg", …],
+   *                cadrages?: [{ x, y, l, h, tour? } | null, …],
+   *                fond?: "blanc"|"creme"|"noir", texte?: { texte, police },
+   *                format?: "A4"|"A3" }
+   * → { publicId, status: "prete", apercu, flous: [indices des cases] } —
+   * la même réponse que /ia/generer et /ia/ciel, plus les photos qui
+   * risquent d'être floues au format choisi.
+   */
+  app.post(
+    "/ia/mur",
+    bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ error: "Demande trop lourde" }, 413) }),
+    async (c: Context) => {
+      const ip = ipDeLaRequete(c);
+      if (tropDeMurs(ip)) return c.json({ error: "Trop de demandes d'affilée, réessayez dans une minute" }, 429);
+      const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+      const lue = lireDemandeMur(b);
+      if (!lue.ok) return c.json({ error: lue.error }, 400);
+      const d = lue.demande;
+
+      const productId = Number(b.productId);
+      const [produit] = Number.isFinite(productId)
+        ? await db.select().from(schema.products).where(eq(schema.products.id, productId))
+        : [];
+      if (!produit) return c.json({ error: "Affiche introuvable" }, 404);
+      if (!produit.photoWallEnabled) return c.json({ error: "Cette affiche n'est pas un mur de photos" }, 400);
+
+      let photos: Buffer[];
+      try {
+        photos = await Promise.all(d.photos.map((n) => readFile(resolve(IA_DIR, n))));
+      } catch {
+        return c.json({ error: "Photo introuvable : renvoyez-la d'abord à /ia/photo" }, 404);
+      }
+
+      const publicId = randomUUID();
+      const client = await clientDeLaRequete(c);
+      try {
+        const debut = Date.now();
+        const { png, largeur, hauteur, flous } = await composerMur(d, photos);
+        const nomPleine = `${publicId}-pleine.png`;
+        await writeFile(resolve(IA_DIR, nomPleine), png);
+        const apercu = await fabriquerApercu(png, `${publicId}-apercu.jpg`);
+        await db.insert(schema.aiGenerations).values({
+          publicId,
+          productId: produit.id,
+          cartId: b.cartId ? String(b.cartId).slice(0, 100) : null,
+          customerId: client?.id ?? null,
+          // Les photos ne sont plus relues une fois le mur composé : la purge
+          // horaire les efface comme toute photo inutilisée (ia.ts).
+          sourcePath: null,
+          // Ce qui a servi à la composition, lisible au BO comme celle d'un ciel.
+          prompt: JSON.stringify({
+            mur: true,
+            modele: d.modele.id,
+            photos: d.photos,
+            cadrages: d.cadrages,
+            fond: d.fond,
+            texte: d.texte,
+            format: d.format,
+          }),
+          model: MODELE_MUR,
+          size: `${largeur}x${hauteur}`,
+          status: "prete",
+          previewPath: apercu,
+          fullPath: `ia/${nomPleine}`,
+          costCents: 0,
+          ip,
+        });
+        console.log(`[mur] ${publicId} : ${d.modele.id}, ${d.fond}, en ${Date.now() - debut} ms`);
+        return c.json({ publicId, status: "prete", apercu: `/ia/apercu/${publicId}`, flous });
+      } catch (e) {
+        console.error("Mur de photos : composition impossible :", e instanceof Error ? e.message : e);
+        return c.json({ error: "Le mur n'a pas pu être composé, réessayez." }, 500);
+      }
+    },
+  );
+}

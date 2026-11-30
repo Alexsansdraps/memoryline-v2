@@ -90,6 +90,9 @@ function brancherHauteurDuChamp(champ: HTMLTextAreaElement, valeur: () => string
  *   - « texte » : « 2. Texte » — la place du texte (en haut, en bas), les
  *     lignes, leurs polices, leurs tailles et leur couleur.
  * « tout » (par défaut) : l'écran de toujours, pour toutes les autres affiches.
+ * Depuis le 30/11, toutes les affiches sont coupées ainsi (« 1. Fond » seul
+ * quand il n'y a pas de motifs) ; « tout » ne sert plus qu'à un hôte qui
+ * donne ses étapes sans « texte ».
  */
 export function StepBackgroundText(props: {
   state: ConfiguratorState;
@@ -131,7 +134,10 @@ export function StepBackgroundText(props: {
   /** Le titre de l'étape, qui suit la partie montrée. */
   const titre = () =>
     props.partie === "fond"
-      ? m().etapeMotifFond
+      ? // 30/11 : « Fond » seul sur une affiche sans motifs.
+        props.motifs
+        ? m().etapeMotifFond
+        : m().etapeFondSeul
       : props.partie === "texte"
         ? m().etapeTexte
         : m().etapeFond;

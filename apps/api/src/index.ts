@@ -133,6 +133,7 @@ import { demarrerPurgeIa, mountIaRoutes, solderLesAffichesInterrompues } from ".
 import { mountIaReutiliser } from "./ia-reutiliser.js";
 import { demarrerMenageRelais, mountRelaisPhotoRoutes } from "./ia-relais.js";
 import { mountCielRoutes } from "./ciel.js";
+import { mountMurPhotosRoutes } from "./mur-photos.js";
 import { demarrerPreparationDesImpressions } from "./fichiers-impression.js";
 import { demarrerMesureDesPieces } from "./couleur-principale.js";
 import { mountContact } from "./contact.js";
@@ -1202,6 +1203,8 @@ app.get("/products/:slug", async (c) => {
     aiEnabled: product.aiEnabled,
     /** Affiche « ciel étoilé » (26/11) : date, heure et lieu au lieu d'une photo. */
     skyEnabled: product.skyEnabled,
+    /** Affiche « mur de photos » (30/11) : un modèle et plusieurs photos (mur-photos.ts). */
+    photoWallEnabled: product.photoWallEnabled,
     /** Cachée (26/11) : la fiche se garde hors de Google. */
     masque: product.status === "masque",
     basePriceCents: product.basePriceCents,
@@ -2658,6 +2661,9 @@ mountIaRoutes(app);
 mountRelaisPhotoRoutes(app);
 // Le ciel étoilé d'un soir (26/11), rangé comme une affiche IA (apps/api/src/ciel.ts).
 mountCielRoutes(app);
+// Le mur de photos (30/11), composé sans IA et rangé comme une affiche IA
+// (apps/api/src/mur-photos.ts). Routes publiques /ia/mur*, aucune /admin.
+mountMurPhotosRoutes(app);
 mountAnalytiqueRoutes(app);
 mountOrdreAffichageRoutes(app);
 

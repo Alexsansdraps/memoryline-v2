@@ -422,9 +422,11 @@ export default function ProductConfigurator(
         {/* Une affiche à motifs s'ouvre en PLEIN ÉCRAN, sur le site comme à
             la tablette, ordinateur et téléphone (28/11, Alexandra : « et
             mettre en plein écran la popup ») : `ml-modal-plein-ecran`,
-            global.css. Les autres gardent leur fenêtre. */}
+            global.css. Depuis le 30/11 (décision d'Alexandra du 28/11,
+            « Sur toutes ») : TOUTES les affiches personnalisables, de dos ou
+            de face, avec ou sans cadres, au site comme à la tablette. */}
         <div
-          class={`ml-modal-overlay${props.vueMotifs ? " ml-modal-plein-ecran" : ""}`}
+          class="ml-modal-overlay ml-modal-plein-ecran"
           role="dialog"
           aria-modal="true"
           aria-label={tr("produit.personnaliser")}

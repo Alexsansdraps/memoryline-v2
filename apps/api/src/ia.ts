@@ -500,13 +500,23 @@ export type PerimetreDepense = "affiches" | "fonds" | "tout";
  */
 export const MODELE_CIEL = "ciel";
 
+/**
+ * Le modèle des murs de photos (30/11, mur-photos.ts) : comme le ciel,
+ * rangés avec les affiches IA pour la suite (panier, commande, impression),
+ * composés sans OpenAI et gratuits — hors de BO › Affiches IA, de ses
+ * chiffres, du plafond et des 3 essais du jour.
+ */
+export const MODELE_MUR = "mur";
+
 function filtreDuPerimetre(perimetre: PerimetreDepense): SQL | undefined {
-  // Les affiches des clients, sans leurs ciels étoilés (27/11). « is distinct
-  // from » : une ligne sans modèle reste une affiche.
+  // Les affiches des clients, sans leurs ciels étoilés (27/11) ni leurs murs
+  // de photos (30/11). « is distinct from » : une ligne sans modèle reste une
+  // affiche.
   if (perimetre === "affiches")
     return and(
       isNull(schema.aiGenerations.fondId),
       raw`${schema.aiGenerations.model} is distinct from ${MODELE_CIEL}`,
+      raw`${schema.aiGenerations.model} is distinct from ${MODELE_MUR}`,
     );
   if (perimetre === "fonds") return isNotNull(schema.aiGenerations.fondId);
   return undefined;
@@ -2144,6 +2154,11 @@ export function mountIaRoutes(app: Hono): void {
       : [];
     if (!produit) return c.json({ error: "Affiche introuvable" }, 404);
     if (!produit.aiEnabled)
+      return c.json({ error: "Cette affiche ne se crée pas à partir d'une photo" }, 400);
+    // Le mur de photos (30/11) porte `aiEnabled` pour la suite (panier,
+    // impression), mais se compose sans IA (mur-photos.ts) : jamais d'appel
+    // payant au modèle pour lui.
+    if (produit.photoWallEnabled)
       return c.json({ error: "Cette affiche ne se crée pas à partir d'une photo" }, 400);
 
     // basename() : le chemin vient du client, il ne désignera rien d'autre

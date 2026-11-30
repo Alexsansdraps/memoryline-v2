@@ -18,6 +18,11 @@ export interface MessagesConfigurateur {
    */
   etapeMotifFond: string;
   etapeTexte: string;
+  /**
+   * 30/11 : « Fond » seul, la première des quatre étapes d'une affiche
+   * classique qui propose plusieurs fonds (le texte a désormais la sienne).
+   */
+  etapeFondSeul: string;
   /** Libellé de chaque ligne de texte, dans l'ordre (« Ligne 1 »…). */
   champsLignes: string[];
   /** 27/11 : libellé du choix de taille d'une ligne, et ses trois positions. */
@@ -180,6 +185,7 @@ export const MESSAGES_DEFAUT: MessagesConfigurateur = {
   etapeFormat: "Format",
   etapeMotifFond: "Motif et fond",
   etapeTexte: "Texte",
+  etapeFondSeul: "Fond",
   champsLignes: ["Ligne 1", "Ligne 2", "Ligne 3"],
   tailleLigne: "Taille du texte",
   taillesLigne: ["Petit", "Moyen", "Grand"],
