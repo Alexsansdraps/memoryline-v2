@@ -227,6 +227,11 @@ export default function AtelierAffiche(props: AtelierAfficheProps): JSX.Element 
             }}
             product={{ id: 0, name: "Affiche", basePriceCents: 0 }}
             backgrounds={[fond]}
+            // Personnages de dos, comme sur les affiches (30/11, Alexandra :
+            // « pk y'a les personnages de face ???? quand on fait créer une
+            // affiche à partir d'une photo ia générée dans le BO ») : sans vue
+            // donnée, le module prenait « front ».
+            defaults={{ view: "back" }}
             // Ni cadre (il ne s'imprime pas), ni prix : rien n'est vendu ici.
             cadres={[]}
             sansPrix
