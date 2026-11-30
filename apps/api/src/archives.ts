@@ -410,7 +410,6 @@ export function mountArchives(app: Hono): void {
       .select({
         id: schema.stands.id,
         nom: schema.stands.nom,
-        code: schema.stands.code,
         archivedAt: schema.stands.archivedAt,
       })
       .from(schema.stands)
@@ -425,7 +424,10 @@ export function mountArchives(app: Hono): void {
       elements: stands.map((s) => ({
         id: s.id,
         libelle: s.nom,
-        detail: s.code,
+        // Plus le code du stand (30/11, Alexandra : « enlever le système de
+        // code de stand, c'est chiant et inutile ! ») : la colonne ne porte
+        // plus qu'une valeur interne, sans intérêt à l'écran.
+        detail: null,
         date: iso(s.archivedAt),
       })),
     });

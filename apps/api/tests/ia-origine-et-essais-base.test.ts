@@ -12,8 +12,9 @@
  *   MSYS_NO_PATHCONV=1 docker exec -w /app/apps/api memoryline-api npx tsx --test tests/ia-origine-et-essais-base.test.ts
  *
  * Touche la BASE LOCALE, et elle seule (`@db:5432`, hors production) : ses
- * lignes portent une marque à part et sont effacées à la fin ; son stand
- * d'essai naît archivé et fermé, et est effacé ensuite ; la migration est
+ * lignes portent une marque à part et sont effacées à la fin ; ses stands
+ * d'essai (dont un ouvert, jamais proposé au retrait sur le site) sont
+ * effacés ensuite ; la migration est
  * essayée dans une transaction annulée. Aucun appel à OpenAI : un faux, sur
  * cette machine, refuse chaque image (clé factice) ; aucun courriel.
  */
@@ -104,52 +105,63 @@ test("les ciels étoilés ne sont ni dans la galerie de BO › Affiches IA, ni d
   }
 });
 
-test("stand ou site : le code de la tablette fait foi ; sans lui, rien qu'un visiteur du site", { skip: sauf }, async () => {
+// 30/11 (Alexandra : « enlever le système de code de stand, c'est chiant et
+// inutile ! », puis « non laisse l'url comme elle est en fait ») : plus de
+// code ; le numéro du stand de l'adresse de la tablette (en-tête X-Stand) fait
+// foi, s'il désigne un stand OUVERT et non archivé.
+test("stand ou site : le numéro d'un stand ouvert fait foi ; fermé, archivé, inconnu ou ancien code : un visiteur du site", { skip: sauf }, async () => {
   const { db, schema } = await import("../src/db/client.js");
-  const { eq } = await import("drizzle-orm");
+  const { inArray, sql: raw } = await import("drizzle-orm");
   const { origineDeLaDemande } = await import("../src/ia.js");
-  const { nouveauCode } = await import("../src/salon.js");
-  const code = nouveauCode();
-  // Archivé et fermé dès sa naissance : il ne se montre nulle part.
-  const [stand] = await db
+  const { randomBytes } = await import("node:crypto");
+  // La colonne `code` ne sert plus, mais reste unique et obligatoire.
+  const interne = () => `TEST-${randomBytes(12).toString("hex")}`;
+  const nom = "Essai origine IA (à effacer)";
+  // Un stand ouvert, NON archivé (actif: false : jamais proposé au retrait
+  // sur le site) ; un fermé ; un archivé.
+  const [ouvert] = await db
     .insert(schema.stands)
-    .values({ code, nom: "Essai origine IA (à effacer)", ouvert: false, archivedAt: new Date() })
+    .values({ code: interne(), nom, ouvert: true, actif: false })
     .returning({ id: schema.stands.id });
+  const [ferme] = await db
+    .insert(schema.stands)
+    .values({ code: interne(), nom, ouvert: false, actif: false })
+    .returning({ id: schema.stands.id });
+  const [archive] = await db
+    .insert(schema.stands)
+    .values({ code: interne(), nom, ouvert: true, actif: false, archivedAt: new Date() })
+    .returning({ id: schema.stands.id });
+  const ids = [ouvert!.id, ferme!.id, archive!.id];
+  const [plus] = await db.select({ n: raw<number>`coalesce(max(id), 0)::int` }).from(schema.stands);
+  const inconnu = String((plus?.n ?? 0) + 1000);
   const app = new Hono();
-  app.post("/essai-origine", async (c) => {
-    const corps = (await c.req.json().catch(() => ({}))) as { stand?: unknown };
-    return c.json(await origineDeLaDemande(c, corps.stand));
-  });
-  const demander = async (entetes: Record<string, string>, corps: Record<string, unknown> = {}) => {
+  app.post("/essai-origine", async (c) => c.json(await origineDeLaDemande(c)));
+  const demander = async (entetes: Record<string, string>) => {
     const r = await app.request("/essai-origine", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...entetes },
-      body: JSON.stringify(corps),
+      body: "{}",
     });
     return (await r.json()) as { origine: string; standId: number | null };
   };
+  const site = { origine: "site", standId: null };
   try {
-    assert.deepEqual(await demander({}), { origine: "site", standId: null });
-    // Le code d'un stand, même fermé : la tablette est reconnue, et son stand.
-    assert.deepEqual(await demander({ "X-Stand": "1", "X-Salon-Code": code.toLowerCase() }), {
+    assert.deepEqual(await demander({}), site);
+    // Le numéro d'un stand ouvert : la tablette est reconnue, et son stand.
+    assert.deepEqual(await demander({ "X-Stand": String(ouvert!.id) }), {
       origine: "stand",
-      standId: stand!.id,
+      standId: ouvert!.id,
     });
-    // Un code faux, sans le mode stand : un visiteur du site.
-    assert.deepEqual(await demander({ "X-Salon-Code": "ZZZZZZ" }), { origine: "site", standId: null });
-    // Le mode stand sans code ne vaut que pendant l'ouverture d'un stand.
-    const [ouvert] = await db
-      .select({ id: schema.stands.id })
-      .from(schema.stands)
-      .where(eq(schema.stands.ouvert, true))
-      .limit(1);
-    const sansCode = await demander({ "X-Stand": "1" }, { stand: String(stand!.id) });
-    assert.deepEqual(
-      sansCode,
-      ouvert ? { origine: "stand", standId: stand!.id } : { origine: "site", standId: null },
-    );
+    // Fermé, archivé, inconnu, aperçu du BO, ancien code court, ancien
+    // en-tête : un visiteur du site (la limite des 3 essais s'applique).
+    assert.deepEqual(await demander({ "X-Stand": String(ferme!.id) }), site);
+    assert.deepEqual(await demander({ "X-Stand": String(archive!.id) }), site);
+    assert.deepEqual(await demander({ "X-Stand": inconnu }), site);
+    assert.deepEqual(await demander({ "X-Stand": "apercu" }), site);
+    assert.deepEqual(await demander({ "X-Stand": "ZZZZZZ" }), site);
+    assert.deepEqual(await demander({ "X-Salon-Code": "ZZZZZZ" }), site);
   } finally {
-    await db.delete(schema.stands).where(eq(schema.stands.id, stand!.id));
+    await db.delete(schema.stands).where(inArray(schema.stands.id, ids));
   }
 });
 

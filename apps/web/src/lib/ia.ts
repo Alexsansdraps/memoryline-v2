@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
 import { PUBLIC_API_URL } from "./api.ts";
-import { enModeStand, enteteStand } from "./api-navigateur.ts";
-import { codeMemorise } from "./code-stand.ts";
+import { enteteNumeroStand, enteteStand } from "./api-navigateur.ts";
 
 /**
  * Affiches générées par IA — appels effectués DEPUIS LE NAVIGATEUR.
@@ -258,12 +257,10 @@ export async function genererAffiche(entree: {
   /** Le sens de l'affiche ; absent = portrait. */
   orientation?: "portrait" | "paysage";
 }): Promise<GenerationIA> {
-  // À la tablette du stand (27/11) : le mode stand, le code du stand qu'elle a
-  // retenu (le même qu'au relais photo et à la validation) et le numéro de sa
-  // page. L'API écrit d'où vient l'affiche (BO › Affiches IA) et ne limite
-  // pas les essais du stand ; sur le site, rien de tout cela.
-  const auStand = enModeStand();
-  const code = auStand ? codeMemorise() : null;
+  // À la tablette du stand : le numéro du stand de son adresse, en en-tête
+  // (30/11 : plus de code du stand ; le même qu'au relais photo et à la
+  // validation). L'API écrit d'où vient l'affiche (BO › Affiches IA) et ne
+  // limite pas les essais d'un stand ouvert ; sur le site, rien de tout cela.
   let reponse: Response;
   try {
     reponse = await fetch(`${PUBLIC_API_URL}/ia/generer`, {
@@ -271,7 +268,7 @@ export async function genererAffiche(entree: {
       headers: {
         "Content-Type": "application/json",
         ...enteteStand(),
-        ...(code ? { "X-Salon-Code": code } : {}),
+        ...enteteNumeroStand(),
       },
       body: JSON.stringify({
         productId: entree.productId,
@@ -280,7 +277,6 @@ export async function genererAffiche(entree: {
         precision: entree.precision?.trim() || undefined,
         promptId: entree.promptId ?? undefined,
         orientation: entree.orientation === "paysage" ? "paysage" : undefined,
-        stand: auStand ? document.documentElement.dataset.standValeur || undefined : undefined,
       }),
     });
   } catch {
@@ -362,10 +358,11 @@ const origineLue = (v: unknown): OrigineRelais | undefined =>
   v === "stand" || v === "site" ? v : undefined;
 
 /**
- * Pourquoi un relais n'a pas pu s'ouvrir : le code du stand refusé (fermé,
- * changé, mal tapé), trop de demandes, ou pas de réseau.
+ * Pourquoi un relais n'a pas pu s'ouvrir : la tablette refusée (stand fermé
+ * ou archivé — 30/11, plus de code du stand), trop de demandes, ou pas de
+ * réseau.
  */
-export type EchecRelais = "code_stand" | "rafale" | "injoignable";
+export type EchecRelais = "stand_refuse" | "rafale" | "injoignable";
 
 export class ErreurRelais extends Error {
   readonly code: EchecRelais;
@@ -377,23 +374,23 @@ export class ErreurRelais extends Error {
 }
 
 /**
- * Ouvre un relais. Le code du stand voyage dans un en-tête, comme au panier.
+ * Ouvre un relais. Au stand, le numéro du stand voyage dans un en-tête
+ * (X-Stand, 30/11 : il remplace le code du stand).
  *
- * `null` (21/11) : un relais du site. AUCUN en-tête alors, pas même vide —
- * c'est son absence qui dit à l'API « site » ; un code vide ou faux reste un
- * code de stand, refusé (403) comme avant.
+ * Sans numéro (le site, 21/11) : AUCUN en-tête — c'est son absence qui dit à
+ * l'API « site » ; un numéro qui ne désigne aucun stand ouvert est refusé (403).
  */
-export async function ouvrirRelais(codeStand: string | null): Promise<RelaisOuvert> {
+export async function ouvrirRelais(): Promise<RelaisOuvert> {
   let reponse: Response;
   try {
     reponse = await fetch(`${PUBLIC_API_URL}/ia/relais`, {
       method: "POST",
-      ...(codeStand === null ? {} : { headers: { "X-Salon-Code": codeStand } }),
+      headers: enteteNumeroStand(),
     });
   } catch {
     throw new ErreurRelais("injoignable");
   }
-  if (reponse.status === 403) throw new ErreurRelais("code_stand");
+  if (reponse.status === 403) throw new ErreurRelais("stand_refuse");
   if (reponse.status === 429) throw new ErreurRelais("rafale");
   if (!reponse.ok) throw new ErreurRelais("injoignable");
   const d = (await reponse.json().catch(() => null)) as Partial<RelaisOuvert> | null;

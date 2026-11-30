@@ -1963,3 +1963,71 @@ html[data-stand="1"] .ml-modal-panel {
     transform: rotate(0deg);
   }
 }
+
+/* L'écran de veille vidéo de la tablette du stand (30/11, Alexandra : « des
+   petites vidéos à mettre (sans son) avec comme un tuto […] pour que les gens
+   regardent avant et quand ils touchent la tablette ça se stoppe. Ca se remet
+   au bout de 10 mn »). Rendu en mode stand seulement (Base.astro), piloté par
+   lib/veille-stand.ts. Au-dessus de tout, écran d'accueil compris ; fond
+   noir, la vidéo entière (contain). `touch-action: none` : un doigt posé
+   dessus ne fait pas défiler la page en dessous. */
+#ml-veille {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483600;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#ml-veille[hidden] {
+  display: none;
+}
+#ml-veille.est-visible {
+  opacity: 1;
+}
+/* Le retrait : la vidéo s'efface vite, la couche reste un instant pour
+   recevoir le doigt qui se lève (lib/veille-stand.ts). */
+#ml-veille.se-retire {
+  opacity: 0;
+  transition-duration: 0.25s;
+}
+#ml-veille video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  pointer-events: none;
+}
+#ml-veille p {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.4;
+  color: rgb(255 255 255 / 0.78);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ml-veille.est-visible p {
+    animation: ml-veille-souffle 3.2s ease-in-out infinite;
+  }
+}
+@keyframes ml-veille-souffle {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}

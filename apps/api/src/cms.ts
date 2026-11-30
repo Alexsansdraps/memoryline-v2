@@ -54,6 +54,8 @@ import { texteDansLaLangue, traductionDe } from "./traductions.js";
 import { villeDuNom } from "./ville-du-nom.js";
 import { enVente } from "./affiches-de-stand.js";
 import { numeroDuStand, RAYONS_FUSIONNES } from "@memoryline/types";
+// Le numéro de la tablette (30/11, plus de code), lu comme aux ventes du stand.
+import { numeroFourni, standDuNumero } from "./stand-tablette.js";
 
 /**
  * L'ordre des pages, partout où elles se listent : celles que la boutique a
@@ -162,8 +164,13 @@ const ADRESSES_RESERVEES: string[] = [
  * 200 et non plus 48 (17/11) : la page du stand de Mulhouse montre toute la
  * collection du marché (80 affiches, l'Alsace en tête), et elle tronquait à
  * 48. Une page en reçoit 48 par défaut (BO › Pages) ; davantage se demande.
+ *
+ * 30/11 : plus de plafond à 200. Alexandra : « on doit pouvoir en mettre à
+ * l'infini des produits par page » (l'écran du stand). La borne n'est plus
+ * qu'un garde-fou contre une saisie absurde ; le site les montre par lots
+ * au défilement (pages/[slug].astro).
  */
-const LIMITE_PRODUITS_MAX = 100_000; // 30/11 : plus de plafond à 200 (Alexandra : « on doit pouvoir en mettre à l’infini des produits par page »), simple garde-fou
+const LIMITE_PRODUITS_MAX = 100_000;
 
 /**
  * Le nombre de collections qu'une même rangée peut réunir.
@@ -1298,34 +1305,15 @@ async function pagePubliee(page: PageEnregistree, langue: string) {
 }
 
 /**
- * Le code du stand qui accompagne la requête.
- *
- * Même lecture que dans salon.ts (`codeFourni`) : la tablette l'envoie tantôt
- * dans l'adresse, tantôt dans un en-tête, et les deux doivent marcher. Recopié
- * ici plutôt qu'importé, pour ne pas ouvrir le fichier des commandes du stand ;
- * si l'une des deux lectures change là-bas, celle-ci doit suivre.
+ * Le stand OUVERT de la tablette qui fait la requête (30/11, Alexandra :
+ * « enlever le système de code de stand, c'est chiant et inutile ! », puis
+ * « non laisse l'url comme elle est en fait ») : plus de code, le numéro du
+ * stand (en-tête X-Stand ou `?stand=`) — la même lecture que salon.ts
+ * (stand-tablette.ts).
  */
-function codeDuStand(c: Context): string {
-  return String(
-    c.req.query("code") ?? c.req.header("x-salon-code") ?? "",
-  ).trim();
-}
-
-/**
- * Le stand OUVERT que désigne ce code, s'il en existe un.
- *
- * Le code se dicte à voix haute et se retape sur une tablette : il est
- * enregistré en majuscules, et c'est ainsi qu'on le compare, comme le fait
- * salon.ts.
- */
-async function standOuvertDuCode(code: string) {
-  const propre = code.trim().toUpperCase();
-  if (!propre) return undefined;
-  const [stand] = await db
-    .select({ id: schema.stands.id })
-    .from(schema.stands)
-    .where(and(eq(schema.stands.code, propre), eq(schema.stands.ouvert, true)));
-  return stand;
+async function standOuvertDeLaTablette(c: Context) {
+  const stand = await standDuNumero(numeroFourni(c));
+  return stand?.ouvert ? { id: stand.id } : undefined;
 }
 
 /**
@@ -1799,15 +1787,13 @@ export function mountCms(app: Hono): void {
    * arrivant sur le salon, où la connexion est ce qu'elle est, et doit pouvoir
    * continuer à les feuilleter ensuite.
    *
-   * Le code du stand est exigé, exactement comme pour l'état du stand. Un code
-   * qui ne désigne aucun stand ouvert repart avec une liste VIDE, jamais avec
-   * une explication : la tablette est posée devant des clients, et un message
-   * qui distinguerait « mauvais code » de « rien à montrer » apprendrait à un
-   * curieux qu'il y a quelque chose à trouver.
+   * Le numéro d'un stand ouvert est exigé (30/11, à la place du code),
+   * exactement comme pour l'état du stand. Sans lui : une liste VIDE, jamais
+   * une explication.
    */
   app.get("/stand/pages", async (c) => {
     const langue = langueDemandee(c);
-    const stand = await standOuvertDuCode(codeDuStand(c));
+    const stand = await standOuvertDeLaTablette(c);
     if (!stand) return c.json({ pages: [] });
 
     const lignes = await db

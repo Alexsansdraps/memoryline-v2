@@ -58,6 +58,9 @@ export const ui = {
     "nav.accueil": "Memory Line, accueil",
     "nav.menu": "Menu",
     "stand.ferme": "Stand fermé : aucune vente ne peut être validée.",
+    // L'écran de veille vidéo de la tablette (30/11, Alexandra : « quand ils
+    // touchent la tablette ça se stoppe ») : lib/veille-stand.ts.
+    "stand.veille.toucher": "Touchez l'écran pour commencer",
     "stand.sans_page.titre": "Oups !",
     "stand.sans_page.texte": "Aucune page n'est attribuée à ce stand.",
     "stand.sans_page.aide": "À régler dans le back-office, Ventes stand : choisissez la page de la tablette.",
@@ -280,7 +283,6 @@ export const ui = {
     /* Le relais de photo, au stand : la photo part du téléphone du client et
        arrive sur la tablette (RelaisPhoto.tsx). */
     "ia.relais.ouvrir": "Envoyer la photo depuis votre téléphone",
-    "ia.relais.code_stand_aide": "Saisissez d'abord le code du stand.",
     "ia.relais.preparation": "Préparation du code…",
     "ia.relais.scanner": "Scannez ce code avec votre téléphone",
     "ia.relais.ou_adresse": "ou ouvrez cette adresse :",
@@ -458,18 +460,8 @@ export const ui = {
        d'un marché. Le client lit ces textes lui-même, d'où le « vous ». */
     "stand.titre": "Vos affiches",
     "stand.ajouter": "Ajouter une autre affiche",
-    "stand.code": "Code du stand",
-    "stand.code_aide":
-      "Saisi une fois par la vendeuse : la tablette le retient ensuite.",
-    "stand.code_valider": "Valider le code",
-    "stand.code_verification": "Vérification du code…",
-    "stand.code_vide": "Saisissez le code du stand.",
-    "stand.code_refuse":
-      "Ce code ne correspond à aucun stand ouvert. Vérifiez-le, ou ouvrez le stand depuis le back-office.",
-    "stand.code_perime":
-      "Le code retenu par cette tablette ne correspond plus à un stand ouvert. Saisissez le code du jour.",
-    "stand.code_injoignable":
-      "Le stand n'a pas répondu. Vérifiez la connexion, puis réessayez.",
+    // 30/11 : plus de code du stand ; le stand de la tablette n'est plus reconnu (archivé).
+    "stand.adresse_refusee": "Tablette non reconnue : rouvrez l'adresse du stand donnée au back-office.",
     "stand.nom": "Votre nom",
     "stand.email": "Votre adresse e-mail (facultatif)",
     "stand.nom_vide": "Indiquez votre nom.",
@@ -1125,6 +1117,7 @@ export const ui = {
     "nav.accueil": "Memory Line, home",
     "nav.menu": "Menu",
     "stand.ferme": "Stand closed: no sale can be confirmed.",
+    "stand.veille.toucher": "Touch the screen to start",
     "stand.sans_page.titre": "Oops!",
     "stand.sans_page.texte": "No page has been assigned to this stand.",
     "stand.sans_page.aide": "To fix it, open the back office, « Ventes stand », and choose the tablet's page.",
@@ -1303,7 +1296,6 @@ export const ui = {
     "ia.refus.panier":
       "The quantity can't be changed right now. Try again, or remove the poster and create it again.",
     "ia.relais.ouvrir": "Send the photo from your phone",
-    "ia.relais.code_stand_aide": "Enter the stand code first.",
     "ia.relais.preparation": "Preparing the code…",
     "ia.relais.scanner": "Scan this code with your phone",
     "ia.relais.ou_adresse": "or open this address:",
@@ -1462,18 +1454,8 @@ export const ui = {
 
     "stand.titre": "Your posters",
     "stand.ajouter": "Add another poster",
-    "stand.code": "Stand code",
-    "stand.code_aide":
-      "Entered once by the stand staff: the tablet then remembers it.",
-    "stand.code_valider": "Confirm code",
-    "stand.code_verification": "Checking the code…",
-    "stand.code_vide": "Enter the stand code.",
-    "stand.code_refuse":
-      "This code does not match any open stand. Check it, or open the stand from the back office.",
-    "stand.code_perime":
-      "The code saved on this tablet no longer matches an open stand. Enter today's code.",
-    "stand.code_injoignable":
-      "The stand did not respond. Check the connection, then try again.",
+    // 30/11 : plus de code du stand ; le stand de la tablette n'est plus reconnu (archivé).
+    "stand.adresse_refusee": "Tablet not recognised: please reopen the stand address from the back office.",
     "stand.nom": "Your name",
     "stand.email": "Your email address (optional)",
     "stand.nom_vide": "Please enter your name.",
@@ -2095,6 +2077,7 @@ export const ui = {
     "nav.accueil": "Memory Line, Startseite",
     "nav.menu": "Menü",
     "stand.ferme": "Stand geschlossen: Es kann kein Verkauf bestätigt werden.",
+    "stand.veille.toucher": "Tippen Sie auf den Bildschirm, um zu beginnen",
     "stand.sans_page.titre": "Hoppla!",
     "stand.sans_page.texte": "Diesem Stand ist keine Seite zugewiesen.",
     "stand.sans_page.aide": "Im Back-Office unter „Ventes stand“ die Seite für das Tablet auswählen.",
@@ -2279,7 +2262,6 @@ export const ui = {
     "ia.refus.panier":
       "Die Menge lässt sich gerade nicht ändern. Versuchen Sie es erneut oder entfernen Sie das Poster und erstellen Sie es neu.",
     "ia.relais.ouvrir": "Foto vom Handy senden",
-    "ia.relais.code_stand_aide": "Geben Sie zuerst den Stand-Code ein.",
     "ia.relais.preparation": "Code wird vorbereitet…",
     "ia.relais.scanner": "Scannen Sie diesen Code mit Ihrem Handy",
     "ia.relais.ou_adresse": "oder öffnen Sie diese Adresse:",
@@ -2442,18 +2424,8 @@ export const ui = {
 
     "stand.titre": "Ihre Poster",
     "stand.ajouter": "Weiteres Poster hinzufügen",
-    "stand.code": "Stand-Code",
-    "stand.code_aide":
-      "Einmal vom Standpersonal eingegeben: Das Tablet merkt ihn sich.",
-    "stand.code_valider": "Code bestätigen",
-    "stand.code_verification": "Code wird geprüft…",
-    "stand.code_vide": "Bitte den Stand-Code eingeben.",
-    "stand.code_refuse":
-      "Dieser Code gehört zu keinem geöffneten Stand. Prüfen Sie ihn oder öffnen Sie den Stand im Backoffice.",
-    "stand.code_perime":
-      "Der auf diesem Tablet gespeicherte Code gehört zu keinem geöffneten Stand mehr. Bitte den heutigen Code eingeben.",
-    "stand.code_injoignable":
-      "Der Stand antwortet nicht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+    // 30/11 : plus de code du stand ; le stand de la tablette n'est plus reconnu (archivé).
+    "stand.adresse_refusee": "Tablet nicht erkannt: Öffnen Sie die Stand-Adresse aus dem Back-Office erneut.",
     "stand.nom": "Ihr Name",
     "stand.email": "Ihre E-Mail-Adresse (optional)",
     "stand.nom_vide": "Bitte geben Sie Ihren Namen ein.",
@@ -3083,6 +3055,7 @@ export const ui = {
     "nav.accueil": "Memory Line, home",
     "nav.menu": "Menu",
     "stand.ferme": "Stand chiuso: nessuna vendita può essere convalidata.",
+    "stand.veille.toucher": "Tocchi lo schermo per iniziare",
     "stand.sans_page.titre": "Ops!",
     "stand.sans_page.texte": "A questo stand non è assegnata nessuna pagina.",
     "stand.sans_page.aide": "Scegli la pagina del tablet nel back-office, alla voce « Ventes stand ».",
@@ -3263,7 +3236,6 @@ export const ui = {
     "ia.refus.panier":
       "Al momento non è possibile cambiare la quantità. Riprova, oppure rimuovi il poster e ricrealo.",
     "ia.relais.ouvrir": "Invia la foto dal tuo telefono",
-    "ia.relais.code_stand_aide": "Inserisci prima il codice dello stand.",
     "ia.relais.preparation": "Preparazione del codice…",
     "ia.relais.scanner": "Scansiona questo codice con il telefono",
     "ia.relais.ou_adresse": "oppure apri questo indirizzo:",
@@ -3421,18 +3393,8 @@ export const ui = {
 
     "stand.titre": "I tuoi poster",
     "stand.ajouter": "Aggiungi un altro poster",
-    "stand.code": "Codice dello stand",
-    "stand.code_aide":
-      "Inserito una volta dal personale dello stand: il tablet poi lo ricorda.",
-    "stand.code_valider": "Conferma il codice",
-    "stand.code_verification": "Verifica del codice…",
-    "stand.code_vide": "Inserisci il codice dello stand.",
-    "stand.code_refuse":
-      "Questo codice non corrisponde a nessuno stand aperto. Controllalo, oppure apri lo stand dal back-office.",
-    "stand.code_perime":
-      "Il codice salvato su questo tablet non corrisponde più a uno stand aperto. Inserisci il codice di oggi.",
-    "stand.code_injoignable":
-      "Lo stand non ha risposto. Controlla la connessione e riprova.",
+    // 30/11 : plus de code du stand ; le stand de la tablette n'est plus reconnu (archivé).
+    "stand.adresse_refusee": "Tablet non riconosciuto: riapra l'indirizzo dello stand fornito dal back-office.",
     "stand.nom": "Il tuo nome",
     "stand.email": "Il tuo indirizzo e-mail (facoltativo)",
     "stand.nom_vide": "Inserisci il tuo nome.",
@@ -4052,6 +4014,7 @@ export const ui = {
     "nav.accueil": "Memory Line, inicio",
     "nav.menu": "Menú",
     "stand.ferme": "Puesto cerrado: no se puede validar ninguna venta.",
+    "stand.veille.toucher": "Toque la pantalla para empezar",
     "stand.sans_page.titre": "¡Uy!",
     "stand.sans_page.texte": "No hay ninguna página asignada a este puesto.",
     "stand.sans_page.aide": "Elige la página de la tableta en el back-office, en «Ventes stand».",
@@ -4230,7 +4193,6 @@ export const ui = {
     "ia.refus.panier":
       "Ahora no se puede cambiar la cantidad. Vuelve a intentarlo o quita la lámina y créala de nuevo.",
     "ia.relais.ouvrir": "Enviar la foto desde tu móvil",
-    "ia.relais.code_stand_aide": "Introduce primero el código del puesto.",
     "ia.relais.preparation": "Preparando el código…",
     "ia.relais.scanner": "Escanea este código con tu móvil",
     "ia.relais.ou_adresse": "o abre esta dirección:",
@@ -4387,18 +4349,8 @@ export const ui = {
 
     "stand.titre": "Tus láminas",
     "stand.ajouter": "Añadir otra lámina",
-    "stand.code": "Código del puesto",
-    "stand.code_aide":
-      "Lo introduce una vez el personal del puesto: la tableta lo recuerda después.",
-    "stand.code_valider": "Validar el código",
-    "stand.code_verification": "Comprobando el código…",
-    "stand.code_vide": "Introduce el código del puesto.",
-    "stand.code_refuse":
-      "Este código no corresponde a ningún puesto abierto. Compruébalo, o abre el puesto desde el back-office.",
-    "stand.code_perime":
-      "El código guardado en esta tableta ya no corresponde a un puesto abierto. Introduce el código de hoy.",
-    "stand.code_injoignable":
-      "El puesto no ha respondido. Comprueba la conexión y vuelve a intentarlo.",
+    // 30/11 : plus de code du stand ; le stand de la tablette n'est plus reconnu (archivé).
+    "stand.adresse_refusee": "Tableta no reconocida: vuelva a abrir la dirección del puesto indicada en el back-office.",
     "stand.nom": "Tu nombre",
     "stand.email": "Tu correo electrónico (opcional)",
     "stand.nom_vide": "Indica tu nombre.",
@@ -5019,6 +4971,7 @@ export const ui = {
     "nav.accueil": "Memory Line ホーム",
     "nav.menu": "メニュー",
     "stand.ferme": "スタンドは閉まっています。販売を確定できません。",
+    "stand.veille.toucher": "画面に触れてスタート",
     "stand.sans_page.titre": "おっと！",
     "stand.sans_page.texte": "このスタンドにはページが割り当てられていません。",
     "stand.sans_page.aide": "バックオフィスの「Ventes stand」で、タブレットに表示するページを選んでください。",
@@ -5174,7 +5127,6 @@ export const ui = {
     "ia.refus.personnages_paysage": "キャラクターは縦向きのみです。キャラクターを外すか、縦向きのバージョンを作ってください。",
     "ia.refus.panier": "現在、数量を変更できません。もう一度お試しいただくか、ポスターを削除して作り直してください。",
     "ia.relais.ouvrir": "スマートフォンから写真を送る",
-    "ia.relais.code_stand_aide": "先にスタンドのコードを入力してください。",
     "ia.relais.preparation": "コードを準備中…",
     "ia.relais.scanner": "スマートフォンでこのコードを読み取ってください",
     "ia.relais.ou_adresse": "または次のアドレスを開いてください：",
@@ -5314,14 +5266,8 @@ export const ui = {
     "bandeau.message": "メッセージ",
     "stand.titre": "あなたのポスター",
     "stand.ajouter": "別のポスターを追加",
-    "stand.code": "スタンドのコード",
-    "stand.code_aide": "販売スタッフが一度入力すると、以後はタブレットが記憶します。",
-    "stand.code_valider": "コードを確定",
-    "stand.code_verification": "コードを確認中…",
-    "stand.code_vide": "スタンドのコードを入力してください。",
-    "stand.code_refuse": "このコードに該当する営業中のスタンドはありません。コードをご確認いただくか、管理画面からスタンドを開いてください。",
-    "stand.code_perime": "このタブレットが記憶しているコードは、営業中のスタンドと一致しなくなりました。本日のコードを入力してください。",
-    "stand.code_injoignable": "スタンドから応答がありませんでした。接続を確認して、もう一度お試しください。",
+    // 30/11 : plus de code du stand ; le stand de la tablette n'est plus reconnu (archivé).
+    "stand.adresse_refusee": "このタブレットは認識されていません。管理画面のスタンド用アドレスを開き直してください。",
     "stand.nom": "お名前",
     "stand.email": "メールアドレス（任意）",
     "stand.nom_vide": "お名前を入力してください。",
@@ -5876,6 +5822,7 @@ export const ui = {
     "nav.accueil": "Memory Line 首页",
     "nav.menu": "菜单",
     "stand.ferme": "摊位已关闭：暂时无法确认任何订单。",
+    "stand.veille.toucher": "触摸屏幕即可开始",
     "stand.sans_page.titre": "哎呀！",
     "stand.sans_page.texte": "此摊位尚未指定页面。",
     "stand.sans_page.aide": "请在后台的“Ventes stand”中为平板选择页面。",
@@ -6031,7 +5978,6 @@ export const ui = {
     "ia.refus.personnages_paysage": "人物仅适用于竖版。请移除人物，或生成竖版版本。",
     "ia.refus.panier": "暂时无法更改数量。请重试，或移除海报后重新制作。",
     "ia.relais.ouvrir": "从手机发送照片",
-    "ia.relais.code_stand_aide": "请先输入摊位代码。",
     "ia.relais.preparation": "正在生成二维码…",
     "ia.relais.scanner": "请用手机扫描此二维码",
     "ia.relais.ou_adresse": "或打开此网址：",
@@ -6171,14 +6117,8 @@ export const ui = {
     "bandeau.message": "消息",
     "stand.titre": "您的海报",
     "stand.ajouter": "再添加一张海报",
-    "stand.code": "摊位代码",
-    "stand.code_aide": "由销售人员输入一次：平板之后会记住它。",
-    "stand.code_valider": "确认代码",
-    "stand.code_verification": "正在验证代码…",
-    "stand.code_vide": "请输入摊位代码。",
-    "stand.code_refuse": "此代码与任何已开放的摊位都不匹配。请核对，或在后台开启摊位。",
-    "stand.code_perime": "此平板记住的代码已不对应任何开放的摊位。请输入当天的代码。",
-    "stand.code_injoignable": "摊位没有响应。请检查网络连接后重试。",
+    // 30/11 : plus de code du stand ; le stand de la tablette n'est plus reconnu (archivé).
+    "stand.adresse_refusee": "无法识别此平板。请重新打开后台提供的摊位地址。",
     "stand.nom": "您的姓名",
     "stand.email": "您的电子邮箱（选填）",
     "stand.nom_vide": "请填写您的姓名。",

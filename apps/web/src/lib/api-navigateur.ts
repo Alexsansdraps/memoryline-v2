@@ -40,9 +40,38 @@ export function enModeStand(): boolean {
  * L'en-tête qui dit à l'API qu'un appel vient de la tablette en mode stand
  * (apps/api/src/cadres.ts, requeteDuStand) : le panier garde ses cadres, et
  * se range parmi ceux du stand.
+ *
+ * 30/11 : il porte le NUMÉRO du stand de l'adresse (« ?stand=3 » → « 3 »),
+ * plus toujours « 1 » ; « apercu » pour un aperçu ouvert depuis le BO.
  */
 export function enteteStand(): Record<string, string> {
-  return enModeStand() ? { "X-Stand": "1" } : {};
+  if (!enModeStand()) return {};
+  return { "X-Stand": numeroDuStandDeLaTablette() ?? "apercu" };
+}
+
+/**
+ * Le numéro du stand de la tablette : la valeur de `?stand=` que le serveur a
+ * posée sur <html> (Base.astro). Plus de code du stand depuis le 30/11
+ * (Alexandra : « enlever le système de code de stand, c'est chiant et
+ * inutile ! », puis « non laisse l'url comme elle est en fait ») : rien à
+ * taper ni à retenir. Null hors de la tablette, ou sur un aperçu du
+ * back-office (« ?stand=apercu »).
+ */
+export function numeroDuStandDeLaTablette(): string | null {
+  if (!enModeStand()) return null;
+  const v = document.documentElement.dataset.standValeur ?? "";
+  return /^[1-9][0-9]{0,8}$/.test(v) ? v : null;
+}
+
+/**
+ * L'en-tête des routes du stand (ventes, relais photo, affiches IA sans
+ * limite) : le numéro du stand, seulement s'il y en a un (30/11). Rien sur
+ * le site ni sur un aperçu : c'est cette absence qui dit « site » au relais
+ * photo.
+ */
+export function enteteNumeroStand(): Record<string, string> {
+  const numero = numeroDuStandDeLaTablette();
+  return numero ? { "X-Stand": numero } : {};
 }
 
 /**

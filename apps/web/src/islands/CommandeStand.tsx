@@ -9,7 +9,6 @@ import {
   reprendreCartId,
   salonApi,
 } from "../lib/api.ts";
-import { codeMemorise, oublierCode, retenirCode } from "../lib/code-stand.ts";
 
 /**
  * La dernière étape, au stand.
@@ -26,13 +25,12 @@ import { codeMemorise, oublierCode, retenirCode } from "../lib/code-stand.ts";
  * dernière étape qui change ». Une seule boutique vue autrement, plutôt que
  * deux interfaces qui divergent en silence.
  *
- * LE CODE DU STAND N'EST PAS UN DÉTAIL. Le mode stand, lui, ne fait
- * qu'effacer des prix de l'écran : n'importe qui pourrait poser le cookie.
- * Ce qui autorise réellement à enregistrer une vente — déclarée payée — est
- * ce code, vérifié par l'API, et il voyage dans un EN-TÊTE. L'adresse donnée
- * par le back-office le porte une seule fois (« ?code= ») : la mise en page
- * le range dans la tablette et l'ôte aussitôt de la barre d'adresse
- * (Base.astro).
+ * PLUS DE CODE DU STAND (30/11, Alexandra : « enlever le système de code de
+ * stand, c'est chiant et inutile ! », puis « non laisse l'url comme elle est
+ * en fait ») : la tablette envoie le numéro du stand de son adresse
+ * (« ?stand=3 », BO › Ventes stand) en en-tête (api-navigateur.ts,
+ * enteteNumeroStand), et l'API enregistre la vente si ce stand existe et est
+ * ouvert. Rien à taper : le client donne son nom et valide.
  */
 
 /** Une adresse e-mail plausible : la même règle que l'API (salon.ts). */
@@ -46,8 +44,6 @@ export interface VenteStand {
   email: string;
   /** Le panier de la vente, pour pouvoir la ROUVRIR (« Revenir à ma commande »). */
   cartId: string;
-  /** Le code du stand qui l'a validée. */
-  code: string | null;
 }
 
 /**
@@ -86,46 +82,16 @@ export default function CommandeStand(props: {
   const tr = t(props.langue ?? LANGUE_DEFAUT);
 
   /*
-   * Le code, en trois états : on vérifie celui que la tablette a retenu, il
-   * est bon, ou il faut en saisir un. Il n'y a pas d'état « refusé » à part :
-   * un code refusé redemande une saisie, et le message dit pourquoi.
+   * Plus de bloc « Code du stand » (30/11) : ni saisie, ni vérification à
+   * montrer. Seuls restent les deux refus que le serveur peut opposer à la
+   * tablette — stand fermé, stand plus reconnu (archivé) —, dits
+   * au-dessus du formulaire.
    */
-  const [etatCode, setEtatCode] = createSignal<"verification" | "saisie" | "valide">(
-    "verification",
-  );
-  const [code, setCode] = createSignal<string | null>(null);
-  const [saisieCode, setSaisieCode] = createSignal("");
-  const [erreurCode, setErreurCode] = createSignal<string | null>(null);
-  /** La dernière saisie déjà soumise au stand : quitter le champ ne la renvoie pas. */
-  let dejaVerifie = "";
-
-  /*
-   * Le bloc du code ne se montre que s'il a quelque chose à dire.
-   *
-   * Le code retenu par la tablette est revérifié à CHAQUE client, au
-   * chargement de cette étape. Affiché d'office, « Vérification du code… »
-   * clignotait sous les yeux du client — un message de vendeuse —, puis le
-   * bloc s'effaçait et le formulaire remontait d'un cran. Une réponse rapide
-   * ne montre donc rien (le bouton, grisé, fait patienter) ; une réponse
-   * lente s'annonce au bout de 0,6 s. Et dès que la vendeuse a eu à saisir
-   * le code, le bloc reste en place, vérification comprise, jusqu'à ce qu'il
-   * soit bon.
-   */
-  const [verificationLente, setVerificationLente] = createSignal(false);
-  const [codeDemande, setCodeDemande] = createSignal(false);
-  const blocCodeVisible = () =>
-    !!erreurCode() ||
-    (etatCode() !== "valide" &&
-      (etatCode() === "saisie" || codeDemande() || verificationLente()));
-  function demanderCode() {
-    setCodeDemande(true);
-    setEtatCode("saisie");
-  }
+  const [erreurStand, setErreurStand] = createSignal<string | null>(null);
 
   /**
-   * Le stand de ce code est FERMÉ (17/11) : on ne valide rien, et on le dit
-   * — la même phrase que la bande du haut (lib/stand-etat.ts). Le code reste
-   * retenu : le stand rouvert demain, la tablette repart sans rien retaper.
+   * Le stand de cette tablette est FERMÉ (17/11) : on ne valide rien, et on
+   * le dit — la même phrase que la bande du haut (lib/stand-etat.ts).
    */
   const [standFerme, setStandFerme] = createSignal(false);
 
@@ -135,53 +101,29 @@ export default function CommandeStand(props: {
   const [erreur, setErreur] = createSignal<string | null>(null);
 
   /**
-   * Soumet un code au stand. Vrai s'il ouvre un stand OUVERT.
-   *
-   * `autorise`, et non `ouvert` : `ouvert` dit seulement qu'un stand est
-   * ouvert QUELQUE PART. Le lire seul laissait passer n'importe quel code dès
-   * qu'un stand était ouvert, et le refus tombait au moment de valider, le
-   * client devant soi, sa commande composée.
+   * L'état du stand de la tablette, lu au chargement : un stand fermé depuis
+   * hier se découvrirait sinon au moment de valider. `autorise`, et non
+   * `ouvert` : `ouvert` dit seulement qu'un stand est ouvert QUELQUE PART.
+   * Sans réponse (réseau), on laisse valider : le serveur tranchera.
    */
-  async function verifierCode(saisi: string, retenu: boolean): Promise<boolean> {
-    setEtatCode("verification");
-    setErreurCode(null);
-    const lente = setTimeout(() => setVerificationLente(true), 600);
+  async function lireEtat() {
     try {
-      const etat = await salonApi.etat(saisi);
-      const ferme = !etat.autorise && (etat.standFerme === true || !etat.ouvert);
-      setStandFerme(ferme);
+      const etat = await salonApi.etat();
       if (etat.autorise) {
-        retenirCode(saisi);
-        setCode(saisi);
-        setSaisieCode("");
-        setEtatCode("valide");
-        return true;
+        setStandFerme(false);
+        setErreurStand(null);
+        return;
       }
-      // Un code retenu devenu faux — stand fermé depuis hier, code changé —
-      // est effacé : sinon la tablette le réessaierait à chaque client.
-      if (retenu && !ferme) oublierCode();
-      setCode(null);
-      setErreurCode(
-        ferme ? tr("stand.ferme") : tr(retenu ? "stand.code_perime" : "stand.code_refuse"),
-      );
+      const ferme = etat.standFerme === true || !etat.ouvert;
+      setStandFerme(ferme);
+      setErreurStand(tr(ferme ? "stand.ferme" : "stand.adresse_refusee"));
     } catch {
-      // Le stand n'a pas répondu : une coupure de réseau n'est pas un code
-      // faux, on garde donc celui que la tablette a retenu pour réessayer.
-      setErreurCode(tr("stand.code_injoignable"));
-    } finally {
-      clearTimeout(lente);
-      setVerificationLente(false);
+      // Le stand n'a pas répondu : rien à dire tant qu'on ne valide pas.
     }
-    demanderCode();
-    return false;
   }
 
   onMount(() => {
-    const retenu = codeMemorise();
-    // On vérifie le code retenu AVANT de s'en servir : un stand fermé depuis
-    // hier se découvrirait sinon au pire moment.
-    if (retenu) void verifierCode(retenu, true);
-    else demanderCode();
+    void lireEtat();
 
     // Une vente rouverte : on rend au client le nom et l'adresse qu'il avait
     // tapés, s'ils accompagnent bien le panier qui revient.
@@ -201,17 +143,6 @@ export default function CommandeStand(props: {
     }
   });
 
-  function soumettreCode(e: Event) {
-    e.preventDefault();
-    const saisi = saisieCode().trim();
-    if (!saisi) {
-      setErreurCode(tr("stand.code_vide"));
-      return;
-    }
-    dejaVerifie = saisi;
-    void verifierCode(saisi, false);
-  }
-
   async function valider(e: Event) {
     e.preventDefault();
     if (envoi() || props.occupe || props.nombre === 0 || standFerme()) return;
@@ -228,24 +159,12 @@ export default function CommandeStand(props: {
     }
     setErreur(null);
 
-    // Pas encore de code bon : celui qui est tapé, sinon celui que la tablette
-    // a retenu (le stand n'avait pas répondu au chargement).
-    let valable = etatCode() === "valide" ? code() : null;
-    if (!valable) {
-      const tape = saisieCode().trim();
-      const essai = tape || codeMemorise();
-      if (!essai) {
-        setErreurCode(tr("stand.code_vide"));
-        return;
-      }
-      if (!(await verifierCode(essai, !tape))) return;
-      valable = code();
-    }
-
     setEnvoi(true);
     try {
       const panierServi = getCartId();
-      const commande = await salonApi.commander(valable, {
+      // Le numéro du stand part en en-tête (salonApi) : plus de code à
+      // vérifier avant (30/11).
+      const commande = await salonApi.commander({
         cartId: panierServi,
         name: n,
         email: m,
@@ -259,16 +178,13 @@ export default function CommandeStand(props: {
         nom: n,
         email: m,
         cartId: panierServi,
-        code: valable,
       });
     } catch (err) {
       if (err instanceof ErreurSalon && err.statut === 403) {
-        // Stand refermé ou code changé en plein salon : le panier, le nom et
-        // l'adresse restent en l'état, on redemande le code seulement.
-        oublierCode();
-        setCode(null);
-        demanderCode();
-        setErreurCode(tr("stand.code_refuse"));
+        // Stand refermé (ou archivé) en plein salon : le panier, le nom et
+        // l'adresse restent en l'état ; on dit lequel.
+        await lireEtat();
+        if (!erreurStand()) setErreurStand(tr("stand.adresse_refusee"));
       } else {
         setErreur(
           err instanceof ErreurSalon && err.message ? err.message : tr("stand.erreur"),
@@ -281,69 +197,14 @@ export default function CommandeStand(props: {
 
   return (
     <div class="max-w-xl">
-      {/* Le code d'abord, dans son propre formulaire : « Entrée » dans ce
-          champ vérifie le code, sans envoyer une commande à moitié remplie.
-          Une fois le code bon, plus rien n'en parle : c'est le client qui
-          tient la tablette, et « Stand : … — Changer de code » ne le
-          concernait pas. La vendeuse change de code par l'adresse que donne
-          le back-office (« /?stand=1&code=… »), et la saisie revient d'elle-
-          même si le code n'est plus celui d'un stand ouvert. Pendant la
-          vérification du code retenu, rien non plus, tant qu'elle est rapide
-          (voir `blocCodeVisible`). */}
-      <Show when={blocCodeVisible()}>
-      <div class="border-b border-ink/10 pb-5">
-        <Show when={etatCode() === "verification"}>
-          <p class="flex items-center text-ink-soft" aria-live="polite">
-            <span class="ml-spinner mr-3" aria-hidden="true" />
-            {tr("stand.code_verification")}
-          </p>
-        </Show>
-
-        <Show when={etatCode() === "saisie"}>
-          <form class="flex flex-col gap-2" onSubmit={soumettreCode}>
-            <label class="block" for="ml-stand-code">
-              <span class="text-sm font-medium">{tr("stand.code")}</span>
-            </label>
-            <div class="flex flex-wrap gap-3">
-              <input
-                id="ml-stand-code"
-                value={saisieCode()}
-                onInput={(e) => setSaisieCode(e.currentTarget.value)}
-                onBlur={() => {
-                  // Quitter le champ suffit à savoir si le code est bon : le
-                  // refus arrive tout de suite, pas après le nom et l'adresse.
-                  const saisi = saisieCode().trim();
-                  if (saisi && saisi !== dejaVerifie) {
-                    dejaVerifie = saisi;
-                    void verifierCode(saisi, false);
-                  }
-                }}
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck={false}
-                aria-invalid={erreurCode() ? "true" : undefined}
-                aria-describedby="ml-stand-code-aide"
-                class={`${CHAMP_NU} min-w-0 flex-1 uppercase tracking-[0.15em]`}
-              />
-              <button
-                type="submit"
-                class="border border-ink px-5 py-3 font-medium transition-colors hover:bg-ink hover:text-paper"
-              >
-                {tr("stand.code_valider")}
-              </button>
-            </div>
-            <span id="ml-stand-code-aide" class="text-sm text-ink-soft">
-              {tr("stand.code_aide")}
-            </span>
-          </form>
-        </Show>
-
-        <Show when={erreurCode()}>
-          <p role="alert" class="mt-3 bg-terracotta/10 px-4 py-3 text-terracotta-deep">
-            {erreurCode()}
-          </p>
-        </Show>
-      </div>
+      {/* Plus de champ « Code du stand » (30/11, Alexandra : « enlever le
+          système de code de stand, c'est chiant et inutile ! ») : seul un
+          refus du stand (fermé, ou plus reconnu) se dit
+          ici. */}
+      <Show when={erreurStand()}>
+        <p role="alert" class="bg-terracotta/10 px-4 py-3 text-terracotta-deep">
+          {erreurStand()}
+        </p>
       </Show>
 
       <form class="mt-5 flex flex-col gap-5" onSubmit={valider} novalidate>
@@ -394,7 +255,6 @@ export default function CommandeStand(props: {
             envoi() ||
             props.occupe ||
             props.nombre === 0 ||
-            etatCode() === "verification" ||
             standFerme()
           }
           aria-busy={envoi()}
@@ -422,7 +282,8 @@ export default function CommandeStand(props: {
  *
  * C'est l'écran que la vendeuse regarde en rendant la tablette : le numéro se
  * lit de loin, et « Terminé » repart du catalogue avec un panier vide.
- * Le lien porte `?stand=1` : le mode stand vit dans l'adresse (17/11).
+ * Le lien porte `?stand=<numéro>` : le mode stand vit dans l'adresse (17/11,
+ * avecStand).
  */
 export function ConfirmationStand(props: {
   langue?: Langue;
@@ -443,7 +304,7 @@ export function ConfirmationStand(props: {
     if (retour() === "encours") return;
     setRetour("encours");
     try {
-      await salonApi.rouvrir(props.vente.code ?? codeMemorise(), {
+      await salonApi.rouvrir({
         cartId: props.vente.cartId,
         numero: props.vente.numero,
       });

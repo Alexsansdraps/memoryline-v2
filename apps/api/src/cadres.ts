@@ -30,10 +30,14 @@ import { db, schema } from "./db/client.js";
  * dans les statistiques (configurator-routes.ts, `panierModifie`).
  */
 export function requeteDuStand(c: Context): boolean {
-  // L'en-tête « X-Stand: 1 », envoyé par la page quand son ADRESSE porte
-  // ?stand=1 (apps/web/src/lib/api-navigateur.ts, enteteStand). Plus de
+  // L'en-tête « X-Stand », envoyé par la page quand son ADRESSE porte
+  // ?stand= (apps/web/src/lib/api-navigateur.ts, enteteStand). Plus de
   // cookie depuis le 17/11 : le mode stand ne survit pas à l'adresse.
-  return c.req.header("x-stand") === "1";
+  // 30/11 (plus de code du stand, Alexandra : « enlever le système de code de
+  // stand, c'est chiant et inutile ! ») : il porte le NUMÉRO du stand, plus
+  // toujours « 1 », ou « apercu » pour un aperçu ouvert depuis le BO.
+  const valeur = String(c.req.header("x-stand") ?? "").trim();
+  return valeur === "apercu" || /^[1-9][0-9]{0,8}$/.test(valeur);
 }
 
 /** Le site propose-t-il les cadres ? Lu à chaque fois : un seul SELECT. */

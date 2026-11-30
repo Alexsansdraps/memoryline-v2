@@ -8,7 +8,6 @@ import {
   type JSX,
 } from "solid-js";
 import { lien, t, LANGUE_DEFAUT, type Langue } from "../i18n/utils.ts";
-import { codeMemorise, oublierCode, retenirCode } from "../lib/code-stand.ts";
 import {
   ErreurRelais,
   confirmerReception,
@@ -31,14 +30,15 @@ import {
  * comme d'habitude. Jamais de création lancée d'office : c'est une dépense,
  * elle part d'un geste.
  *
- * Au stand, le relais s'ouvre avec le code du stand — celui que la tablette
- * retient déjà pour valider les ventes.
+ * Au stand, le relais s'ouvre au premier clic, avec le numéro du stand de
+ * l'adresse de la tablette (30/11, Alexandra : « enlever le système de code
+ * de stand, c'est chiant et inutile ! ») — comme pour valider les ventes.
  *
  * Sur le site aussi, depuis le 21/11 (Alexandra : « le module de QR code pour
  * envoyer une image sur le site classique aussi ») : sur un ordinateur, la
- * photo est le plus souvent dans le téléphone. Là, `stand` est faux : jamais
- * de code du stand, le relais s'ouvre au premier clic, sans en-tête
- * X-Salon-Code — c'est ce qui le désigne « site » à l'API, qui le borne à sa
+ * photo est le plus souvent dans le téléphone. Là, le relais s'ouvre au
+ * premier clic, sans en-tête X-Stand — c'est ce qui le désigne « site » à
+ * l'API, qui le borne à sa
  * façon (frein par IP plus serré, plafond global de relais ouverts). Tout le
  * reste — relève, confirmation, fermeture, la page du téléphone — est
  * commun. La fiche ne le montre que sur un grand écran (AfficheIA.tsx).
@@ -66,7 +66,6 @@ const TOLERANCE_MS = 10_000;
 
 type Etat =
   | "ferme"
-  | "code_stand"
   | "ouverture"
   | "attente"
   | "recue"
@@ -81,7 +80,7 @@ export default function RelaisPhoto(props: {
   langue?: Langue;
   /**
    * La tablette du stand (absent : la tablette aussi, comme avant le 21/11).
-   * Faux : un écran du site — ni code du stand, ni phrase qui parle de toucher.
+   * Faux : un écran du site — ni numéro de stand, ni phrase qui parle de toucher.
    */
   stand?: boolean;
   /** Faux tant qu'un style reste à choisir : la même règle que la zone de dépôt. */
@@ -101,7 +100,6 @@ export default function RelaisPhoto(props: {
   const [etat, setEtat] = createSignal<Etat>("ferme");
   const [relais, setRelais] = createSignal<RelaisOuvert | null>(null);
   const [message, setMessage] = createSignal<string | null>(null);
-  const [saisieCode, setSaisieCode] = createSignal("");
   /** Le QR code, en SVG. Null tant qu'il se dessine — l'adresse écrite suffit. */
   const [qr, setQr] = createSignal<string | null>(null);
   /** L'échéance du code en heure de la TABLETTE, recalée à chaque relève. */
@@ -110,7 +108,6 @@ export default function RelaisPhoto(props: {
 
   let sondage: ReturnType<typeof setTimeout> | undefined;
   let horloge: ReturnType<typeof setInterval> | undefined;
-  let champCode: HTMLInputElement | undefined;
   /**
    * Le numéro du relais en cours. Une réponse qui arrive pour un relais déjà
    * fermé — la vendeuse a demandé un nouveau code entre-temps — est ignorée :
@@ -123,20 +120,6 @@ export default function RelaisPhoto(props: {
    * suivant : elle est alors confirmée de nouveau, sans repasser à l'écran.
    */
   let derniereRecue: number | null = null;
-
-  /**
-   * Demande le code du stand, curseur dans le champ : la vendeuse n'a pas à
-   * viser la case après un code refusé, elle retape directement.
-   */
-  function demanderCode(motif: string | null) {
-    setMessage(motif);
-    setEtat("code_stand");
-    // Au tour suivant : le champ vient seulement d'être dessiné.
-    setTimeout(() => {
-      champCode?.focus();
-      champCode?.select();
-    });
-  }
 
   /**
    * L'adresse du téléphone, bâtie sur le site que la tablette affiche.
@@ -206,23 +189,20 @@ export default function RelaisPhoto(props: {
   }
 
   /**
-   * Ouvre un relais avec ce code de stand. `retenu` : le code vient de la
-   * mémoire de la tablette, et non d'une saisie — refusé, il est oublié.
-   * `null` : un relais du site, sans code (21/11).
+   * Ouvre un relais : au stand, avec le numéro du stand (30/11, plus de
+   * code du stand) ; sur le site, sans rien (21/11).
    */
-  async function ouvrir(code: string | null, retenu: boolean) {
+  async function ouvrir() {
     abandonner();
     const moi = numero;
     setMessage(null);
     setEtat("ouverture");
     try {
-      const r = await ouvrirRelais(code);
+      const r = await ouvrirRelais();
       if (moi !== numero) {
         void fermerRelais(r.jeton);
         return;
       }
-      if (code !== null) retenirCode(code);
-      setSaisieCode("");
       setRelais(r);
       setFin(Date.now() + r.resteSecondes * 1000);
       setMaintenant(Date.now());
@@ -233,39 +213,25 @@ export default function RelaisPhoto(props: {
     } catch (e) {
       if (moi !== numero) return;
       const cause = e instanceof ErreurRelais ? e.code : "injoignable";
-      // Sur le site, aucun code à redemander : un refus (une API d'avant le
-      // 21/11, qui exigeait le code du stand) se dit comme une panne.
-      if (cause === "code_stand" && code !== null) {
-        // Un code retenu devenu faux — stand fermé depuis hier, code changé —
-        // est effacé, comme à la validation de la commande.
-        if (retenu) oublierCode();
-        demanderCode(tr(retenu ? "stand.code_perime" : "stand.code_refuse"));
-      } else {
-        setMessage(tr(cause === "rafale" ? "ia.relais.rafale" : "ia.relais.injoignable"));
-        setEtat("erreur");
-      }
+      // La tablette refusée (stand fermé ou archivé) : on le dit,
+      // plus de code à redemander (30/11). Sur le site, un refus se dit
+      // comme une panne.
+      setMessage(
+        tr(
+          cause === "rafale"
+            ? "ia.relais.rafale"
+            : cause === "stand_refuse" && auStand
+              ? "stand.adresse_refusee"
+              : "ia.relais.injoignable",
+        ),
+      );
+      setEtat("erreur");
     }
   }
 
   function demarrer() {
     if (!props.disponible) return;
-    if (!auStand) {
-      void ouvrir(null, false);
-      return;
-    }
-    const retenu = codeMemorise();
-    if (retenu) void ouvrir(retenu, true);
-    else demanderCode(null);
-  }
-
-  function soumettreCode(e: Event) {
-    e.preventDefault();
-    const saisi = saisieCode().trim();
-    if (!saisi) {
-      setMessage(tr("stand.code_vide"));
-      return;
-    }
-    void ouvrir(saisi, false);
+    void ouvrir();
   }
 
   function planifier(moi: number) {
@@ -395,32 +361,9 @@ export default function RelaisPhoto(props: {
 
       <Show when={etat() !== "ferme"}>
         <div class="border border-ink/15 bg-paper-deep/60 p-4 sm:p-5" aria-live="polite">
-          {/* Le code du stand manque, ou n'est plus bon : la vendeuse le tape
-              une fois, la tablette le retient pour la journée. */}
-          <Show when={etat() === "code_stand"}>
-            <form class="flex flex-col gap-2" onSubmit={soumettreCode}>
-              <label class="text-sm font-medium" for="ml-relais-code-stand">
-                {tr("stand.code")}
-              </label>
-              <p class="text-sm text-ink-soft">{tr("ia.relais.code_stand_aide")}</p>
-              <div class="flex flex-wrap gap-3">
-                <input
-                  ref={champCode}
-                  id="ml-relais-code-stand"
-                  value={saisieCode()}
-                  onInput={(e) => setSaisieCode(e.currentTarget.value)}
-                  autocomplete="off"
-                  autocapitalize="characters"
-                  spellcheck={false}
-                  class="min-w-0 flex-1 border border-ink/25 bg-paper px-4 py-2.5 text-lg uppercase tracking-[0.15em] outline-none focus:border-ink"
-                />
-                <button type="submit" class={SECONDAIRE}>
-                  {tr("stand.code_valider")}
-                </button>
-              </div>
-            </form>
-          </Show>
-
+          {/* Plus de champ « Code du stand » (30/11, Alexandra : « enlever le
+              système de code de stand, c'est chiant et inutile ! ») : le
+              numéro du stand de l'adresse suffit. */}
           <Show when={etat() === "ouverture"}>
             <p class="flex items-center text-sm text-ink-soft">
               <span class="ml-spinner mr-3" aria-hidden="true" />
@@ -535,15 +478,6 @@ export default function RelaisPhoto(props: {
             </div>
           </Show>
 
-          <Show when={etat() === "code_stand"}>
-            <button
-              type="button"
-              onClick={fermer}
-              class="mt-3 text-sm text-ink-soft underline underline-offset-4 hover:text-ink"
-            >
-              {tr("ia.relais.annuler")}
-            </button>
-          </Show>
         </div>
       </Show>
     </div>

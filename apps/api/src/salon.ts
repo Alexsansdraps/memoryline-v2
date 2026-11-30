@@ -25,15 +25,20 @@
  *     chercher. L'adresse e-mail, elle, sert à le prévenir quand c'est prêt —
  *     et c'est la seule occasion de la recueillir.
  *
- * L'accès passe par un code secret réglable au back-office : l'adresse du
- * stand ne doit pas permettre à un visiteur du site de commander gratuitement.
+ * Plus de code du stand depuis le 30/11 (Alexandra : « enlever le système
+ * de code de stand, c'est chiant et inutile ! », puis « non laisse l'url
+ * comme elle est en fait ») : l'adresse de la tablette reste
+ * « /?stand=<numéro du stand> », la tablette envoie ce numéro en en-tête
+ * X-Stand, et le serveur prend ce stand s'il existe et n'est pas
+ * archivé (stand-tablette.ts). Les refus restent : stand fermé, panier en
+ * brouillon, carte cadeau, verrous.
  */
 import type { Hono } from "hono";
-import type { Context } from "hono";
 import { and, asc, count, desc, eq, inArray, isNull, like, ne, notInArray, sql as raw } from "drizzle-orm";
 import { FUSEAU_BOUTIQUE } from "@memoryline/types";
 import { randomInt } from "node:crypto";
 import { db, schema } from "./db/client.js";
+import { numeroFourni, standDuNumero, valeurInterneDeCode } from "./stand-tablette.js";
 import { fr } from "./courriels/fr.js";
 import { enregistrerFichiersDImpression } from "./configurator-routes.js";
 import { rattacherGenerationsAuPanier } from "./ia.js";
@@ -55,11 +60,13 @@ import {
 import { EchecHorairesIa, horairesDepuisTexte } from "./stand-horaires-ia.js";
 
 /**
- * Un code d'accès : six caractères, sans ceux qui se confondent.
+ * L'alphabet des codes courts des RELAIS PHOTO (ia-relais.ts) : six
+ * caractères, sans ceux qui se confondent (ni O ni 0, ni I ni 1), car le
+ * client peut avoir à taper l'adresse /photo/K7M2QX sur son téléphone.
  *
- * Ni O ni 0, ni I ni 1 : ce code se dicte à voix haute dans le bruit d'un
- * salon, et se retape sur une tablette. Une lettre ambiguë coûte une minute
- * devant un client qui attend.
+ * Il servait aussi au code du stand, tapé par la vendeuse : supprimé le
+ * 30/11 (Alexandra : « enlever le système de code de stand, c'est chiant et
+ * inutile ! »).
  */
 export const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -69,67 +76,38 @@ export function nouveauCode(): string {
   return code;
 }
 
-/** Le stand désigné par ce code, s'il en existe un. */
-export async function standDuCode(code: string) {
-  const propre = code.trim().toUpperCase();
-  if (!propre) return undefined;
-  const [stand] = await db
-    .select()
-    .from(schema.stands)
-    .where(eq(schema.stands.code, propre));
-  return stand;
-}
-
-/**
- * Le code du stand accompagne-t-il la requête ?
- *
- * Comparaison simple : ce code n'est pas un mot de passe, il empêche de tomber
- * par hasard sur le stand depuis le site. Ce qui protège réellement, c'est que
- * la commande n'est pas payée et qu'elle passe sous les yeux de la vendeuse
- * avant d'être imprimée.
+/*
+ * Le stand du numéro de la tablette (30/11) : dans stand-tablette.ts,
+ * réexporté ici pour les essais et le relais photo.
  */
-export function codeFourni(c: Context): string {
-  return String(
-    c.req.query("code") ?? c.req.header("x-salon-code") ?? "",
-  ).trim();
-}
+export { numeroFourni, standDuNumero } from "./stand-tablette.js";
 
 export function mountSalonRoutes(app: Hono): void {
   /**
-   * Le stand est-il ouvert, et le code est-il le bon ?
+   * Le stand de cette tablette est-il ouvert ?
    *
-   * La tablette interroge cette route au chargement : elle sait alors s'il
-   * faut demander le code, afficher le catalogue, ou dire que le stand est
-   * fermé. On ne renvoie JAMAIS le code lui-même.
+   * La tablette interroge cette route à chaque page : elle sait alors s'il
+   * faut dire que le stand est fermé.
    */
   app.get("/salon/etat", async (c) => {
-    const stand = await standDuCode(codeFourni(c));
+    const stand = await standDuNumero(numeroFourni(c));
     const autorise = !!stand?.ouvert;
-    // « ouvert » répond à « y a-t-il un stand ouvert quelque part ». Sans lui,
-    // une tablette au mauvais code ne saurait pas distinguer « je me suis
-    // trompée » de « c'est fermé aujourd'hui ».
+    // « ouvert » répond à « y a-t-il un stand ouvert quelque part ».
     const [ouverts] = await db
       .select({ n: count() })
       .from(schema.stands)
       .where(eq(schema.stands.ouvert, true));
     return c.json({
       ouvert: Number(ouverts?.n ?? 0) > 0,
-      // Le nom du stand ne se dit qu'à qui a le code : l'écran le cache
-      // justement tant que le code n'est pas bon.
+      // Le nom du stand ne se dit qu'à sa tablette.
       evenement: autorise ? stand!.nom : null,
-      /**
-       * Le numéro du stand de ce code, ouvert ou fermé, s'il n'est pas
-       * archivé (18/11) : la tablette le compare à celui de son adresse
-       * (`?stand=`) et s'y range, pour n'afficher que la page de SON stand
-       * (lib/stand-etat.ts). Un numéro n'ouvre aucun droit.
-       */
+      /** Le numéro du stand, s'il existe et n'est pas archivé. */
       standId: stand && !stand.archivedAt ? stand.id : null,
-      /** Vrai si la requête porte le code d'un stand ouvert. */
+      /** Vrai si la requête porte le numéro d'un stand ouvert. */
       autorise,
       /**
-       * Vrai si le code est celui d'un stand FERMÉ (17/11) : la tablette le
-       * dit en haut de l'écran (« Stand fermé ») et ne laisse pas valider,
-       * au lieu de croire le code faux et d'en redemander un.
+       * Vrai si le numéro est celui d'un stand FERMÉ (17/11) : la tablette le
+       * dit en haut de l'écran (« Stand fermé ») et ne laisse pas valider.
        */
       standFerme: !!stand && !stand.ouvert,
     });
@@ -159,8 +137,9 @@ export function mountSalonRoutes(app: Hono): void {
    * remise avec elle ; la revalidation la rend « À imprimer ».
    */
   app.post("/salon/commandes/rouvrir", async (c) => {
-    const stand = await standDuCode(codeFourni(c));
-    if (!stand) return c.json({ error: "Code du stand incorrect." }, 403);
+    // Le numéro de la tablette (en-tête X-Stand), plus de code (30/11).
+    const stand = await standDuNumero(numeroFourni(c));
+    if (!stand) return c.json({ error: "Tablette non reconnue : rouvrez l'adresse du stand." }, 403);
     // Stand fermé : la revalidation serait refusée (« Le stand est fermé »),
     // et la vente, payée, resterait un panier invisible.
     if (!stand.ouvert)
@@ -314,8 +293,10 @@ export function mountSalonRoutes(app: Hono): void {
   });
 
   app.post("/salon/commandes", async (c) => {
-    const stand = await standDuCode(codeFourni(c));
-    if (!stand) return c.json({ error: "Code du stand incorrect." }, 403);
+    // Le numéro de la tablette (en-tête X-Stand) dit QUEL stand (30/11,
+    // plus de code à taper) ; sans numéro d'un stand existant, refus.
+    const stand = await standDuNumero(numeroFourni(c));
+    if (!stand) return c.json({ error: "Tablette non reconnue : rouvrez l'adresse du stand." }, 403);
     if (!stand.ouvert) return c.json({ error: "Le stand est fermé." }, 403);
 
     const body = await c.req.json().catch(() => ({}) as Record<string, unknown>);
@@ -537,8 +518,8 @@ export function mountSalonRoutes(app: Hono): void {
   /**
    * Tous les stands, avec ce que chacun a rapporté.
    *
-   * Le code y est visible : c'est la boutiquière qui le donne à sa vendeuse.
-   * Il ne sort d'ici que sous la garde du back-office.
+   * Plus de code du stand (30/11) : l'adresse de la tablette
+   * (« /?stand=<id> ») se déduit du numéro.
    */
   app.get("/admin/stands", async (c) => {
     const utilisateur = c.get("utilisateur");
@@ -614,10 +595,7 @@ export function mountSalonRoutes(app: Hono): void {
       stands: stands
         .map((s) => ({
           id: s.id,
-          // Le code n'est montré qu'à la propriétaire. Il permet d'enregistrer
-          // des commandes déclarées payées : le distribuer à tout vendeur,
-          // pour tous les stands, revient à le laisser traîner.
-          code: proprietaire ? s.code : null,
+          // Plus de code (30/11) : la colonne `code` ne sort plus d'ici.
           nom: s.nom,
           emplacement: s.emplacement ?? null,
           dateDebut: s.dateDebut ?? null,
@@ -717,7 +695,10 @@ export function mountSalonRoutes(app: Hono): void {
     });
   });
 
-  /** Ouvre un nouveau stand. Le code est tiré ici, jamais choisi. */
+  /**
+   * Ouvre un nouveau stand. Plus de code d'accès (30/11) : la colonne
+   * `code`, obligatoire et unique, reçoit une valeur interne au hasard.
+   */
   app.post("/admin/stands", async (c) => {
     const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const nom = String(b.nom ?? "").trim().slice(0, 120);
@@ -726,11 +707,11 @@ export function mountSalonRoutes(app: Hono): void {
         { error: "Donnez un nom au stand, par exemple « Salon du livre de Nantes 2026 »." },
         400,
       );
-    // Un code déjà pris ferait pointer deux stands vers la même tablette. La
-    // boucle est courte : un million de codes possibles, quelques stands.
+    // La colonne est unique : avec 96 bits de hasard, la boucle ne fait
+    // jamais qu'un tour.
     for (let essai = 0; essai < 12; essai++) {
-      const code = nouveauCode();
-      if (await standDuCode(code)) continue;
+      const code = valeurInterneDeCode();
+      if ((await db.select({ id: schema.stands.id }).from(schema.stands).where(eq(schema.stands.code, code))).length) continue;
       const [stand] = await db
         .insert(schema.stands)
         .values({ code, nom, ouvert: b.ouvert === true })
@@ -740,12 +721,15 @@ export function mountSalonRoutes(app: Hono): void {
       return c.json({ ok: true, stand });
     }
     return c.json(
-      { error: "Impossible de tirer un code libre. Réessayez." },
+      { error: "Impossible de tirer une adresse libre. Réessayez." },
       500,
     );
   });
 
-  /** Renomme un stand, l'ouvre, le ferme, ou lui donne un nouveau code. */
+  /**
+   * Renomme un stand, l'ouvre ou le ferme.
+   * (30/11 : plus de code ni d'adresse à changer, « non laisse l'url comme elle est en fait ».)
+   */
   app.post("/admin/stands/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0)
@@ -854,18 +838,6 @@ export function mountSalonRoutes(app: Hono): void {
       if (stand.archivedAt)
         return c.json({ error: "Ce stand est archivé : restaurez-le avant de le rouvrir." }, 400);
       champs.pilotage = "calendrier";
-    }
-    if (b.nouveauCode === true) {
-      // Changer le code coupe l'ancienne adresse : à faire APRÈS le stand, ou
-      // quand le code a circulé plus loin qu'il n'aurait dû.
-      for (let essai = 0; essai < 12; essai++) {
-        const code = nouveauCode();
-        if (await standDuCode(code)) continue;
-        champs.code = code;
-        break;
-      }
-      if (!champs.code)
-        return c.json({ error: "Impossible de tirer un code libre. Réessayez." }, 500);
     }
     if (!Object.keys(champs).length) return c.json({ ok: true, stand });
 

@@ -1297,7 +1297,14 @@ export const stands = pgTable(
   "stand",
   {
     id: serial("id").primaryKey(),
-    /** Le code que la vendeuse tape sur la tablette. Jamais montré au client. */
+    /**
+     * L'ancien code que la vendeuse tapait sur la tablette. Ne sert plus
+     * depuis le 30/11 (Alexandra : « enlever le système de code de stand,
+     * c'est chiant et inutile ! ») : la tablette est reconnue au numéro du
+     * stand (« /?stand=<id> »). Colonne gardée (NOT NULL, unique, aucune
+     * migration) ; un nouveau stand y reçoit une valeur interne au hasard
+     * (stand-tablette.ts), jamais montrée ni lue.
+     */
     code: text("code").notNull(),
     /** « Salon du livre de Nantes 2026 » : le nom du lieu, tel qu'on le dit. */
     nom: text("nom").notNull(),
@@ -1365,6 +1372,35 @@ export const stands = pgTable(
   },
   (t) => [uniqueIndex("stand_code_uniq").on(t.code)],
 );
+
+/**
+ * Une vidéo de l'écran de veille de la tablette du stand (30/11, migration
+ * 0124). Alexandra : « tu peux proposer à margaux des petites vidéos à mettre
+ * (sans son) avec comme un tuto tu vois, pour que les gens regardent avant et
+ * quand ils touchent la tablette ça se stoppe. Ca se remet au bout de 10 mn ».
+ *
+ * Pour tous les stands à la fois. Le fichier vit dans data/assets (`url` =
+ * « /assets/<nom> »), déposé par BO › Ventes stand ; les vidéos allumées et
+ * non archivées passent en boucle, dans l'ordre de `position`. Réglages
+ * (interrupteur général, minutes sans contact) : réglage
+ * « salon.veille-video » (videos-tablette.ts).
+ */
+export const standVideos = pgTable("stand_video", {
+  id: serial("id").primaryKey(),
+  /** « /assets/tuto-ciel-1a2b3c4d.mp4 » : le nom est fabriqué à l'envoi. */
+  url: text("url").notNull(),
+  /** Le nom du fichier tel que Margaux l'a déposé, pour s'y retrouver au BO. */
+  nom: text("nom").notNull(),
+  /** Le poids en octets, montré au BO. */
+  taille: integer("taille").notNull().default(0),
+  /** Place dans la boucle, réglée à la main. */
+  position: integer("position").notNull().default(0),
+  /** Éteinte, elle reste dans la liste mais ne passe pas sur la tablette. */
+  active: boolean("active").notNull().default(true),
+  /** Non nul = archivée : quitte la boucle et la liste ordinaire, se restaure. */
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 /**
  * Une carte cadeau : une somme encaissée d'avance, à rendre en affiches.

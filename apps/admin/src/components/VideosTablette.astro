@@ -1,0 +1,317 @@
+---
+/**
+ * « Vidéos de la tablette », dans BO › Ventes stand (30/11).
+ *
+ * Alexandra, pour aider Margaux à vendre au stand (« les gens ne s'engagent
+ * pas trop ») : « tu peux proposer à margaux des petites vidéos à mettre
+ * (sans son) avec comme un tuto tu vois, pour que les gens regardent avant et
+ * quand ils touchent la tablette ça se stoppe. Ca se remet au bout de 10 mn ».
+ *
+ * Pour tous les stands à la fois. Les gestes (ordre, allumer, archiver,
+ * restaurer, réglages) sont des formulaires que la page traite
+ * (lib/videos-tablette.ts) ; le dépôt part du navigateur vers l'API, avec sa
+ * barre d'avancement, puis la page se recharge. Côté tablette :
+ * apps/web/src/lib/veille-stand.ts.
+ */
+import type { ReglagesVeille, VideoTablette } from "../lib/api.ts";
+import { poidsLisible } from "../lib/videos-tablette.ts";
+import { apiUrl } from "../lib/url.ts";
+
+interface Props {
+  videos: VideoTablette[];
+  reglages: ReglagesVeille;
+  maxOctets: number;
+  erreur?: string | null;
+}
+
+const { videos, reglages, maxOctets, erreur } = Astro.props;
+const rangees = videos.filter((v) => !v.archivedAt);
+const archivees = videos.filter((v) => v.archivedAt);
+const allumees = rangees.filter((v) => v.active).length;
+const maxMo = Math.round(maxOctets / (1024 * 1024));
+
+const etatGeneral = !reglages.actif
+  ? "Éteint : la tablette ne lance aucune vidéo."
+  : allumees === 0
+    ? "Aucune vidéo allumée : rien ne se lance sur la tablette."
+    : `${allumees === 1 ? "Une vidéo passe" : `${allumees} vidéos passent l'une après l'autre`} après ${reglages.minutes} minute${reglages.minutes > 1 ? "s" : ""} sans contact.`;
+
+const boutonOutil =
+  "rounded border border-bo-border px-1.5 text-xs leading-5 hover:bg-bo-bg disabled:opacity-30";
+const boutonLien = "text-bo-accent hover:underline";
+---
+
+<section id="videos-tablette" class="mt-6 rounded-lg border border-bo-border bg-bo-surface p-5">
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h2 class="text-base font-semibold">Vidéos de la tablette</h2>
+    <p class="text-sm text-bo-muted">{etatGeneral}</p>
+  </div>
+  <p class="mt-1 max-w-3xl text-sm text-bo-muted">
+    Quand personne ne touche la tablette, de courtes vidéos sans son montrent
+    comment faire son affiche. Dès qu'on touche l'écran, elles s'arrêtent et la
+    tablette reprend là où elle en était. Pour tous les stands.
+  </p>
+
+  {erreur && (
+    <p class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>
+  )}
+
+  {/* L'interrupteur général et le délai. */}
+  <form method="POST" action="#videos-tablette" class="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3 text-sm">
+    <input type="hidden" name="_action" value="video_reglages" />
+    <label class="flex items-center gap-2 py-2">
+      <input type="checkbox" name="actif" value="1" checked={reglages.actif} />
+      Écran de veille vidéo
+    </label>
+    <label>
+      <span class="mb-1 block text-xs text-bo-muted">Se lance après</span>
+      <span class="flex items-center gap-2">
+        <input
+          type="number"
+          name="minutes"
+          min="1"
+          max="60"
+          step="1"
+          required
+          value={reglages.minutes}
+          class="w-20 rounded border border-bo-border px-2 py-1.5"
+        />
+        minutes sans contact
+      </span>
+    </label>
+    <button class="rounded border border-bo-border px-3 py-1.5 hover:bg-bo-bg">Enregistrer</button>
+  </form>
+
+  {/* Le dépôt : une ou plusieurs vidéos, envoyées une à une. */}
+  <div class="mt-5 border-t border-bo-border pt-4 text-sm" data-depot-videos data-api={apiUrl("/admin/stand-videos")} data-max={maxOctets}>
+    <label class="inline-flex cursor-pointer items-center gap-2 rounded bg-bo-accent px-4 py-2 text-white hover:opacity-90">
+      Ajouter des vidéos
+      <input type="file" accept="video/mp4,video/webm,.mp4,.webm" multiple class="sr-only" data-fichiers />
+    </label>
+    <span class="ml-2 text-xs text-bo-muted">MP4 ou WebM, {maxMo} Mo au plus chacune.</span>
+    <progress class="mt-3 block w-full max-w-md" max="100" value="0" hidden data-avancement></progress>
+    <p class="mt-2 text-sm" aria-live="polite" data-etat></p>
+  </div>
+
+  {rangees.length > 0 && (
+    <>
+      <form method="POST" action="#videos-tablette" id="form-ordre-videos" class="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <input type="hidden" name="_action" value="video_ordre" />
+        <input type="hidden" name="ordre" data-rangement-champ />
+        <p class="sr-only" aria-live="polite" data-rangement-annonce></p>
+        <p class="text-xs text-bo-muted">
+          Elles passent dans cet ordre, puis recommencent. Pour le changer,
+          attrapez la poignée ⠿ ou utilisez les flèches, puis enregistrez.
+        </p>
+        <button
+          data-rangement-bouton
+          disabled
+          class="rounded bg-bo-nav px-3 py-1.5 text-sm text-white disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Enregistrer l'ordre
+        </button>
+      </form>
+      <ul class="mt-3 grid gap-2" data-rangement="form-ordre-videos">
+        {rangees.map((v, i) => (
+          <li
+            data-rang-id={v.id}
+            data-rang-nom={`« ${v.nom} »`}
+            class={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded border border-bo-border px-3 py-2 text-sm ${v.active ? "" : "opacity-60"}`}
+          >
+            <span class="flex items-center gap-1.5">
+              <span class="ml-poignee cursor-grab select-none text-bo-muted" title="Glissez pour changer la place" aria-hidden="true">⠿</span>
+              <span data-rang class="w-5 text-right text-xs tabular-nums text-bo-muted">{i + 1}</span>
+              <button type="button" data-monter class={boutonOutil} title="Monter d'un cran" aria-label={`Monter « ${v.nom} »`}>↑</button>
+              <button type="button" data-descendre class={boutonOutil} title="Descendre d'un cran" aria-label={`Descendre « ${v.nom} »`}>↓</button>
+            </span>
+            <video
+              src={apiUrl(v.url)}
+              muted
+              playsinline
+              controls
+              preload="metadata"
+              class="h-20 w-32 rounded bg-black object-contain"
+            />
+            <span class="min-w-[12rem] flex-1">
+              <span class="block break-all font-medium">{v.nom}</span>
+              <span class="block text-xs text-bo-muted">
+                {poidsLisible(v.taille)} · {v.active ? "allumée" : "éteinte, ne passe pas"}
+              </span>
+            </span>
+            <span class="flex flex-wrap gap-4 whitespace-nowrap">
+              <form method="POST" action="#videos-tablette" class="inline">
+                <input type="hidden" name="_action" value="video_toggle" />
+                <input type="hidden" name="id" value={v.id} />
+                <input type="hidden" name="libelle" value={v.nom} />
+                <button class={boutonLien}>{v.active ? "Éteindre" : "Allumer"}</button>
+              </form>
+              <form method="POST" action="#videos-tablette" class="inline">
+                <input type="hidden" name="_action" value="video_archiver" />
+                <input type="hidden" name="id" value={v.id} />
+                <input type="hidden" name="libelle" value={v.nom} />
+                <button class="text-bo-muted hover:underline">Archiver</button>
+              </form>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )}
+
+  {/* La fiche pour Margaux : comment faire une vidéo qui donne envie. */}
+  <details class="mt-5 border-t border-bo-border pt-4 text-sm" open={videos.length === 0}>
+    <summary class="cursor-pointer font-medium">Faire une bonne vidéo</summary>
+    <div class="mt-3 grid max-w-3xl gap-3 text-bo-ink">
+      <p>
+        Le plus simple : filmer la tablette elle-même avec son enregistrement
+        d'écran, pendant que vous faites une affiche du début à la fin.
+      </p>
+      <ul class="list-disc space-y-1 pl-5">
+        <li>
+          <strong>20 à 40 secondes</strong>, sans son (il est coupé de toute
+          façon). Des gestes lents, un seul sujet par vidéo.
+        </li>
+        <li>
+          Idées : « Votre ciel étoilé en 3 gestes », « Votre photo en
+          affiche », « Votre affiche de Mulhouse ». Terminez sur l'affiche
+          finie, en grand.
+        </li>
+        <li>
+          <strong>iPad</strong> : Réglages › Centre de contrôle, ajoutez
+          « Enregistrement de l'écran » ; lancez-le depuis le Centre de
+          contrôle, arrêtez-le par le point rouge en haut. La vidéo va dans
+          Photos. Pour qu'elle se lise partout : Réglages › Appareil photo ›
+          Formats › « Le plus compatible ».
+        </li>
+        <li>
+          <strong>Android</strong> : faites glisser le haut de l'écran vers le
+          bas, touchez « Enregistrement d'écran », choisissez « Pas de son ».
+          La vidéo va dans la Galerie.
+        </li>
+        <li>
+          Envoyez-la sur l'ordinateur (ou ouvrez ce back-office sur la
+          tablette), puis « Ajouter des vidéos » ci-dessus. Elle passe tout de
+          suite : la tablette la prend à la page suivante.
+        </li>
+        <li>
+          Réglez la mise en veille de la tablette sur « Jamais » : un écran
+          éteint ne montre aucune vidéo.
+        </li>
+      </ul>
+    </div>
+  </details>
+
+  {archivees.length > 0 && (
+    <div class="mt-5 border-t border-bo-border pt-4">
+      <h3 class="mb-2 text-sm font-semibold">Vidéos archivées</h3>
+      <ul class="grid gap-1 text-sm">
+        {archivees.map((v) => (
+          <li class="flex flex-wrap items-center justify-between gap-2">
+            <span class="break-all text-bo-muted">{v.nom}</span>
+            <form method="POST" action="#videos-tablette" class="inline">
+              <input type="hidden" name="_action" value="video_restaurer" />
+              <input type="hidden" name="id" value={v.id} />
+              <input type="hidden" name="libelle" value={v.nom} />
+              <button class={boutonLien}>Restaurer</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )}
+</section>
+
+<script>
+  import "../lib/rangement.ts";
+</script>
+
+<script is:inline>
+  // Le dépôt des vidéos : une à une, avec l'avancement (une vidéo de 50 Mo
+  // met du temps sur le Wi-Fi d'un marché), puis la page se recharge sur la
+  // liste. XMLHttpRequest plutôt que fetch : lui seul dit où en est l'envoi.
+  (function () {
+    var bloc = document.querySelector("[data-depot-videos]");
+    if (!bloc) return;
+    var champ = bloc.querySelector("[data-fichiers]");
+    var etat = bloc.querySelector("[data-etat]");
+    var barre = bloc.querySelector("[data-avancement]");
+    var adresse = bloc.getAttribute("data-api");
+    var max = Number(bloc.getAttribute("data-max")) || 0;
+
+    function envoyer(fichier) {
+      return new Promise(function (ok, ko) {
+        var corps = new FormData();
+        corps.append("file", fichier);
+        var x = new XMLHttpRequest();
+        x.open("POST", adresse);
+        x.withCredentials = true;
+        x.upload.onprogress = function (e) {
+          if (e.lengthComputable) barre.value = Math.round((e.loaded / e.total) * 100);
+        };
+        x.onload = function () {
+          if (x.status >= 200 && x.status < 300) return ok();
+          var raison = "";
+          try {
+            raison = JSON.parse(x.responseText).error || "";
+          } catch (e) {}
+          ko(new Error(raison || "erreur " + x.status));
+        };
+        x.onerror = function () {
+          ko(new Error("la connexion a coupé"));
+        };
+        x.send(corps);
+      });
+    }
+
+    // Pas de location.reload() : après un formulaire de la page, il
+    // renverrait le formulaire. On rouvre la page en GET ; elle dit combien
+    // de vidéos sont arrivées (ventes-salon.astro, « videos-ajoutees »).
+    function rouvrir(n) {
+      var p = new URLSearchParams(location.search);
+      p.set("videos-ajoutees", String(n));
+      location.assign(location.pathname + "?" + p.toString() + "#videos-tablette");
+    }
+
+    champ.addEventListener("change", async function () {
+      var fichiers = Array.prototype.slice.call(champ.files || []);
+      if (!fichiers.length) return;
+      champ.disabled = true;
+      barre.hidden = false;
+      var envoyees = 0;
+      var refus = [];
+      for (var i = 0; i < fichiers.length; i++) {
+        var f = fichiers[i];
+        if (!/\.(mp4|webm)$/i.test(f.name)) {
+          refus.push(f.name + " : une vidéo .mp4 ou .webm seulement");
+          continue;
+        }
+        if (max && f.size > max) {
+          refus.push(f.name + " : trop lourde (" + Math.round(max / 1048576) + " Mo au plus)");
+          continue;
+        }
+        barre.value = 0;
+        etat.textContent =
+          "Envoi de « " + f.name + " »" + (fichiers.length > 1 ? " (" + (i + 1) + " sur " + fichiers.length + ")" : "") + "…";
+        try {
+          await envoyer(f);
+          envoyees++;
+        } catch (e) {
+          refus.push(f.name + " : " + e.message);
+        }
+      }
+      barre.hidden = true;
+      champ.disabled = false;
+      champ.value = "";
+      if (refus.length) {
+        etat.textContent =
+          (envoyees ? envoyees + " vidéo" + (envoyees > 1 ? "s" : "") + " ajoutée" + (envoyees > 1 ? "s" : "") + ". " : "") +
+          "Refusée" + (refus.length > 1 ? "s" : "") + " : " + refus.join(" ; ");
+        etat.className = "mt-2 text-sm text-red-700";
+        if (envoyees) setTimeout(function () { rouvrir(envoyees); }, 4000);
+        return;
+      }
+      etat.textContent = "Vidéo" + (envoyees > 1 ? "s" : "") + " ajoutée" + (envoyees > 1 ? "s" : "") + ".";
+      rouvrir(envoyees);
+    });
+  })();
+</script>
