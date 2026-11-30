@@ -139,6 +139,11 @@ test("lireDemandeMur : ce qui passe et ce qui est refusé", () => {
   assert.equal(lireDemandeMur({ ...sept(), cadrages: new Array(8).fill(null) }).ok, false);
   assert.equal(lireDemandeMur({ ...sept(), fond: "fuchsia" }).ok, false);
   assert.equal(lireDemandeMur({ ...sept(), texte: { texte: "x".repeat(MESURES_MUR.caracteresMax + 1) } }).ok, false);
+  // Relecture du 30/11 : ce que les polices d'impression ne dessinent pas
+  // (emoji, japonais, chinois) est refusé ; accents, ©, € et « » passent.
+  for (const texte of ["Famille 🎄", "Famille ❤️", "家族、2026年夏", "一家人"])
+    assert.equal(lireDemandeMur({ ...sept(), texte: { texte } }).ok, false, texte);
+  assert.ok(lireDemandeMur({ ...sept(), texte: { texte: "Été « 2026 » — Zoë & Łukasz © 20 €" } }).ok);
   // Un cadrage valide, tourné d'un quart de tour, passe.
   const tourne = lireDemandeMur({ ...sept(), cadrages: [{ x: 0.1, y: 0.1, l: 0.5, h: 0.6, tour: 1 }] });
   assert.ok(tourne.ok && tourne.demande.cadrages[0]?.tour === 1);
@@ -210,6 +215,33 @@ test("composerMur : la ligne de texte, dans sa bande et entre les marges", async
     const marge = MESURES_MUR.marge * PAGE_MUR.largeur;
     assert.ok(gauche >= marge * 0.5 && droite <= PAGE_MUR.largeur - marge * 0.5, `« ${texte.slice(0, 12)} » : de ${gauche} à ${droite}, hors des marges`);
   }
+});
+
+test("composerMur : la ligne glissée en haut à gauche y est dessinée (30/11)", async () => {
+  // 30/11, Alexandra : « faut que le texte soit bougeable aussi en desktop … tout le temps ».
+  const quatre = { modele: "quatre", photos: [1, 2, 3, 4].map(nomPhoto) };
+  assert.equal(lireDemandeMur({ ...quatre, texte: { texte: "A", x: 1.2 } }).ok, false);
+  assert.equal(lireDemandeMur({ ...quatre, texte: { texte: "A", y: "rien" } }).ok, false);
+  const photos = await Promise.all(COULEURS.slice(0, 4).map((c) => unie(c)));
+  const lu = lireDemandeMur({
+    modele: "quatre",
+    photos: [1, 2, 3, 4].map(nomPhoto),
+    fond: "blanc",
+    texte: { texte: "Été", police: "serif", x: 0.25, y: 0.02 },
+  });
+  assert.ok(lu.ok && lu.demande.texte?.x === 0.25 && lu.demande.texte?.y === 0.02);
+  if (!lu.ok) return;
+  const r = await composerMur(lu.demande, photos);
+  // Dans la marge du haut, à gauche : de l'encre ; à droite : rien.
+  const bandeau = (left: number) =>
+    sharp(r.png)
+      .extract({ left, top: 0, width: Math.round(PAGE_MUR.largeur / 2), height: 150 })
+      .greyscale()
+      .raw()
+      .toBuffer();
+  const encre = (b: Buffer) => b.reduce((n, v) => n + (v < 128 ? 1 : 0), 0);
+  assert.ok(encre(await bandeau(0)) > 500, "le texte en haut à gauche");
+  assert.equal(encre(await bandeau(Math.round(PAGE_MUR.largeur / 2))), 0, "rien en haut à droite");
 });
 
 test("composerMur : une photo trop petite est signalée « floue »", async () => {

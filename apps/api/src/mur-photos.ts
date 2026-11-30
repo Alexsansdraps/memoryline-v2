@@ -66,7 +66,12 @@ export interface DemandeMur {
   /** Un cadrage par case ; null = la photo centrée qui couvre la case. */
   cadrages: (CadrageMur | null)[];
   fond: FondMur;
-  texte: { texte: string; police: string } | null;
+  /**
+   * x, y : le centre de la ligne en fractions de la page (30/11, Alexandra :
+   * « faut que le texte soit bougeable aussi en desktop … tout le temps, pas
+   * de restriction ») ; absents, la ligne reste dans sa bande sous les photos.
+   */
+  texte: { texte: string; police: string; x?: number; y?: number } | null;
   format: FormatMur;
 }
 
@@ -113,8 +118,20 @@ export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande:
   if (t && typeof t === "object") {
     const valeur = String(t.texte ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
     if (valeur.length > MESURES_MUR.caracteresMax) return { ok: false, error: "Texte trop long" };
+    // Relecture du 30/11 : les polices d'impression n'ont rien au-delà de
+    // U+24FF ; un emoji ou un caractère japonais ou chinois sortait en petites
+    // cases sur le mur imprimé. Le site les retire à la frappe (MurDePhotos.tsx).
+    if (/[^\u0000-⓿]/u.test(valeur)) return { ok: false, error: "Caractères non imprimables dans le texte" };
     const police = POLICES_AFFICHE.find((p) => p.id === t.police)?.id ?? POLICES_AFFICHE[0]!.id;
-    if (valeur) texte = { texte: valeur, police };
+    // La place choisie en glissant la ligne (30/11) : fractions 0..1, facultatives.
+    const place: { x?: number; y?: number } = {};
+    for (const k of ["x", "y"] as const) {
+      if (t[k] == null) continue;
+      const v = Number(t[k]);
+      if (!Number.isFinite(v) || v < 0 || v > 1) return { ok: false, error: "Place du texte invalide" };
+      place[k] = v;
+    }
+    if (valeur) texte = { texte: valeur, police, ...place };
   }
   return { ok: true, demande: { modele, photos, cadrages, fond, texte, format } };
 }
@@ -192,10 +209,10 @@ export async function composerMur(
   if (d.texte && g.texte) {
     const police = POLICES_AFFICHE.find((p) => p.id === d.texte!.police) ?? POLICES_AFFICHE[0]!;
     const encre = fond.sombre ? "#ffffff" : "#121212";
-    const ligne = (corps: number, l: number, base: number = g.texte!.base, h: number = hauteur) =>
+    const ligne = (corps: number, l: number, base: number = g.texte!.base, h: number = hauteur, cx: number = l / 2) =>
       Buffer.from(
         `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}">` +
-          `<text x="${l / 2}" y="${base}" text-anchor="middle" font-family="${enXml(police.famille)}, serif" ` +
+          `<text x="${cx}" y="${base}" text-anchor="middle" font-family="${enXml(police.famille)}, serif" ` +
           `font-size="${corps}" fill="${encre}">${enXml(d.texte!.texte)}</text></svg>`,
       );
     // Une ligne trop longue pour tenir entre les marges est rendue plus
@@ -210,7 +227,11 @@ export async function composerMur(
     } catch {
       // Rien à mesurer : le corps prévu.
     }
-    calques.push({ input: ligne(corps, largeur), left: 0, top: 0 });
+    // La ligne glissée à sa place (30/11) : son centre en x, y (fractions de
+    // la page), la ligne de base un peu sous le centre, comme l'aperçu du site.
+    const cx = d.texte.x != null ? d.texte.x * largeur : largeur / 2;
+    const base = d.texte.y != null ? Math.round(d.texte.y * hauteur + corps * 0.35) : g.texte.base;
+    calques.push({ input: ligne(corps, largeur, base, hauteur, cx), left: 0, top: 0 });
   }
   const png = await sharp({ create: { width: largeur, height: hauteur, channels: 3, background: fond.couleur } })
     .composite(calques)
@@ -272,7 +293,7 @@ export function mountMurPhotosRoutes(app: Hono): void {
   /**
    * POST /ia/mur { productId, cartId, modele, photos: ["ia/<uuid>.jpg", …],
    *                cadrages?: [{ x, y, l, h, tour? } | null, …],
-   *                fond?: "blanc"|"creme"|"noir", texte?: { texte, police },
+   *                fond?: "blanc"|"creme"|"noir", texte?: { texte, police, x?, y? },
    *                format?: "A4"|"A3" }
    * → { publicId, status: "prete", apercu, flous: [indices des cases] } —
    * la même réponse que /ia/generer et /ia/ciel, plus les photos qui

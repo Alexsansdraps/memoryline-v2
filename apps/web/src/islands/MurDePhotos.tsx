@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, 
 import { POLICES_AFFICHE, familleCss, type PosterConfig } from "@memoryline/types";
 import { t, lien, LANGUE_DEFAUT, LOCALE_COMPLETE, type CleUi, type Langue } from "../i18n/utils.ts";
 import { browserApi, formatPrice, getCartId, versLePanier } from "../lib/api.ts";
+import { lirePanier } from "../lib/api-navigateur.ts";
 import { apercuAbsolu, ErreurIA, verifierFormatPhoto, TYPES_PHOTO, type EchecIA } from "../lib/ia.ts";
 import {
   cadrageDansLaCase,
@@ -18,6 +19,7 @@ import {
   type EchecMur,
   type ModeleMur,
 } from "../lib/mur-photos.ts";
+import { calerSurLesReperes, creerReperes, xAligne, type Calage } from "@memoryline/configurator";
 import RecadragePhoto from "./RecadragePhoto.tsx";
 import RelaisPhoto from "./RelaisPhoto.tsx";
 
@@ -134,11 +136,23 @@ function transformeeDuTour(tour: number, l: number, h: number): string {
   return "";
 }
 
+/**
+ * Ce que les polices d'impression du serveur savent dessiner (relecture du
+ * 30/11) : rien au-delà de U+24FF. Un emoji ou un caractère japonais ou
+ * chinois sortait en petites cases sur le mur imprimé, alors que l'aperçu en
+ * direct (polices du téléphone) le montrait bien. Même borne que le serveur
+ * (lireDemandeMur, apps/api/src/mur-photos.ts).
+ */
+const NON_IMPRIMABLE = /[^\u0000-⓿]/gu;
+
 /** Combien d'envois de photo à la fois : le wifi d'un marché ne suit pas plus. */
 const ENVOIS_SIMULTANES = 2;
 
 /** Au plus 12 photos déposées : le plus grand modèle en prend 7. */
 const PHOTOS_MAX = 12;
+
+/** 30/11 : Alexandra ne veut plus d’avertissement « risque d’être floue ». */
+const AVERTIR_FLOU: boolean = false;
 
 export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   const langue = props.langue ?? LANGUE_DEFAUT;
@@ -161,6 +175,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   // « la couleur du fond est blanc pas crème » (Alexandra, 30/11).
   const [fondId, setFondId] = createSignal("blanc");
   const [texte, setTexte] = createSignal("");
+  /** Des caractères non imprimables viennent d'être retirés de la ligne (relecture du 30/11). */
+  const [texteNettoye, setTexteNettoye] = createSignal(false);
   const [police, setPolice] = createSignal(POLICES_AFFICHE[0]!.id);
   const formats = () =>
     props.formats?.length ? props.formats : [{ format: "A4", priceCents: props.product.basePriceCents }];
@@ -206,8 +222,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     return cadrageDansLaCase(p.cadrage, p.l, p.h, r.l / r.h);
   };
 
-  /** Les cases dont la photo risque d'être floue au format choisi. */
+  /** Les cases dont la photo risque d'être floue au format choisi (avertissement coupé, voir AVERTIR_FLOU). */
   const flous = createMemo(() => {
+    // Avertissement retiré (30/11, Alexandra : « Photo 1 : risque d'être
+    // floue en A4. Enlève ça ») : plus de message ni de « ! » sur les cases.
+    if (AVERTIR_FLOU === false) return [] as number[];
     const c = catalogue();
     const g = geo();
     if (!c || !g) return [] as number[];
@@ -366,10 +385,149 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     window.removeEventListener("pointercancel", aLaFin);
   });
 
+  /* --------------------------- La photo de la case choisie, à la main */
+
+  /*
+   * 30/11, Alexandra : « sur l'ordi je peux pas la saisir, il faudrait que
+   * quand on le focus (cadre noir) on puisse bouger ou redimensionner sur
+   * tous les types de terminaux », et « derrière ça doit afficher la photo en
+   * grand en opacité quand on a le focus pour montrer qu'on peut déplacer ».
+   * La case choisie se manipule DANS l'aperçu : glisser (souris, doigt),
+   * molette ou pincement, boutons + − ⟳, flèches et +/− au clavier. Le
+   * résultat est le cadrage de la case (même format qu'avant, envoyé à
+   * POST /ia/mur) : aperçu = impression. La photo couvre toujours la case,
+   * zoom de ×1 à ×4. Les autres cases s'échangent toujours en les glissant.
+   */
+  let boiteApercu: HTMLDivElement | undefined;
+  const ZOOM_MAX = 4;
+  /** La case dont la photo se manipule (cadre noir), quand l'aperçu en direct est montré. */
+  const caseActive = (): number | null => {
+    const i = choisie();
+    if (i == null || i >= nombre() || !photos()[i] || renduValable() || recadree() != null || !geo()) return null;
+    return i;
+  };
+  /** La transformée SVG de la photo de la case `i` (coordonnées de la page). */
+  const placementDe = (i: number): string | null => {
+    const ph = photos()[i];
+    const r = geo()?.cases[i];
+    const cad = cadrageCase(i);
+    if (!ph || !r || !cad) return null;
+    const W = cad.tour % 2 ? ph.h : ph.l;
+    const H = cad.tour % 2 ? ph.l : ph.h;
+    const s = Math.max(r.l / (cad.l * W), r.h / (cad.h * H));
+    const tx = r.x + r.l / 2 - (cad.x + cad.l / 2) * W * s;
+    const ty = r.y + r.h / 2 - (cad.y + cad.h / 2) * H * s;
+    return `translate(${tx} ${ty}) scale(${s}) ${transformeeDuTour(cad.tour, ph.l, ph.h)}`;
+  };
+  /** Déplace la photo de la case `i` de dx, dy (unités de la page) et la zoome de `zoom`, sans jamais découvrir la case. */
+  function modifierCadrage(i: number, dx: number, dy: number, zoom: number) {
+    const p = photos()[i];
+    const r = geo()?.cases[i];
+    const cad = cadrageCase(i);
+    if (!p || !r || !cad) return;
+    const W = cad.tour % 2 ? p.h : p.l;
+    const H = cad.tour % 2 ? p.l : p.h;
+    const rapport = r.l / r.h;
+    const s = r.l / (cad.l * W);
+    const lcMax = Math.min(W, H * rapport);
+    const lc = Math.min(lcMax, Math.max(lcMax / ZOOM_MAX, (cad.l * W) / zoom));
+    const hc = lc / rapport;
+    const cx = (cad.x + cad.l / 2) * W - dx / s;
+    const cy = (cad.y + cad.h / 2) * H - dy / s;
+    const x0 = Math.min(W - lc, Math.max(0, cx - lc / 2));
+    const y0 = Math.min(H - hc, Math.max(0, cy - hc / 2));
+    majPhoto(p.id, (x) => ({ ...x, cadrage: { x: x0 / W, y: y0 / H, l: lc / W, h: hc / H, tour: cad.tour } }));
+  }
+  /** Un quart de tour, la photo recentrée en entier dans la case. */
+  function tournerCase(i: number) {
+    const p = photos()[i];
+    const cad = cadrageCase(i);
+    if (!p || !cad) return;
+    const tour = ((cad.tour + 1) % 4) as CadrageMur["tour"];
+    majPhoto(p.id, (x) => ({ ...x, cadrage: { x: 0, y: 0, l: 1, h: 1, tour } }));
+  }
+  /** Pixels d'écran → unités de la page. */
+  const echelleEcran = () => {
+    const g = geo();
+    const l = boiteApercu?.getBoundingClientRect().width ?? 0;
+    return g && l > 0 ? g.largeur / l : 1;
+  };
+
+  /** Les gestes sur la case choisie (souris, doigt, deux doigts). */
+  const pointeurs = new Map<number, { x: number; y: number }>();
+  let gesteBouge = false;
+  let gesteDepart = { x: 0, y: 0 };
+  function caseAppui(e: PointerEvent) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointeurs.size === 1) {
+      gesteBouge = false;
+      gesteDepart = { x: e.clientX, y: e.clientY };
+    }
+  }
+  function caseMouvement(e: PointerEvent) {
+    const i = caseActive();
+    const avant = pointeurs.get(e.pointerId);
+    if (i == null || !avant) return;
+    const anciens = [...pointeurs.values()];
+    pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const k = echelleEcran();
+    if (pointeurs.size === 1) {
+      if (!gesteBouge && Math.hypot(e.clientX - gesteDepart.x, e.clientY - gesteDepart.y) < 4) return;
+      gesteBouge = true;
+      modifierCadrage(i, (e.clientX - avant.x) * k, (e.clientY - avant.y) * k, 1);
+      return;
+    }
+    // Deux doigts : l'écart zoome, le milieu déplace.
+    const nouveaux = [...pointeurs.values()];
+    const [a0, b0] = anciens as [{ x: number; y: number }, { x: number; y: number }];
+    const [a1, b1] = nouveaux as [{ x: number; y: number }, { x: number; y: number }];
+    const d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y);
+    const d1 = Math.hypot(a1.x - b1.x, a1.y - b1.y);
+    gesteBouge = true;
+    modifierCadrage(i, ((a1.x + b1.x - a0.x - b0.x) / 2) * k, ((a1.y + b1.y - a0.y - b0.y) / 2) * k, d0 > 0 ? d1 / d0 : 1);
+  }
+  function caseLacher(e: PointerEvent) {
+    if (!pointeurs.delete(e.pointerId)) return;
+    // Un simple appui sur la case choisie la libère, comme avant.
+    if (pointeurs.size === 0 && !gesteBouge && e.type === "pointerup") setChoisie(null);
+  }
+  function caseTouche(e: KeyboardEvent) {
+    const i = caseActive();
+    const r = i == null ? null : geo()?.cases[i];
+    if (i == null || !r) return;
+    const pas = Math.min(r.l, r.h) * 0.03;
+    const t: Record<string, [number, number, number]> = {
+      ArrowLeft: [-pas, 0, 1],
+      ArrowRight: [pas, 0, 1],
+      ArrowUp: [0, -pas, 1],
+      ArrowDown: [0, pas, 1],
+      "+": [0, 0, 1.1],
+      "=": [0, 0, 1.1],
+      "-": [0, 0, 1 / 1.1],
+      _: [0, 0, 1 / 1.1],
+    };
+    const v = t[e.key];
+    if (!v) return;
+    e.preventDefault();
+    modifierCadrage(i, v[0], v[1], v[2]);
+  }
+
   /* ------------------------------------------------- Texte : sa taille */
 
   let ligneSvg: SVGTextElement | undefined;
   const [corpsTexte, setCorpsTexte] = createSignal(0);
+  /** La largeur dessinée de la ligne (unités de la page), pour la poignée et les repères. */
+  const [largeurTexte, setLargeurTexte] = createSignal(0);
+  /*
+   * 30/11, Alexandra : « faut que le texte soit bougeable aussi en desktop …
+   * tout le temps, pas de restriction », « que le texte se comporte pareil et
+   * avec le truc canva aussi ». Le centre de la ligne, en fractions de la
+   * page ; null : à sa place d'avant (bande sous les photos).
+   */
+  const [texteX, setTexteX] = createSignal<number | null>(null);
+  const [texteY, setTexteY] = createSignal<number | null>(null);
   // Une ligne trop longue est réduite, jamais coupée — comme le serveur.
   createEffect(() => {
     const g = geo();
@@ -382,12 +540,83 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const mesurer = () => {
       if (!ligneSvg) return;
       const l = ligneSvg.getComputedTextLength();
-      setCorpsTexte(l > largeurMax ? Math.max(8, Math.floor((g.texte!.corps * largeurMax) / l)) : g.texte!.corps);
+      const corps = l > largeurMax ? Math.max(8, Math.floor((g.texte!.corps * largeurMax) / l)) : g.texte!.corps;
+      setCorpsTexte(corps);
+      // Mesurée au corps du moment : ramenée au corps retenu.
+      const actuel = Number(ligneSvg.getAttribute("font-size")) || corps;
+      setLargeurTexte(Math.min(largeurMax, (l * corps) / actuel));
     };
     const p = POLICES_AFFICHE.find((x) => x.id === police()) ?? POLICES_AFFICHE[0]!;
     requestAnimationFrame(mesurer);
     void document.fonts?.load(`40px '${p.famille}'`).then(() => requestAnimationFrame(mesurer), () => {});
   });
+
+  /** La demi-largeur de la ligne et la marge, en fractions de la largeur de la page. */
+  const bordsTexte = () => {
+    const g = geo();
+    const c = catalogue();
+    if (!g || !c) return { demiLargeur: 0, marge: 0 };
+    return { demiLargeur: largeurTexte() / g.largeur / 2, marge: (c.mesures.marge * Math.min(g.largeur, g.hauteur)) / g.largeur };
+  };
+  /** Le corps et la ligne de base dessinés, et le centre de la ligne en fractions. */
+  const placeTexte = () => {
+    const g = geo();
+    if (!g?.texte) return null;
+    const corps = corpsTexte() || g.texte.corps;
+    const y = texteY();
+    const base = y != null ? Math.round(y * g.hauteur + corps * 0.35) : g.texte.base;
+    return { corps, base, cx: (texteX() ?? 0.5) * g.largeur, fy: (base - corps * 0.35) / g.hauteur };
+  };
+  function alignerTexte(cote: "gauche" | "centre" | "droite") {
+    const b = bordsTexte();
+    setTexteX(xAligne(cote, b.demiLargeur, b.marge));
+  }
+  /** Glisser la ligne (souris, doigt), avec les repères « Canva » (comme AfficheIA.tsx, attraperLigne). */
+  function attraperTexte(e: PointerEvent) {
+    if ((e.pointerType === "mouse" && e.button !== 0) || !boiteApercu) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture?.(e.pointerId);
+    const cadre = boiteApercu.getBoundingClientRect();
+    const boite = el.getBoundingClientRect();
+    const ecartX = e.clientX - (boite.left + boite.width / 2);
+    const ecartY = e.clientY - (boite.top + boite.height / 2);
+    const bords = bordsTexte();
+    const reperes = creerReperes(boiteApercu);
+    let calage: Calage = { x: null, y: null };
+    let bouge = false;
+    const bouger = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!bouge && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 3) return;
+      bouge = true;
+      const cale = calerSurLesReperes(
+        {
+          x: (ev.clientX - ecartX - cadre.left) / cadre.width,
+          y: Math.min(0.97, Math.max(0.03, (ev.clientY - ecartY - cadre.top) / cadre.height)),
+        },
+        [],
+        cadre.width,
+        cadre.height,
+        calage,
+        bords,
+      );
+      calage = cale.calage;
+      reperes.montrer(calage);
+      const d = Math.min(0.5, bords.demiLargeur);
+      setTexteX(Math.min(1 - d, Math.max(d, cale.position.x)));
+      setTexteY(cale.position.y);
+    };
+    const lacher = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      el.removeEventListener("pointermove", bouger);
+      el.removeEventListener("pointerup", lacher);
+      el.removeEventListener("pointercancel", lacher);
+      reperes.effacer();
+    };
+    el.addEventListener("pointermove", bouger);
+    el.addEventListener("pointerup", lacher);
+    el.addEventListener("pointercancel", lacher);
+  }
 
   /* ----------------------------------------------- Rendu final, panier */
 
@@ -402,7 +631,15 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       photos: liste.map((p) => p.chemin!),
       cadrages: liste.map((p, i) => (p.cadrage ? cadrageCase(i) : null)),
       fond: fondId(),
-      texte: texteNet() ? { texte: texteNet(), police: police() } : null,
+      // La place de la ligne glissée (30/11), arrondie : la signature ne bouge pas pour un rien.
+      texte: texteNet()
+        ? {
+            texte: texteNet(),
+            police: police(),
+            ...(texteX() != null ? { x: Math.round(texteX()! * 1e4) / 1e4 } : {}),
+            ...(texteY() != null ? { y: Math.round(texteY()! * 1e4) / 1e4 } : {}),
+          }
+        : null,
       format: format() === "A3" ? "A3" : "A4",
     };
   });
@@ -470,6 +707,33 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     untrack(() => echecFinal() && !ajout() && setEchecFinal(null));
   });
 
+  /*
+   * « Modifier » depuis le panier (relecture du 30/11) : la fiche reçoit
+   * `?edit=ID_DE_LIGNE` (CartIsland, editHref). Sans rien pour le lire, le
+   * nouveau mur s'AJOUTAIT à côté de l'ancien, et la cliente payait deux
+   * affiches. Le mur ne se recompose pas depuis la ligne (ses photos ne sont
+   * plus sur le serveur au bout de 6 h) : la fenêtre s'ouvre sur le format et
+   * le nombre de la ligne, et le bouton final REMPLACE la ligne, comme pour
+   * une affiche IA (AfficheIA.tsx).
+   */
+  const [ligneModifiee, setLigneModifiee] = createSignal<number | null>(null);
+  onMount(async () => {
+    const editId = new URLSearchParams(window.location.search).get("edit");
+    if (!editId) return;
+    try {
+      type LignePanier = { id: number; productId?: number | null; quantity?: number; config?: PosterConfig | null };
+      const panier = await lirePanier<{ status?: string | null; items: LignePanier[] }>(getCartId());
+      const item = panier?.items.find((i) => String(i.id) === editId);
+      if (!item?.config?.aiPublicId || (item.productId != null && item.productId !== props.product.id)) return;
+      if (item.config.format) setFormat(item.config.format);
+      if (item.quantity) setQuantite(bornerQuantite(item.quantity));
+      setLigneModifiee(item.id);
+      ouvrir();
+    } catch {
+      // Panier illisible : la fiche reste celle d'un nouveau mur.
+    }
+  });
+
   async function ajouterAuPanier() {
     if (ajout() || compose() || !pret()) return;
     const r = await composer();
@@ -489,14 +753,23 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       aiApercuUrl: `/ia/apercu/${r.publicId}`,
     };
     try {
-      await browserApi.addCartItem(getCartId(), {
-        productId: props.product.id,
-        unitPriceCents: prixCourant(),
-        quantity: quantite(),
-        title: props.product.name,
-        config,
-        langue,
-      });
+      const ligne = ligneModifiee();
+      if (ligne != null)
+        await browserApi.updateCartItem(getCartId(), ligne, {
+          config,
+          unitPriceCents: prixCourant(),
+          quantity: quantite(),
+          langue,
+        });
+      else
+        await browserApi.addCartItem(getCartId(), {
+          productId: props.product.id,
+          unitPriceCents: prixCourant(),
+          quantity: quantite(),
+          title: props.product.name,
+          config,
+          langue,
+        });
       window.location.href = versLePanier(lien(langue, "/commande"), lien(langue, "/panier"));
     } catch {
       setEchecFinal(tr("panier.err.ajout"));
@@ -609,17 +882,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
           {(r, i) => {
             const p = () => photos()[i()];
             const cible = () => glisse()?.vers === i() && glisse()?.de !== i();
-            const placement = () => {
-              const ph = p();
-              const cad = cadrageCase(i());
-              if (!ph || !cad) return null;
-              const W = cad.tour % 2 ? ph.h : ph.l;
-              const H = cad.tour % 2 ? ph.l : ph.h;
-              const s = Math.max(r.l / (cad.l * W), r.h / (cad.h * H));
-              const tx = r.x + r.l / 2 - (cad.x + cad.l / 2) * W * s;
-              const ty = r.y + r.h / 2 - (cad.y + cad.h / 2) * H * s;
-              return `translate(${tx} ${ty}) scale(${s}) ${transformeeDuTour(cad.tour, ph.l, ph.h)}`;
-            };
+            const placement = () => placementDe(i());
             return (
               <g
                 data-mur-indice={i()}
@@ -695,11 +958,37 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             );
           }}
         </For>
+        {/* La photo ENTIÈRE de la case choisie, en transparence au-dessus des
+            autres cases, comme le recadrage de Canva (30/11, Alexandra :
+            « derrière ça doit afficher la photo en grand en opacité quand on a
+            le focus pour montrer qu'on peut déplacer ») ; elle suit le geste,
+            ne capte rien, et n'existe que dans cet aperçu (jamais au serveur). */}
+        <Show when={caseActive() !== null && placementDe(caseActive()!)}>
+          <g opacity="0.35" style={{ "pointer-events": "none" }} transform={placementDe(caseActive()!) ?? ""} data-mur-fantome>
+            <image
+              href={photos()[caseActive()!]?.vignette}
+              width={photos()[caseActive()!]?.l}
+              height={photos()[caseActive()!]?.h}
+              preserveAspectRatio="none"
+            />
+          </g>
+          <rect
+            x={g.cases[caseActive()!]!.x + S * 0.004}
+            y={g.cases[caseActive()!]!.y + S * 0.004}
+            width={g.cases[caseActive()!]!.l - S * 0.008}
+            height={g.cases[caseActive()!]!.h - S * 0.008}
+            rx={g.rayon}
+            fill="none"
+            stroke="#121212"
+            stroke-width={S * 0.008}
+            style={{ "pointer-events": "none" }}
+          />
+        </Show>
         <Show when={g.texte && texteNet()}>
           <text
             ref={ligneSvg}
-            x={g.largeur / 2}
-            y={g.texte!.base}
+            x={placeTexte()?.cx ?? g.largeur / 2}
+            y={placeTexte()?.base ?? g.texte!.base}
             text-anchor="middle"
             font-family={familleCss(POLICES_AFFICHE.find((x) => x.id === police()) ?? POLICES_AFFICHE[0]!)}
             font-size={String(corpsTexte() || g.texte!.corps)}
@@ -715,6 +1004,111 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
   const SECONDAIRE =
     "inline-flex min-h-10 items-center justify-center border border-ink/30 px-4 py-2 text-sm font-medium transition-colors hover:border-ink disabled:opacity-60";
+
+  /** En pourcentage de la page, pour poser du HTML au-dessus du SVG. */
+  const pc = (v: number, total: number) => `${(v / total) * 100}%`;
+  const BOUTON_CASE =
+    "flex h-8 w-8 items-center justify-center rounded-full bg-paper/95 text-base font-semibold leading-none text-ink shadow ring-1 ring-ink/20 hover:bg-paper";
+
+  /**
+   * La surface des gestes de la case choisie (30/11) : posée sur la case,
+   * `touch-action: none` (le pincement ne zoome pas la page), focalisable
+   * pour les flèches et +/−, et ses trois boutons − + ⟳.
+   */
+  const gestesDeLaCase = () => (
+    <Show when={caseActive() !== null}>
+      {(() => {
+        const g = () => geo()!;
+        const r = () => g().cases[caseActive() ?? 0]!;
+        return (
+          <div
+            class="pointer-events-none absolute z-[5]"
+            style={{
+              left: pc(r().x, g().largeur),
+              top: pc(r().y, g().hauteur),
+              width: pc(r().l, g().largeur),
+              height: pc(r().h, g().hauteur),
+            }}
+          >
+            <div
+              ref={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
+              tabindex="0"
+              role="group"
+              aria-label={tr("mur.case.gestes").replace("{n}", String((caseActive() ?? 0) + 1))}
+              class="pointer-events-auto absolute inset-0 cursor-move select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+              style={{ "touch-action": "none" }}
+              onPointerDown={caseAppui}
+              onPointerMove={caseMouvement}
+              onPointerUp={caseLacher}
+              onPointerCancel={caseLacher}
+              onWheel={(e) => {
+                const i = caseActive();
+                if (i == null) return;
+                e.preventDefault();
+                modifierCadrage(i, 0, 0, e.deltaY < 0 ? 1.08 : 1 / 1.08);
+              }}
+              onKeyDown={caseTouche}
+              // Une autre photo glissée sur la case choisie l'échange toujours.
+              data-mur-indice={caseActive() ?? undefined}
+              data-mur-gestes
+            />
+            <div class="pointer-events-auto absolute bottom-1.5 left-1/2 flex -translate-x-1/2 gap-1.5">
+              <button
+                type="button"
+                class={BOUTON_CASE}
+                aria-label={tr("mur.case.moins")}
+                onClick={() => caseActive() != null && modifierCadrage(caseActive()!, 0, 0, 1 / 1.2)}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                class={BOUTON_CASE}
+                aria-label={tr("mur.case.plus")}
+                onClick={() => caseActive() != null && modifierCadrage(caseActive()!, 0, 0, 1.2)}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                class={BOUTON_CASE}
+                aria-label={tr("mur.case.tourner")}
+                onClick={() => caseActive() != null && tournerCase(caseActive()!)}
+              >
+                ⟳
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+    </Show>
+  );
+
+  /**
+   * La poignée de la ligne de texte, posée sur elle (30/11) : glisser à la
+   * souris ou au doigt, à toutes les étapes, avec les repères « Canva ».
+   */
+  const poigneeDuTexte = () => (
+    <Show when={!renduValable() && geo()?.texte && texteNet() ? placeTexte() : null}>
+      {(p) => (
+        <div
+          title={tr("mur.texte.glisser")}
+          aria-hidden="true"
+          class="absolute z-[6] cursor-move select-none"
+          style={{
+            left: pc(p().cx, geo()!.largeur),
+            top: `${p().fy * 100}%`,
+            width: pc(Math.max(largeurTexte(), p().corps), geo()!.largeur),
+            height: pc(p().corps * 1.3, geo()!.hauteur),
+            transform: "translate(-50%, -50%)",
+            "touch-action": "none",
+          }}
+          onPointerDown={attraperTexte}
+          data-mur-poignee-texte
+        />
+      )}
+    </Show>
+  );
 
   /** La photo touchée : ses gestes. */
   const blocChoisie = () => (
@@ -957,6 +1351,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       class="relative w-full overflow-hidden border border-ink/10 bg-paper-deep"
                       style={{ "aspect-ratio": `${catalogue()!.page.largeur} / ${catalogue()!.page.hauteur}` }}
                       data-mur-apercu
+                      ref={boiteApercu}
                     >
                       <Show when={renduValable()} fallback={apercuDirect()}>
                         {(r) => (
@@ -968,6 +1363,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           />
                         )}
                       </Show>
+                      {gestesDeLaCase()}
+                      {poigneeDuTexte()}
                       <Show when={compose()}>
                         <div class="absolute inset-0 flex items-center justify-center bg-paper/60">
                           <p class="flex items-center gap-2 bg-paper px-4 py-2 text-sm" role="status">
@@ -980,8 +1377,15 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                     <Show when={renduValable()}>
                       <p class="mt-2 text-xs text-ink-soft">{tr("mur.apercu_serveur")}</p>
                     </Show>
-                    <Show when={!renduValable() && volet() === "photos" && photos().length > 1}>
-                      <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.aide")}</p>
+                    <Show
+                      when={caseActive() !== null}
+                      fallback={
+                        <Show when={!renduValable() && volet() === "photos" && photos().length > 1}>
+                          <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.aide")}</p>
+                        </Show>
+                      }
+                    >
+                      <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.geste")}</p>
                     </Show>
                     {avertissements()}
                   </div>
@@ -1031,6 +1435,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           )}
                         </For>
                       </div>
+                      {/* Fond blanc seulement (30/11, Alexandra : « que fond blanc sur
+                          mur de photos ! ») : le choix n'est plus montré, fondId reste « blanc ». */}
+                      <Show when={false}>
                       <p class="mt-6 text-sm font-medium">{tr("mur.fond.titre")}</p>
                       <div class="mt-3 flex flex-wrap gap-3" role="radiogroup" aria-label={tr("mur.fond.titre")}>
                         <For each={catalogue()!.fonds}>
@@ -1053,6 +1460,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           )}
                         </For>
                       </div>
+                      </Show>
                     </div>
 
                     {/* 2. Les photos. */}
@@ -1147,11 +1555,31 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           value={texte()}
                           maxlength={catalogue()!.mesures.caracteresMax}
                           placeholder={tr("mur.texte.exemple")}
-                          onInput={(e) => setTexte(e.currentTarget.value)}
+                          onInput={(e) => {
+                            // Relecture du 30/11 : les caractères que l'impression
+                            // ne sait pas dessiner sont retirés à la frappe, et
+                            // la phrase en dessous dit pourquoi.
+                            const champ = e.currentTarget;
+                            const sans = champ.value.replace(NON_IMPRIMABLE, "");
+                            const propre = sans === champ.value ? sans : sans.replace(/ {2,}/g, " ");
+                            if (propre !== champ.value) {
+                              champ.value = propre;
+                              setTexteNettoye(true);
+                            }
+                            setTexte(propre);
+                          }}
+                          aria-describedby={texteNettoye() ? `${uid}-texte-caracteres` : undefined}
                           class="mt-2 w-full border border-ink/25 bg-transparent px-3 py-2.5 text-base focus:border-ink focus:outline-none"
                           data-mur-texte
                         />
                       </label>
+                      <span aria-live="polite" class="block">
+                        <Show when={texteNettoye()}>
+                          <span id={`${uid}-texte-caracteres`} class="mt-1.5 block text-[13px] leading-snug" style={{ color: "#92400e" }}>
+                            {tr("mur.texte.caracteres")}
+                          </span>
+                        </Show>
+                      </span>
                       <Show when={texteNet()}>
                         <p class="mt-5 text-sm font-medium">{tr("mur.texte.police")}</p>
                         <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={tr("mur.texte.police")}>
@@ -1170,6 +1598,18 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             )}
                           </For>
                         </div>
+                        {/* 30/11 : la place de la ligne, comme sur les autres affiches. */}
+                        <p class="mt-5 text-sm font-medium">{tr("mur.texte.place")}</p>
+                        <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label={tr("mur.texte.place")}>
+                          <For each={["gauche", "centre", "droite"] as const}>
+                            {(cote) => (
+                              <button type="button" class={SECONDAIRE} onClick={() => alignerTexte(cote)} data-mur-aligner={cote}>
+                                {tr(`mur.texte.${cote}` as CleUi)}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                        <p class="mt-2 text-xs text-ink-soft">{tr("mur.texte.glisser")}</p>
                       </Show>
                     </div>
 
@@ -1251,7 +1691,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                               </>
                             }
                           >
-                            {tr("produit.ajouter")}
+                            {ligneModifiee() != null ? tr("cfg.valider_affiche") : tr("produit.ajouter")}
                           </Show>
                         </button>
                       </div>

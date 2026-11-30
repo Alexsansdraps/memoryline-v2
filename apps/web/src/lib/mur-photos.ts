@@ -233,7 +233,8 @@ export interface DemandeMur {
   photos: string[];
   cadrages: (CadrageMur | null)[];
   fond: string;
-  texte: { texte: string; police: string } | null;
+  /** x, y : le centre de la ligne glissée, en fractions de la page (30/11) ; absents : la bande sous les photos. */
+  texte: { texte: string; police: string; x?: number; y?: number } | null;
   format: string;
 }
 
