@@ -406,7 +406,14 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       format: format() === "A3" ? "A3" : "A4",
     };
   });
-  const signature = () => JSON.stringify(demande());
+  // Le format n'entre pas dans la signature (relecture du 30/11) : le mur
+  // est toujours composé en A3 et l'impression A4 le réduit ; passer de A4
+  // à A3 recomposait pour rien un PNG de plusieurs dizaines de Mo gardé
+  // 30 jours sur le disque. L'avertissement « floue » se calcule ici.
+  const signature = () => {
+    const d = demande();
+    return d ? JSON.stringify({ ...d, format: "" }) : "";
+  };
   const [rendu, setRendu] = createSignal<{ publicId: string; apercu: string; signature: string } | null>(null);
   /** Le rendu final montré, tant que rien n'a changé depuis. */
   const renduValable = () => {

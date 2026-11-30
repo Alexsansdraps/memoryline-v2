@@ -280,7 +280,9 @@ test("au plus deux murs composés à la fois, les suivants attendent, la file pl
   const lances = Array.from({ length: 12 }, () => aTourDeRole(travail));
   const refus = await aTourDeRole(travail); // 2 en cours + 10 en attente : la 13e est refusée
   assert.equal(refus, null);
-  for (let i = 0; i < 40 && lacher.length + enCours > 0; i++) {
+  let finis = 0;
+  lances.forEach((p) => void p.then(() => finis++));
+  for (let i = 0; i < 200 && finis < lances.length; i++) {
     await new Promise((r) => setTimeout(r, 5));
     lacher.splice(0).forEach((f) => f());
   }
