@@ -234,7 +234,11 @@ export default function RecadragePhoto(props: {
   const zoomMax = createMemo(() => {
     const c = taille();
     const grandCote = Math.max(c.l, c.h) / echelleCouverture();
-    return Math.max(1, Math.min(ZOOM_PLAFOND, grandCote / COTE_MINIMUM));
+    // Une case du mur de photos (onCadrage) n'est qu'une partie de l'affiche :
+    // 400 px y suffisent, sinon le zoom était bridé à ×1,17 (30/11, Alexandra :
+    // « ils peuvent ajuster leur photo dans chaque canva aussi »).
+    const minimum = props.onCadrage ? 400 : COTE_MINIMUM;
+    return Math.max(1, Math.min(ZOOM_PLAFOND, grandCote / minimum));
   });
 
   /** Garde le centre là où l'image couvre tout le cadre. */

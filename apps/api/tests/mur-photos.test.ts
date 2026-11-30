@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import { composerMur, lireDemandeMur } from "../src/mur-photos.js";
+import { MURS_EN_MEME_TEMPS, aTourDeRole, composerMur, lireDemandeMur } from "../src/mur-photos.js";
 import {
   FONDS_MUR,
   MESURES_MUR,
@@ -262,4 +262,31 @@ test("le mur de sept photos d'essai, rendu en JPEG à regarder", async () => {
       await sharp(r.png).resize({ height: 1400 }).jpeg({ quality: 80 }).toBuffer(),
     );
   }
+});
+
+test("au plus deux murs composés à la fois, les suivants attendent, la file pleine refuse (relecture du 30/11)", async () => {
+  let enCours = 0;
+  let auPlus = 0;
+  const lacher: (() => void)[] = [];
+  const travail = () =>
+    new Promise<number>((fin) => {
+      enCours++;
+      auPlus = Math.max(auPlus, enCours);
+      lacher.push(() => {
+        enCours--;
+        fin(1);
+      });
+    });
+  const lances = Array.from({ length: 12 }, () => aTourDeRole(travail));
+  const refus = await aTourDeRole(travail); // 2 en cours + 10 en attente : la 13e est refusée
+  assert.equal(refus, null);
+  for (let i = 0; i < 40 && lacher.length + enCours > 0; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+    lacher.splice(0).forEach((f) => f());
+  }
+  const resultats = await Promise.all(lances);
+  assert.equal(auPlus, MURS_EN_MEME_TEMPS);
+  assert.ok(resultats.every((r) => r?.ok && r.valeur === 1));
+  // Tout est rendu : une nouvelle demande passe tout de suite.
+  assert.deepEqual(await aTourDeRole(async () => 2), { ok: true, valeur: 2 });
 });

@@ -29,6 +29,7 @@ import ProductConfigurator, {
 } from "../../../islands/ProductConfigurator.tsx";
 import AddToCartButton, { LIBELLES_AJOUT } from "../../../islands/AddToCartButton.tsx";
 import AfficheIA from "../../../islands/AfficheIA.tsx";
+import MurDePhotos from "../../../islands/MurDePhotos.tsx";
 import VignetteAffiche from "../../../components/VignetteAffiche.astro";
 import { RAYONS_FUSIONNES } from "../../../lib/anciennes-adresses.ts";
 import { grilleProduits, sizesGrille, styleGrille } from "../../../lib/grille.ts";
@@ -731,7 +732,28 @@ const pageDesVoisines = retourAuStand ?? (voisinesDuRayon ? pageDuRayon! : pageD
         /* Une affiche IA n'est pas un autre genre de produit : c'est une
            affiche ordinaire dont la fiche remplace le configurateur par
            l'envoi d'une photo. Le drapeau prime donc sur le genre. */
-        product.aiEnabled ? (
+        /* Le mur de photos (30/11, « vas y mur de photos c bien fais ») : un
+           produit marqué IA aussi (sa ligne de panier est celle d'une affiche
+           IA), mais sa fiche ouvre le choix du modèle et des photos. */
+        product.photoWallEnabled ? (
+          <MurDePhotos
+            langue={langue}
+            client:only="solid-js"
+            sansPrix={sansPrix}
+            stand={Astro.locals.stand}
+            product={{
+              id: product.id,
+              name: cleanName,
+              basePriceCents: minPrice,
+            }}
+            formats={product.variants.map((v) => ({
+              format: v.format,
+              priceCents: v.priceCents,
+            }))}
+          >
+            <ActionEnAttente slot="fallback" libelle={tr("produit.personnaliser")} />
+          </MurDePhotos>
+        ) : product.aiEnabled ? (
           <AfficheIA
             langue={langue}
             client:only="solid-js"

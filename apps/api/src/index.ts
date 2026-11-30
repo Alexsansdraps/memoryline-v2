@@ -591,6 +591,27 @@ function traduire<T extends Traduisible>(p: T, langue?: string) {
   };
 }
 
+/**
+ * La ligne 2 proposée d'office (`default_subtitle`) dans la langue de la
+ * page (30/11, Alexandra : « traduis la ligne par défaut, mais laisse les
+ * couleurs renseignées dans le BO ! »). La traduction ne sert que tant que le
+ * français qu'elle traduit (`defaultSubtitleFr`) est encore celui du produit ;
+ * sinon, et en français, la ligne française telle quelle. Japonais et
+ * chinois retombent sur l'anglais (champTraduit) : les polices d'impression
+ * n'ont pas leurs caractères.
+ */
+function ligne2ParDefaut(
+  traductions: unknown,
+  langue: string,
+  francais: string | null,
+): string | null {
+  if (!francais || !francais.trim()) return francais;
+  const t = traductions as Parameters<typeof champTraduit>[0];
+  const traduite = champTraduit(t, langue, "defaultSubtitle");
+  const source = champTraduit(t, langue, "defaultSubtitleFr");
+  return traduite && source === francais.trim() ? traduite : francais;
+}
+
 /** Langue demandée par le client (?lang=en). Inconnue ou absente -> français. */
 function langueDemandee(c: { req: { query: (k: string) => string | undefined } }) {
   const l = (c.req.query("lang") ?? "").toLowerCase();
@@ -1226,7 +1247,18 @@ app.get("/products/:slug", async (c) => {
     languesTraduites: languesDuProduit(brut),
     // Réglages configurateur par défaut (repris de l'ancien site, éditables BO).
     defaultTitle: product.defaultTitle,
-    defaultSubtitle: product.defaultSubtitle,
+    /*
+     * La ligne 2 proposée d'office, dans la langue de la page (30/11,
+     * Alexandra : « traduis la ligne par défaut, mais laisse les couleurs
+     * renseignées dans le BO ! »). Sa traduction est rangée avec les autres,
+     * dans `translations.<langue>.defaultSubtitle`, à côté du français
+     * qu'elle traduit (`defaultSubtitleFr`) : si la boutique change la ligne
+     * française au back-office, l'ancienne traduction ne s'affiche plus et
+     * la nouvelle ligne française revient partout. Sans traduction, le
+     * français, comme avant. Seule la PROPOSITION change : une ligne déjà
+     * enregistrée au panier reste celle que la cliente a laissée.
+     */
+    defaultSubtitle: ligne2ParDefaut(brut.translations, langue, product.defaultSubtitle),
     defaultLine3: product.defaultLine3,
     defaultView: product.defaultView,
     // Décor de premier plan EFFECTIF : celui du produit s'il en a un, sinon

@@ -272,6 +272,12 @@ export interface ProductDetail {
   aiEnabled?: boolean;
   /** Affiche « ciel étoilé » (26/11) : date, heure, lieu au lieu d'une photo. */
   skyEnabled?: boolean;
+  /**
+   * Mur de photos (30/11, Alexandra : « vas y mur de photos c bien fais ») :
+   * plusieurs photos dans un modèle choisi, composées par le serveur, sans IA
+   * (MurDePhotos.tsx). Le produit a aussi `aiEnabled` : ce drapeau prime.
+   */
+  photoWallEnabled?: boolean;
   /** Cachée (« Caché » au BO) : en vente par son adresse, hors de Google. */
   masque?: boolean;
   /**

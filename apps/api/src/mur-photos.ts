@@ -224,6 +224,34 @@ export async function composerMur(
 export const MURS_PAR_MINUTE = 20;
 const tropDeMurs = compteurParMinute(MURS_PAR_MINUTE);
 
+/**
+ * Relecture du 30/11 : au plus DEUX murs composés à la fois. Chacun prend
+ * quelques secondes de processeur et une centaine de Mo de mémoire (feuille
+ * A3 à 300 ppp) ; dix clients au même moment ne doivent pas faire tomber
+ * l'API. Les suivants attendent leur tour (dix au plus, sinon 503 : le site
+ * dit « réessayez dans un instant »). La place libérée passe directement au
+ * suivant, sans fenêtre où un troisième se glisserait.
+ */
+export const MURS_EN_MEME_TEMPS = 2;
+const MURS_EN_ATTENTE_MAX = 10;
+let mursEnCours = 0;
+const mursEnAttente: (() => void)[] = [];
+
+/** Lance `f` quand une place se libère ; null si la file est déjà pleine. Exportée pour les essais. */
+export async function aTourDeRole<T>(f: () => Promise<T>): Promise<{ ok: true; valeur: T } | null> {
+  if (mursEnCours >= MURS_EN_MEME_TEMPS) {
+    if (mursEnAttente.length >= MURS_EN_ATTENTE_MAX) return null;
+    await new Promise<void>((tour) => mursEnAttente.push(tour));
+  } else mursEnCours++;
+  try {
+    return { ok: true, valeur: await f() };
+  } finally {
+    const suivant = mursEnAttente.shift();
+    if (suivant) suivant();
+    else mursEnCours--;
+  }
+}
+
 export function mountMurPhotosRoutes(app: Hono): void {
   /** GET /ia/mur/modeles → les modèles (cases en fractions), les fonds, les mesures fixes. */
   app.get("/ia/mur/modeles", (c: Context) =>
@@ -267,6 +295,11 @@ export function mountMurPhotosRoutes(app: Hono): void {
         : [];
       if (!produit) return c.json({ error: "Affiche introuvable" }, 404);
       if (!produit.photoWallEnabled) return c.json({ error: "Cette affiche n'est pas un mur de photos" }, 400);
+      // Relecture du 30/11 : sans panier, le mur ne se rattacherait jamais à
+      // sa commande au paiement (rattacherGenerationsAuPanier) et la pleine
+      // définition ne serait jamais servie. Le site l'envoie toujours.
+      const cartId = typeof b.cartId === "string" ? b.cartId.trim().slice(0, 100) : "";
+      if (!cartId) return c.json({ error: "Panier manquant" }, 400);
 
       let photos: Buffer[];
       try {
@@ -279,14 +312,19 @@ export function mountMurPhotosRoutes(app: Hono): void {
       const client = await clientDeLaRequete(c);
       try {
         const debut = Date.now();
-        const { png, largeur, hauteur, flous } = await composerMur(d, photos);
+        const fait = await aTourDeRole(async () => {
+          const r = await composerMur(d, photos);
+          await writeFile(resolve(IA_DIR, `${publicId}-pleine.png`), r.png);
+          const apercu = await fabriquerApercu(r.png, `${publicId}-apercu.jpg`);
+          return { apercu, largeur: r.largeur, hauteur: r.hauteur, flous: r.flous };
+        });
+        if (!fait) return c.json({ error: "Trop de murs en préparation, réessayez dans un instant" }, 503);
+        const { apercu, largeur, hauteur, flous } = fait.valeur;
         const nomPleine = `${publicId}-pleine.png`;
-        await writeFile(resolve(IA_DIR, nomPleine), png);
-        const apercu = await fabriquerApercu(png, `${publicId}-apercu.jpg`);
         await db.insert(schema.aiGenerations).values({
           publicId,
           productId: produit.id,
-          cartId: b.cartId ? String(b.cartId).slice(0, 100) : null,
+          cartId,
           customerId: client?.id ?? null,
           // Les photos ne sont plus relues une fois le mur composé : la purge
           // horaire les efface comme toute photo inutilisée (ia.ts).
