@@ -38,6 +38,11 @@ Faits le 27/11 au soir et EN LIGNE (`e4bb63c`) : couleur des ombres par thème (
 - Décisions d'Alexandra (28/11 vers 13 h 25) : plein écran + étape « 2. Texte » sur TOUTES les affiches personnalisables (chantier `travaux/finir-a-faire/workflow-plein-ecran.js`, après celui du configurateur) ; panier : corriger seulement l'affichage « 1 personnage » (le contrôle de couleur reste débranché) ; ombres : retoucher le chat de « Papa, trois enfants et un chat » (pas de renommage de « Papa et bébé ») ; mise en prod : ce soir.
 - Laissés exprès : traduction de la ligne 2 par défaut de l'affiche du stand (les lignes par défaut restent en français, comme partout) ; fenêtre ouverte sur le sapin (Margaux peut ordonner les fonds au BO) ; noms des pièces du module en ja/zh et texte ja/zh imprimé (touche l'impression) ; facture sans emojis et vignettes orphelines (commandes) ; import Shopify et « Continuer avec Google » (attendent Alexandra/Margaux).
 
+## 0.1 sexies Travail du 28/11 : FINI et relu le 30/11 (`1395354`), PAS en ligne
+
+- Fait : panier (rien pour un motif seul), configurateur (petits défauts, emojis partout y compris photo IA et ciel), en-tête et cookies, BO « Tout traduire » lisible en sombre, japonais-chinois (0123, « when » repoussé après 0124), plein écran avec l’étape Texte à part (3 étapes pour une affiche à un seul fond, accord d’Alexandra).
+- Abandonnés par Alexandra le 30/11 : retouche du chat de « Papa, trois enfants et un chat » (« laisse j’ai pas » l’image) ; essai réel de « Tout traduire » en local (« teste pas en local alors ») ; aperçu trop petit sur téléphone tenu en largeur (« osef »).
+
 ## 0.2 Règles
 
 - **Mise en ligne** : hors ouverture du marché (avant 11 h, après 20 h), Claude met en ligne directement en mode « hotfix ». Pendant l'ouverture : seulement sur un « met en prod » d'Alexandra pour CE changement, après avoir vérifié qu'il n'y a aucune activité (`docker compose -f docker-compose.prod.yml logs --since 15m api | grep -ciE 'cart|checkout|commande'`). Recette : § 5.
