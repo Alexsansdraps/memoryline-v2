@@ -682,6 +682,15 @@ html {
   bottom: calc(-1 * var(--ml-modal-marge)) !important;
 }
 
+/* 30/11 — « Retour » et « Continuer / Valider l'affiche » gardent leur texte
+   sur une ligne et leur largeur : sur un téléphone, c'est le rappel du prix
+   et du cadre qui passe au-dessus d'eux (createBarreSerree, Defilement.tsx
+   du configurateur), au lieu de faire déborder la barre. */
+.ml-cfg-pied > .ml-cfg-pied-bouton {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /*
  * Indice « la suite est plus bas », posé au-dessus de cette barre. Il s'efface
  * en fondu une fois le bas atteint, et sa flèche descend trois fois de

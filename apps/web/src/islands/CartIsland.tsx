@@ -102,6 +102,13 @@ function phraseDuRefusIA(e: unknown): CleUi | null {
     : null;
 }
 
+/**
+ * La ligne « personnages » d'un résumé tant que la bibliothèque est en route
+ * (30/11) : une espace insécable garde sa hauteur, et son <li> est caché aux
+ * lecteurs d'écran (aria-hidden) — il n'y lisait qu'un élément vide.
+ */
+const EN_ATTENTE = "\u00a0";
+
 
 export default function CartIsland(props: {
   langue?: Langue;
@@ -299,26 +306,28 @@ export default function CartIsland(props: {
    * Les personnages d'une affiche, en clair : « 2 personnages ».
    *
    * Une affiche à motifs (28/11, stand de Mulhouse) range son motif parmi
-   * ses personnages (motifsEtPersonnages) : le motif se nomme, il ne se compte
-   * pas — « Sapin de Noël, 2 personnages », « Sapin de Noël » seul. Compté, le
-   * sapin seul faisait « 1 personnage » à la tablette.
+   * ses personnages (motifsEtPersonnages) : compté, le sapin seul faisait
+   * « 1 personnage » à la tablette. 30/11, choix d'Alexandra « Rien pour un
+   * motif » : le motif ne se compte ni ne se nomme (la ligne 1 du texte le
+   * dit déjà) ; seuls les vrais personnages donnent « N personnages ».
    *
    * Seule la bibliothèque dit ce qui est un motif : la phrase suit donc la
-   * vignette, qui l'attend aussi, plutôt que d'annoncer un compte faux. En
-   * route, sa ligne est gardée vide (la page ne saute pas quand elle
-   * arrive) ; si elle ne vient pas, pas de phrase. Affichage seulement : la
-   * configuration enregistrée ne change pas.
+   * vignette, qui l'attend aussi. En route, sa ligne est gardée vide et
+   * muette (EN_ATTENTE, la page ne saute pas quand elle arrive). Si elle ne
+   * vient pas (30/11), on retombe sur le compte brut d'avant : aucun type
+   * « motifs- » n'est alors connu, et mieux vaut le compte d'hier que rien.
+   * Affichage seulement : la configuration enregistrée ne change pas.
    */
   function resumePersonnages(config: PosterConfig): string | null {
-    if (!config.characters?.length) return null;
-    if (biblio.loading) return "\u00a0";
-    if (!biblio()) return null;
-    const { motifs, personnages: n } = motifsEtPersonnages(config, personnageParId);
-    const morceaux = [
-      ...motifs,
-      ...(n > 0 ? [`${n} ${n > 1 ? tr("panier.personnages") : tr("panier.personnage")}`] : []),
-    ];
-    return morceaux.length ? morceaux.join(tr("panier.virgule")) : null;
+    const total = config.characters?.length ?? 0;
+    if (!total) return null;
+    if (biblio.loading) return EN_ATTENTE;
+    const n = biblio()
+      ? motifsEtPersonnages(config, personnageParId).personnages
+      : total;
+    return n > 0
+      ? `${n} ${n > 1 ? tr("panier.personnages") : tr("panier.personnage")}`
+      : null;
   }
 
   /** Le nombre d'affiches, exemplaires compris : « mon affiche » ou « mes affiches ». */
@@ -753,7 +762,13 @@ export default function CartIsland(props: {
                         </p>
                       </Show>
                       <ul class="mt-2 space-y-0.5 text-sm text-ink-soft">
-                        <For each={details(it)}>{(d) => <li>{d}</li>}</For>
+                        <For each={details(it)}>
+                          {(d) => (
+                            <li aria-hidden={d === EN_ATTENTE ? "true" : undefined}>
+                              {d}
+                            </li>
+                          )}
+                        </For>
                       </ul>
                       <Show when={href}>
                         <a

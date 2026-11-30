@@ -95,6 +95,9 @@ html[data-theme="dark"] {
   --color-red-300: #623636;
   --color-red-600: #f3908a;
   --color-red-700: #f8aaa4;
+  /* 30/11 : red-900 manquait, les encadrés rouges de l'éditeur de page
+     (« Recaler », langue en échec) et des décors restaient illisibles. */
+  --color-red-900: #fbc8c3;
 
   --color-violet-100: #2a2138;
   --color-violet-700: #c6b3f6;

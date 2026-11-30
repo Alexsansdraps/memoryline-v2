@@ -1,0 +1,393 @@
+{
+ "barre": {
+  "stand-motifs-360": {
+   "largeurEcran": 360,
+   "panneau": [
+    14,
+    346
+   ],
+   "barre": {
+    "scroll": 298,
+    "client": 298,
+    "droite": 329,
+    "hauteur": 102
+   },
+   "enfants": [
+    {
+     "texte": "",
+     "gauche": 31,
+     "droite": 329,
+     "haut": 44
+    },
+    {
+     "texte": "Retour",
+     "gauche": 31,
+     "droite": 109,
+     "haut": 38
+    },
+    {
+     "texte": "A3 · Cadre bois façon chêne",
+     "gauche": 31,
+     "droite": 329,
+     "haut": 27
+    },
+    {
+     "texte": "Valider l'affiche",
+     "gauche": 191,
+     "droite": 329,
+     "haut": 38
+    }
+   ],
+   "fenetreDefileX": false,
+   "pageDefileX": false,
+   "sortDuPanneau": false
+  },
+  "stand-motifs-320": {
+   "largeurEcran": 320,
+   "panneau": [
+    14,
+    306
+   ],
+   "barre": {
+    "scroll": 258,
+    "client": 258,
+    "droite": 289,
+    "hauteur": 102
+   },
+   "enfants": [
+    {
+     "texte": "",
+     "gauche": 31,
+     "droite": 289,
+     "haut": 44
+    },
+    {
+     "texte": "Retour",
+     "gauche": 31,
+     "droite": 109,
+     "haut": 38
+    },
+    {
+     "texte": "A3 · Cadre bois façon chêne",
+     "gauche": 31,
+     "droite": 289,
+     "haut": 27
+    },
+    {
+     "texte": "Valider l'affiche",
+     "gauche": 151,
+     "droite": 289,
+     "haut": 38
+    }
+   ],
+   "fenetreDefileX": false,
+   "pageDefileX": false,
+   "sortDuPanneau": false
+  },
+  "stand-classique-360": {
+   "largeurEcran": 360,
+   "panneau": [
+    14,
+    346
+   ],
+   "barre": {
+    "scroll": 298,
+    "client": 298,
+    "droite": 329,
+    "hauteur": 102
+   },
+   "enfants": [
+    {
+     "texte": "",
+     "gauche": 31,
+     "droite": 329,
+     "haut": 44
+    },
+    {
+     "texte": "Retour",
+     "gauche": 31,
+     "droite": 109,
+     "haut": 38
+    },
+    {
+     "texte": "A3 · Cadre bois façon chêne",
+     "gauche": 31,
+     "droite": 329,
+     "haut": 27
+    },
+    {
+     "texte": "Valider l'affiche",
+     "gauche": 191,
+     "droite": 329,
+     "haut": 38
+    }
+   ],
+   "fenetreDefileX": false,
+   "pageDefileX": false,
+   "sortDuPanneau": false
+  },
+  "stand-classique-320": {
+   "largeurEcran": 320,
+   "panneau": [
+    14,
+    306
+   ],
+   "barre": {
+    "scroll": 258,
+    "client": 258,
+    "droite": 289,
+    "hauteur": 102
+   },
+   "enfants": [
+    {
+     "texte": "",
+     "gauche": 31,
+     "droite": 289,
+     "haut": 44
+    },
+    {
+     "texte": "Retour",
+     "gauche": 31,
+     "droite": 109,
+     "haut": 38
+    },
+    {
+     "texte": "A3 · Cadre bois façon chêne",
+     "gauche": 31,
+     "droite": 289,
+     "haut": 27
+    },
+    {
+     "texte": "Valider l'affiche",
+     "gauche": 151,
+     "droite": 289,
+     "haut": 38
+    }
+   ],
+   "fenetreDefileX": false,
+   "pageDefileX": false,
+   "sortDuPanneau": false
+  },
+  "site-cadres-360": {
+   "largeurEcran": 360,
+   "panneau": [
+    14,
+    346
+   ],
+   "barre": {
+    "scroll": 298,
+    "client": 298,
+    "droite": 329,
+    "hauteur": 102
+   },
+   "enfants": [
+    {
+     "texte": "",
+     "gauche": 31,
+     "droite": 329,
+     "haut": 44
+    },
+    {
+     "texte": "Retour",
+     "gauche": 31,
+     "droite": 109,
+     "haut": 38
+    },
+    {
+     "texte": "43 € (A3 · Cadre bois façon chêne)",
+     "gauche": 31,
+     "droite": 329,
+     "haut": 27
+    },
+    {
+     "texte": "Valider l'affiche",
+     "gauche": 191,
+     "droite": 329,
+     "haut": 38
+    }
+   ],
+   "fenetreDefileX": false,
+   "pageDefileX": false,
+   "sortDuPanneau": false
+  },
+  "site-cadres-320": {
+   "largeurEcran": 320,
+   "panneau": [
+    14,
+    306
+   ],
+   "barre": {
+    "scroll": 258,
+    "client": 258,
+    "droite": 289,
+    "hauteur": 102
+   },
+   "enfants": [
+    {
+     "texte": "",
+     "gauche": 31,
+     "droite": 289,
+     "haut": 44
+    },
+    {
+     "texte": "Retour",
+     "gauche": 31,
+     "droite": 109,
+     "haut": 38
+    },
+    {
+     "texte": "43 € (A3 · Cadre bois façon chêne)",
+     "gauche": 31,
+     "droite": 289,
+     "haut": 27
+    },
+    {
+     "texte": "Valider l'affiche",
+     "gauche": 151,
+     "droite": 289,
+     "haut": 38
+    }
+   ],
+   "fenetreDefileX": false,
+   "pageDefileX": false,
+   "sortDuPanneau": false
+  }
+ },
+ "bulle": {
+  "360x640": {
+   "visible": true,
+   "texte": "Plus bas : couleurs, cheveux, accessoires et vêtements",
+   "bulle": [
+    31,
+    514,
+    279,
+    579
+   ],
+   "couvertes": 0,
+   "dansLaBarre": true,
+   "barre": 138
+  },
+  "320x568": {
+   "visible": true,
+   "texte": "Plus bas : couleurs, cheveux, accessoires et vêtements",
+   "bulle": [
+    31,
+    422,
+    239,
+    487
+   ],
+   "couvertes": 0,
+   "dansLaBarre": true,
+   "barre": 158
+  },
+  "375x667": {
+   "visible": true,
+   "texte": "Plus bas : couleurs, cheveux, accessoires et vêtements",
+   "bulle": [
+    31,
+    559,
+    294,
+    606
+   ],
+   "couvertes": 0,
+   "dansLaBarre": true,
+   "barre": 120
+  },
+  "390x844": {
+   "visible": true,
+   "texte": "Plus bas : couleurs, cheveux, accessoires et vêtements",
+   "bulle": [
+    31,
+    736,
+    309,
+    783
+   ],
+   "couvertes": 0,
+   "dansLaBarre": true,
+   "barre": 120
+  }
+ },
+ "poignee": {
+  "bureau": {
+   "boite": [
+    45,
+    45
+   ],
+   "cible": [
+    46,
+    46
+   ],
+   "ligne": [
+    386,
+    52
+   ],
+   "glyphe": [
+    -4,
+    4
+   ]
+  },
+  "tel": {
+   "boite": [
+    45,
+    45
+   ],
+   "cible": [
+    46,
+    46
+   ],
+   "ligne": [
+    328,
+    52
+   ],
+   "glyphe": [
+    -4,
+    4
+   ]
+  }
+ },
+ "champ": {
+  "bureau": {
+   "hauteur": 57,
+   "contenu": 55,
+   "client": 55,
+   "rows": 1
+  },
+  "tel": {
+   "hauteur": 57,
+   "contenu": 55,
+   "client": 55,
+   "rows": 1
+  }
+ },
+ "emojis": [
+  {
+   "rang": "0",
+   "html": 124,
+   "texte": "MERS-LES-BAINS",
+   "taille": "8cqw"
+  },
+  {
+   "rang": "1",
+   "html": 190,
+   "texte": "Joyeux Noël 🎄 🫩 🐦‍🔥",
+   "taille": "5.5cqw"
+  },
+  {
+   "rang": "2",
+   "html": 183,
+   "texte": "♥️ ☀️ ❄️ ❤️ 🎄 ⭐",
+   "taille": "4.6cqw"
+  }
+ ],
+ "motifs": {
+  "Rouge Noël (uni)": "rgb(255, 255, 255)",
+  "Crème (uni)": "rgb(47, 52, 54)",
+  "Bleu ciel (uni)": "rgb(47, 52, 54)",
+  "Neige (dégradé)": "rgb(47, 52, 54)",
+  "Vichy rouge": "rgb(47, 52, 54)",
+  "Cœurs alsaciens": "rgb(47, 52, 54)",
+  "Aube rosée (dégradé)": "rgb(47, 52, 54)",
+  "Crépuscule (dégradé)": "rgb(255, 255, 255)",
+  "Bleu nuit (uni)": "rgb(255, 255, 255)"
+ }
+}

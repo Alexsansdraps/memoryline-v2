@@ -922,14 +922,20 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
         rangée et le logo se rapprochent (16 px), et le bouton du back-office
         n'est plus qu'une icône (plus bas). À partir de 1280 px, rien ne
         change : ce sont les mêmes classes `xl:` qu'avant.
+
+        Et de 1024 à 1099 px AVEC le bouton du back-office (30/11) : son
+        icône prenait encore 44 px au champ, dont l'indication se coupait en
+        français (« Rechercher une aff ») et en espagnol. Les espacements s'y
+        resserrent un peu plus (`ml-entete-*`, style plus bas) ; la clientèle,
+        qui n'a pas ce bouton, ne voit aucune différence.
       */}
       <div
-        class="flex w-full items-center gap-4 px-4 py-4 max-[359px]:gap-3 sm:gap-6 sm:px-4 lg:gap-4 xl:gap-6 xl:px-10"
+        class="ml-entete-rangee flex w-full items-center gap-4 px-4 py-4 max-[359px]:gap-3 sm:gap-6 sm:px-4 lg:gap-4 xl:gap-6 xl:px-10"
       >
         {/* Le logo et le menu, à leur largeur naturelle. `shrink-0` est ce
             qui empêche les libellés de se couper : sans lui, le navigateur
             comprime ce groupe dès que la rangée est chargée. */}
-        <div class="mr-auto flex min-w-0 items-center gap-3 max-[359px]:gap-2 sm:gap-5 lg:shrink-0 lg:gap-4 xl:gap-6">
+        <div class="ml-entete-gauche mr-auto flex min-w-0 items-center gap-3 max-[359px]:gap-2 sm:gap-5 lg:shrink-0 lg:gap-4 xl:gap-6">
           {/* LE MENU SUR TÉLÉPHONE.
 
               Sous 768 px, la barre de menu est masquée (`hidden md:flex`,
@@ -1058,7 +1064,7 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
 
           <nav
             aria-label={tr("nav.accueil")}
-            class="hidden md:flex items-center gap-5 text-[13px] font-semibold lg:whitespace-nowrap xl:gap-6 xl:text-[14px]"
+            class="ml-entete-menu hidden md:flex items-center gap-5 text-[13px] font-semibold lg:whitespace-nowrap xl:gap-6 xl:text-[14px]"
           >
             {/* Le menu vient du back-office. Une entrée sans sous-lien est un
                 simple lien ; les autres se déroulent au clic, et se referment au
@@ -1188,7 +1194,7 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
         </div>
 
         {/* Les icônes, à la suite du champ, contre le bord droit. */}
-        <div class="flex shrink-0 items-center justify-end gap-3 text-sm max-[359px]:gap-2 sm:gap-4">
+        <div class="ml-entete-icones flex shrink-0 items-center justify-end gap-3 text-sm max-[359px]:gap-2 sm:gap-4">
           {/* La loupe ouvre la recherche en plein écran (ml-q-ecran, plus
               bas) ; sans JavaScript, elle mène à la page de recherche. */}
           <a
@@ -1228,7 +1234,7 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
               title={`Back-office — ${admin.email} (${
                 admin.role === "owner" ? "propriétaire" : "vendeur"
               })`}
-              class="hidden sm:inline-flex items-center gap-1.5 border border-ink/15 px-2.5 py-1 text-[12px] text-ink/55 hover:text-terracotta hover:border-terracotta/40 transition-colors max-xl:h-7 max-xl:w-7 max-xl:justify-center max-xl:px-0 max-xl:py-0"
+              class="ml-entete-bo hidden sm:inline-flex items-center gap-1.5 border border-ink/15 px-2.5 py-1 text-[12px] text-ink/55 hover:text-terracotta hover:border-terracotta/40 transition-colors max-xl:h-7 max-xl:w-7 max-xl:justify-center max-xl:px-0 max-xl:py-0"
             >
               <svg
                 width="13"
@@ -1354,6 +1360,27 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
       }
       .ml-menu-mobile-groupe[open] .ml-menu-fleche {
         transform: rotate(180deg);
+      }
+      /* De 1024 à 1099 px, avec le bouton du back-office (30/11) : 38 px
+         rendus au champ de recherche, qui se trouvait trop court pour son
+         indication en français et en espagnol. Rangée 16 → 12 px, logo-menu
+         16 → 12, entre les entrées du menu 20 → 16, entre les icônes
+         16 → 10. Ni sans ce bouton, ni à partir de 1100 px (le champ y a sa
+         place), ni à partir de 1280 px. Un navigateur sans `:has()` garde
+         l'en-tête d'avant. */
+      @media (min-width: 1024px) and (max-width: 1099.98px) {
+        .ml-entete-rangee:has(.ml-entete-bo) {
+          gap: 12px;
+        }
+        .ml-entete-rangee:has(.ml-entete-bo) > .ml-entete-gauche {
+          gap: 12px;
+        }
+        .ml-entete-rangee:has(.ml-entete-bo) .ml-entete-menu {
+          gap: 16px;
+        }
+        .ml-entete-rangee:has(.ml-entete-bo) > .ml-entete-icones {
+          gap: 10px;
+        }
       }
     </style>
 

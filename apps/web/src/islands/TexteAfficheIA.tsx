@@ -17,6 +17,7 @@ import {
   tailleDeLigneCqw,
   type PoliceAffiche,
 } from "@memoryline/types";
+import { enFormeEmoji } from "@memoryline/configurator";
 
 /**
  * Les lignes de texte d'une affiche IA (photo ou ciel étoilé), posées sur sa
@@ -45,8 +46,9 @@ function Morceaux(props: { valeur: string; police: PoliceAffiche }): JSX.Element
     <For each={sousLignes(props.valeur)}>
       {(sousLigne) => (
         <div>
+          {/* 30/11 : ♥ ☀ ❄ en couleur, comme sur le papier (à l'écran seulement). */}
           <For each={morceauxDeTexte(sousLigne, props.police)}>
-            {(m) => <span style={{ "font-family": familleCss(m.police) }}>{m.texte}</span>}
+            {(m) => <span style={{ "font-family": familleCss(m.police) }}>{enFormeEmoji(m.texte)}</span>}
           </For>
         </div>
       )}

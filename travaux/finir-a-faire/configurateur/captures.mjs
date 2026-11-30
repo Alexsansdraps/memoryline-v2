@@ -131,13 +131,18 @@ try {
         const rb = b ? b.getBoundingClientRect() : null;
         const grille = document.querySelector('.ml-cfg-grille-persos');
         const rg = grille.getBoundingClientRect();
+        // 30/11 : ce qui passe sous la barre du bas (opaque, collée en bas) ne
+        // se voit pas — la bulle peut désormais s'y poser (InviteADescendre).
+        const pied = [...document.querySelectorAll('.ml-cfg-pied')].find(e => e.getClientRects().length);
+        const bordBas = pied ? pied.getBoundingClientRect().top : innerHeight;
         const couvertes = [...grille.querySelectorAll('[data-item]')].filter(v => {
           const r = v.getBoundingClientRect();
-          const haut = Math.max(r.top, rg.top), bas = Math.min(r.bottom, rg.bottom);
+          const haut = Math.max(r.top, rg.top), bas = Math.min(r.bottom, rg.bottom, bordBas);
           if (bas - haut < 2) return false;
           return rb && visible && r.left < rb.right && r.right > rb.left && haut < rb.bottom && bas > rb.top;
         }).length;
-        return { visible, texte: b ? b.textContent.trim() : null, bulle: rb && [Math.round(rb.left), Math.round(rb.top), Math.round(rb.right), Math.round(rb.bottom)], couvertes };
+        return { visible, texte: b ? b.textContent.trim() : null, bulle: rb && [Math.round(rb.left), Math.round(rb.top), Math.round(rb.right), Math.round(rb.bottom)], couvertes,
+          dansLaBarre: !!(rb && rb.top >= bordBas), barre: pied ? Math.round(pied.getBoundingClientRect().height) : null };
       })()`);
       await p.capture(`${DOSSIER}bulle-${l}x${h}.png`);
     }

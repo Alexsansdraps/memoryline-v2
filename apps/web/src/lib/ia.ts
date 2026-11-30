@@ -175,7 +175,7 @@ export function verifierFormatPhoto(fichier: File): EchecIA | null {
 }
 
 /** Envoie la photo du client. Renvoie le chemin que l'API lui a donné. */
-export async function envoyerPhoto(fichier: File): Promise<string> {
+export async function envoyerPhoto(fichier: File, dejaReduite = false): Promise<string> {
   /*
    * On réduit AVANT de vérifier, et c'est tout l'intérêt : une photo de 20 Mo
    * sortie d'un téléphone récent était refusée d'emblée, alors qu'elle pèse
@@ -185,7 +185,9 @@ export async function envoyerPhoto(fichier: File): Promise<string> {
    * là pour le cas où la réduction n'a pas pu se faire : le fichier d'origine
    * repart alors tel quel, avec ses limites d'avant.
    */
-  const reduite = await reduirePhoto(fichier);
+  // `dejaReduite` (30/11) : la photo recadrée sort de RecadragePhoto.tsx déjà
+  // à 2048 px au plus et en JPEG — la réduire encore la recompresserait.
+  const reduite = dejaReduite ? null : await reduirePhoto(fichier);
   const aEnvoyer = reduite ?? fichier;
 
   const cause = verifierPhoto(aEnvoyer);

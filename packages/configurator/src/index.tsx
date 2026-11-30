@@ -62,7 +62,8 @@ import {
   type MessagesConfigurateur,
 } from "./messages";
 import { Button } from "./components/ui";
-import { BarreActions, brancherBarreDeLaFenetre } from "./components/Defilement";
+import { BarreActions, brancherBarreDeLaFenetre, createBarreSerree } from "./components/Defilement";
+import { couleurTexteSelonLeFond } from "./components/couleur-du-fond";
 
 /** Produit minimal injecté par l'hôte (pas d'appel réseau interne). */
 export interface ConfiguratorProduct {
@@ -356,6 +357,10 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
   // imposait des personnages que le client devait d'abord retirer.
 
   const { state, mutate } = createConfiguratorStore(initialState);
+  /** 30/11 : la cliente a choisi la couleur du texte (ou la ligne vient du panier). Cf. couleurSelonLeFond. */
+  let couleurTexteChoisie = !!props.initialConfig;
+  /** 30/11 : le rappel du prix passe au-dessus des boutons quand la barre du bas est trop étroite. */
+  const { serree: barreSerree, brancher: brancherRappel } = createBarreSerree();
   const { cache, fetchSvg } = createSvgCache(props.assetBaseUrl);
 
   /**
@@ -596,6 +601,32 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
       // ajoute a l'affichage, par urlAsset().
       s.backgroundUrl = bg.url;
     });
+    couleurSelonLeFond(bg.url);
+  }
+
+  /*
+   * 30/11 — Sur l'affiche à motifs du stand, la couleur du texte suit le fond
+   * (A-FAIRE § 0.1 quinquies) : le blanc par défaut se lisait mal sur Crème,
+   * Bleu ciel, Neige ou Aube rosée. Le gris anthracite de la charte va aux
+   * fonds clairs, le blanc aux autres (couleur-du-fond.ts).
+   *   - Jamais par-dessus le choix de la cliente : dès qu'elle touche à la
+   *     couleur, le fond ne la change plus.
+   *   - Jamais sur une ligne rouverte du panier : elle garde sa couleur.
+   * La couleur posée s'enregistre comme un choix de la cliente ; l'impression
+   * reçoit, comme toujours, la couleur enregistrée. (`couleurTexteChoisie`
+   * est déclarée plus haut, avant la présélection du fond.)
+   */
+  function couleurSelonLeFond(url: string) {
+    if (!props.vueMotifs || couleurTexteChoisie || !url) return;
+    const complete = url.startsWith("http") ? url : props.assetBaseUrl.replace(/\/$/, "") + url;
+    void couleurTexteSelonLeFond(complete).then((hex) => {
+      // Le fond a pu changer entre-temps, ou la cliente choisir sa couleur.
+      if (!hex || couleurTexteChoisie || state.backgroundUrl !== url) return;
+      if (state.textStyle.color !== hex)
+        mutate((s) => {
+          s.textStyle.color = hex;
+        });
+    });
   }
   /**
    * Met à jour SEULEMENT le texte d'une ligne.
@@ -635,6 +666,8 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
   function setTextStyle(
     patch: Partial<{ font: string; color: string; size: number }>,
   ) {
+    // 30/11 : une couleur prise par la cliente, le fond ne la change plus.
+    if (patch.color !== undefined) couleurTexteChoisie = true;
     mutate((s) => {
       Object.assign(s.textStyle, patch);
     });
@@ -1302,7 +1335,10 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
             d'une ligne et où le fondu la recouvrirait. */}
         <Show when={!editingActive()}>
           <BarreActions indice={state.step !== "characters"}>
-            <Button variant="secondary" onClick={prev}>
+            {/* 30/11 : `ml-cfg-pied-bouton` — les boutons gardent leur texte
+                sur une ligne et leur largeur (global.css du site) ; c'est le
+                rappel qui cède la place (createBarreSerree). */}
+            <Button variant="secondary" onClick={prev} class="ml-cfg-pied-bouton">
               {msg().retour}
             </Button>
             {/* Prix mis à jour selon le format ET le cadre choisis. Le
@@ -1310,7 +1346,20 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
                 saisi au back-office : rien à traduire. Sans prix, ce rappel
                 reste seul et tient le milieu de la barre — les deux boutons
                 s'écarteraient sinon aux extrémités, autour d'un vide. */}
-            <div style={{ "font-weight": "700", "font-size": "18px", "white-space": "nowrap" }}>
+            {/* 30/11 : trop étroite pour tout tenir sur une rangée (un cadre
+                choisi, sur un téléphone), la barre met ce rappel sur sa
+                propre ligne, centré au-dessus des boutons. */}
+            <div
+              ref={brancherRappel}
+              style={{
+                "font-weight": "700",
+                "font-size": "18px",
+                "white-space": barreSerree() ? "normal" : "nowrap",
+                ...(barreSerree()
+                  ? { order: "-1", flex: "1 0 100%", "text-align": "center" }
+                  : {}),
+              }}
+            >
               <Show when={!props.sansPrix}>{fmtPrice(currentPrice(), locale())}</Show>
               <Show when={rappelChoix()}>
                 <span
@@ -1324,7 +1373,7 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
                 </span>
               </Show>
             </div>
-            <Button variant="primary" onClick={next}>
+            <Button variant="primary" onClick={next} class="ml-cfg-pied-bouton">
               {isLast() ? msg().validerAffiche : msg().continuer}
             </Button>
           </BarreActions>
@@ -1354,6 +1403,24 @@ export { createReductionDesLignes } from "./components/ReductionTexte";
  * fassent défiler du même geste.
  */
 export { ZoneDefilante } from "./components/Defilement";
+/**
+ * 30/11, Alexandra : « quand on balade le texte sur l'écran aussi faudrait une
+ * ligne comme sur canva pour le recentrer bien facilement tu vois ? » — les
+ * repères d'alignement du glisser des lignes (AfficheIA). L'écran seulement.
+ */
+export { calerSurLesReperes, creerReperes, xAligne, type Calage, type CentreLigne } from "./components/reperes-alignement";
+/**
+ * 30/11 : les emojis à l'écran comme sur le papier — l'avertissement « cet
+ * emoji ne sera pas imprimé » et ♥ ☀ ❄ en couleur. L'affiche tirée d'une
+ * photo et le ciel étoilé (apps/web, AfficheIA, TexteAfficheIA) s'en servent
+ * comme le configurateur. L'écran seulement : l'impression ne change pas.
+ */
+export {
+  enFormeEmoji,
+  peutContenirEmoji,
+  regleDesEmojis,
+  type RegleEmojis,
+} from "./components/emojis-imprimables";
 export {
   createSvgCache,
   stateFromConfig,

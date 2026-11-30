@@ -178,10 +178,14 @@ const stand = !!Astro.locals.stand;
           var actuel = lire();
           var connu = actuel === "accept" || actuel === "refuse";
           ouvertPar = par || null;
+          // 30/11 : `aria-pressed` (bouton enfoncé) plutôt que `aria-current`,
+          // qui désigne l'élément courant d'une suite (page, étape), pas un
+          // choix. Seulement quand le bandeau est rouvert sur un choix connu :
+          // à la première visite, ce sont deux boutons simples.
           choix.forEach(function (b) {
-            if (par && connu && b.getAttribute("data-consent") === actuel)
-              b.setAttribute("aria-current", "true");
-            else b.removeAttribute("aria-current");
+            if (par && connu)
+              b.setAttribute("aria-pressed", b.getAttribute("data-consent") === actuel ? "true" : "false");
+            else b.removeAttribute("aria-pressed");
           });
           if (ligneActuelle) {
             var texte = par && connu ? ligneActuelle.getAttribute("data-" + actuel) || "" : "";
@@ -270,10 +274,10 @@ const stand = !!Astro.locals.stand;
   .ml-cookies-coche {
     display: none;
   }
-  .ml-cookies-choix[aria-current="true"] .ml-cookies-coche {
+  .ml-cookies-choix[aria-pressed="true"] .ml-cookies-coche {
     display: block;
   }
-  .ml-cookies-choix[data-consent="refuse"][aria-current="true"] {
+  .ml-cookies-choix[data-consent="refuse"][aria-pressed="true"] {
     border-color: var(--color-ink);
   }
 </style>

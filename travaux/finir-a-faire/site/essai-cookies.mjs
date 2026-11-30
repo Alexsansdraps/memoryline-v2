@@ -56,7 +56,8 @@ const ETAT = `(() => {
     lienEtendu: g ? g.getAttribute("aria-expanded") : null,
     ligne: ligne && !ligne.hidden ? ligne.textContent : null,
     croix: !!croix && !croix.hidden,
-    courant: [...document.querySelectorAll("[data-consent][aria-current=true]")].map((x) => x.getAttribute("data-consent")),
+    // 30/11 : aria-pressed (et non plus aria-current) sur le choix actuel.
+    courant: [...document.querySelectorAll("[data-consent][aria-pressed=true]")].map((x) => x.getAttribute("data-consent")),
     cocheAccepter: coche("accept"),
     cocheRefuser: coche("refuse"),
     focus: document.activeElement ? (document.activeElement.id || document.activeElement.getAttribute("data-cookies-gerer") !== null && "lien-gerer" || document.activeElement.tagName) : null,

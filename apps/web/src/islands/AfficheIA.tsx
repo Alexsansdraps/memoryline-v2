@@ -48,7 +48,19 @@ import {
   type PosterConfig,
   type TextBlock,
 } from "@memoryline/types";
-import { createReductionDesLignes, ZoneDefilante } from "@memoryline/configurator";
+import {
+  calerSurLesReperes,
+  creerReperes,
+  xAligne,
+  type Calage,
+  type CentreLigne,
+  createReductionDesLignes,
+  enFormeEmoji,
+  peutContenirEmoji,
+  regleDesEmojis,
+  ZoneDefilante,
+  type RegleEmojis,
+} from "@memoryline/configurator";
 import { PUBLIC_API_URL, assetUrl, browserApi, formatPrice, getCartId, versLePanier } from "../lib/api.ts";
 import { lirePanier } from "../lib/api-navigateur.ts";
 import {
@@ -64,6 +76,7 @@ import {
   type EchecIA,
 } from "../lib/ia.ts";
 import RelaisPhoto from "./RelaisPhoto.tsx";
+import RecadragePhoto from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
   zoneDuDessin,
@@ -355,7 +368,9 @@ function MorceauxDeLigne(props: { valeur: string; police: PoliceAffiche }): JSX.
         <div data-sous-ligne>
           <For each={morceauxDeTexte(sousLigne, props.police)}>
             {(morceau) => (
-              <span style={{ "font-family": familleCss(morceau.police) }}>{morceau.texte}</span>
+              // 30/11 : ♥ ☀ ❄ en couleur, comme sur le papier (enFormeEmoji,
+              // à l'écran seulement : le texte enregistré ne change pas).
+              <span style={{ "font-family": familleCss(morceau.police) }}>{enFormeEmoji(morceau.texte)}</span>
             )}
           </For>
         </div>
@@ -473,6 +488,25 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   const modifierLigne = (rang: number, patch: Partial<Ligne>) =>
     setLignes((l) => l.map((x, i) => (i === rang ? { ...x, ...patch } : x)));
 
+  /*
+   * 30/11 — Comme au configurateur (StepBackgroundText) : sous une ligne, une
+   * phrase dit quel emoji ne sera pas imprimé (jeu Twemoji de l'impression,
+   * même règle que pdf.ts). Chargée avec le premier pictogramme tapé
+   * seulement ; sans emoji, rien ne change à l'écran.
+   */
+  const [regleEmojis, setRegleEmojis] = createSignal<RegleEmojis | null>(null);
+  createEffect(() => {
+    if (regleEmojis() || !lignes().some((l) => peutContenirEmoji(l.value))) return;
+    void regleDesEmojis().then((r) => {
+      if (r) setRegleEmojis(() => r);
+    });
+  });
+  /** Les emojis de ce texte que le papier n'aura pas. */
+  const emojisNonImprimes = (valeur: string): string[] => {
+    const r = regleEmojis();
+    return r && peutContenirEmoji(valeur) ? r(valeur) : [];
+  };
+
   /**
    * La frappe dans une ligne, avec la règle des affiches personnalisables :
    * la première ligne passe en capitales À LA SAISIE (voir
@@ -512,6 +546,39 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * que le client a composée.
    */
   let boiteAffiche: HTMLDivElement | undefined;
+  /**
+   * La largeur du TEXTE d'une ligne à l'écran, en pixels (30/11) : celle de
+   * ses morceaux, pas de sa boîte — empilée, la boîte prend toute la largeur
+   * du bloc. Coupée à la main, la plus large de ses sous-lignes.
+   */
+  function largeurDuTexte(el: HTMLElement): number {
+    const morceaux = [...el.querySelectorAll("span")].map((s) => s.getBoundingClientRect());
+    if (!morceaux.length) return el.getBoundingClientRect().width;
+    return Math.max(...morceaux.map((r) => r.right)) - Math.min(...morceaux.map((r) => r.left));
+  }
+
+  /**
+   * Les trois boutons d'alignement rapide d'une ligne (30/11, Alexandra : « et
+   * centré gauche, milieu, droite aussi c bien ») : bord gauche contre la
+   * marge gauche de la zone de texte, centre EXACT (x = 0,5, ce que le
+   * fichier d'impression relit), bord droit contre la marge droite. La
+   * hauteur ne bouge pas : celle enregistrée, ou, pour une ligne encore
+   * empilée, celle où on la voit.
+   */
+  function alignerLigne(rangDansLignes: number, cote: "gauche" | "centre" | "droite") {
+    if (!boiteAffiche || modeCiel()) return;
+    const rangAffiche = lignesAffichees().findIndex((l) => l.rang === rangDansLignes);
+    const ligne = lignesAffichees()[rangAffiche];
+    const el = boiteAffiche.querySelector<HTMLElement>(`[data-rang-texte="${rangAffiche}"]`);
+    if (!ligne || !el) return;
+    const cadre = boiteAffiche.getBoundingClientRect();
+    if (cadre.width <= 0 || cadre.height <= 0) return;
+    const boite = el.getBoundingClientRect();
+    const y = typeof ligne.y === "number" ? ligne.y : (boite.top + boite.height / 2 - cadre.top) / cadre.height;
+    const x = xAligne(cote, largeurDuTexte(el) / 2 / cadre.width, MARGE_DU_TEXTE);
+    modifierLigne(rangDansLignes, { x, y: Math.min(0.97, Math.max(0.03, y)) });
+  }
+
   function attraperLigne(e: PointerEvent, rangDansLignes: number) {
     if (!boiteAffiche) return;
     e.preventDefault();
@@ -522,13 +589,58 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // l'écart pour que la ligne ne saute pas sous le doigt au premier pixel.
     const ecartX = e.clientX - (boite.left + boite.width / 2);
     const ecartY = e.clientY - (boite.top + boite.height / 2);
+    /*
+     * 30/11, Alexandra : « quand on balade le texte sur l'écran aussi faudrait
+     * une ligne comme sur canva pour le recentrer bien facilement tu vois ? »
+     * Repères magenta et calage (reperes-alignement.ts, packages/configurator)
+     * sur le centre de l'affiche et sur l'axe des AUTRES lignes : posées, leur
+     * place enregistrée ; empilées, leur centre mesuré à l'écran. Une ligne
+     * calée au centre enregistre x = 0,5 pile, l'impression la centre donc
+     * exactement. Les traits ne se montrent qu'une fois la ligne en mouvement.
+     * Les autres lignes se mesurent au PREMIER mouvement, une fois la ligne
+     * sortie de l'empilement (relecture du 30/11) : mesurées à l'appui, celles
+     * empilées dessous remontaient ensuite, et le repère tombait dans le vide.
+     */
+    const boiteDuGeste = boiteAffiche;
+    // 30/11, Alexandra : « et centré gauche, milieu, droite aussi c bien » —
+    // le bord de la ligne se cale aussi sur les marges de la zone de texte.
+    const bords = { demiLargeur: largeurDuTexte(cible) / 2 / cadre.width, marge: MARGE_DU_TEXTE };
+    let autres: CentreLigne[] | null = null;
+    const mesurerAutres = (): CentreLigne[] => {
+      const affichees = lignesAffichees();
+      const trouvees: CentreLigne[] = [];
+      boiteDuGeste.querySelectorAll<HTMLElement>("[data-rang-texte]").forEach((el) => {
+        const l = affichees[Number(el.dataset.rangTexte)];
+        if (!l || l.rang === rangDansLignes) return;
+        if (typeof l.x === "number" && typeof l.y === "number") {
+          trouvees.push({ x: l.x, y: l.y });
+          return;
+        }
+        const r = el.getBoundingClientRect();
+        trouvees.push({
+          x: (r.left + r.width / 2 - cadre.left) / cadre.width,
+          y: (r.top + r.height / 2 - cadre.top) / cadre.height,
+        });
+      });
+      return trouvees;
+    };
+    const reperes = creerReperes(boiteAffiche);
+    let calage: Calage = { x: null, y: null };
     const poser = (ev: PointerEvent) => {
+      if (ev !== e) autres ??= mesurerAutres();
       const x = (ev.clientX - ecartX - cadre.left) / cadre.width;
       const y = (ev.clientY - ecartY - cadre.top) / cadre.height;
-      modifierLigne(rangDansLignes, {
-        x: Math.min(0.97, Math.max(0.03, x)),
-        y: Math.min(0.97, Math.max(0.03, y)),
-      });
+      const cale = calerSurLesReperes(
+        { x: Math.min(0.97, Math.max(0.03, x)), y: Math.min(0.97, Math.max(0.03, y)) },
+        autres ?? [],
+        cadre.width,
+        cadre.height,
+        calage,
+        bords,
+      );
+      calage = cale.calage;
+      if (ev !== e) reperes.montrer(calage);
+      modifierLigne(rangDansLignes, cale.position);
     };
     // Les mouvements s'ecoutent sur la FENETRE, pas sur la ligne : au premier
     // deplacement la ligne quitte l'empilement pour le calque des positions
@@ -543,6 +655,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       window.removeEventListener("pointerup", finir);
       window.removeEventListener("pointercancel", finir);
       document.body.style.userSelect = selectionAvant;
+      reperes.effacer();
     };
     window.addEventListener("pointermove", poser);
     window.addEventListener("pointerup", finir);
@@ -583,6 +696,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     { id: "m", cle: "cfg.taille_m", px: 15 },
     { id: "l", cle: "cfg.taille_l", px: 19 },
   ] as const;
+  /** Les trois alignements rapides d'une ligne et leurs icônes à trois traits (30/11). */
+  const ALIGNEMENTS_LIGNE = [
+    { id: "gauche", cle: "ia.aligner_gauche", traits: "M2 3.5h12M2 8h8M2 12.5h10" },
+    { id: "centre", cle: "ia.aligner_centre", traits: "M2 3.5h12M4 8h8M3 12.5h10" },
+    { id: "droite", cle: "ia.aligner_droite", traits: "M2 3.5h12M6 8h8M4 12.5h10" },
+  ] as const;
   const CLES_LIGNES = [
     { champ: "cfg.ligne1_champ", exemple: "cfg.ligne1_exemple" },
     { champ: "cfg.ligne2_champ", exemple: "cfg.ligne2_exemple" },
@@ -618,6 +737,19 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   /** Vignette locale de la photo choisie — affichée sans attendre le serveur. */
   const [photoLocale, setPhotoLocale] = createSignal<string | null>(null);
   const [nomPhoto, setNomPhoto] = createSignal<string | null>(null);
+  /*
+   * Le recadrage (30/11, Alexandra : « pouvoir redimensionner l'image envoyée
+   * avant de générer l'affiche IA, tu as compris ? ») : la photo arrivée attend
+   * dans `aRecadrer` qu'on la cadre (RecadragePhoto.tsx) ; seule la partie
+   * gardée part au serveur. L'original reste dans `photoOriginale`, pour
+   * « Recadrer la photo » ; `sensDuRecadrage` dit pour quel sens d'affiche le
+   * cadre a été fait (null : photo entière).
+   */
+  const [aRecadrer, setARecadrer] = createSignal<File | null>(null);
+  const [photoOriginale, setPhotoOriginale] = createSignal<File | null>(null);
+  let sensDuRecadrage: "portrait" | "paysage" | null = null;
+  /** La vignette `photoLocale` montre-t-elle une partie recadrée (30/11) ? */
+  let vignetteRecadree = false;
 
   const [publicId, setPublicId] = createSignal<string | null>(null);
   /** Adresse affichée (elle peut porter un paramètre anti-cache). */
@@ -1218,10 +1350,43 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     setPublicId(null);
     setApercu(null);
     setApercuChemin(null);
+    setChemin(null);
+    // 30/11 : elle ne part plus tout de suite, elle se recadre d'abord
+    // (RecadragePhoto.tsx, puis envoyerPhotoRecadree).
+    setPhotoOriginale(fichier);
+    sensDuRecadrage = null;
+    vignetteRecadree = false;
+    setARecadrer(fichier);
+  }
+
+  /**
+   * La photo cadrée (ou entière) part au serveur (30/11, recadrage avant la
+   * création). La vignette locale devient la partie gardée : l'aperçu montre
+   * ce qui part vraiment.
+   */
+  async function envoyerPhotoRecadree(fichier: File, entiere: boolean) {
+    // Le sens AVANT de refermer le cadre : l'effet qui le rouvre (plus bas)
+    // relit `sensDuRecadrage` dès que `aRecadrer` change.
+    sensDuRecadrage = entiere ? null : orientation();
+    setARecadrer(null);
+    // « Photo entière » après un premier recadrage (30/11) : la vignette
+    // montrait encore la partie gardée, elle repasse à la photo entière.
+    if (!entiere || vignetteRecadree) {
+      const ancienne = photoLocale();
+      if (ancienne) URL.revokeObjectURL(ancienne);
+      setPhotoLocale(URL.createObjectURL(fichier));
+      vignetteRecadree = !entiere;
+    }
+    setEchec(null);
+    setPublicId(null);
+    setApercu(null);
+    setApercuChemin(null);
     setEtape("envoi");
     demarrerChrono();
     try {
-      const distant = await envoyerPhoto(fichier);
+      // Déjà ramenée à 2048 px et en JPEG quand elle est recadrée : pas de
+      // seconde compression.
+      const distant = await envoyerPhoto(fichier, !entiere);
       setChemin(distant);
       arreterChrono();
       setEtape("depot");
@@ -1236,6 +1401,20 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       signalerEchec("source");
     }
   }
+
+  /*
+   * Le sens de l'affiche change après un recadrage, avant toute création
+   * (30/11) : le cadre gardé n'a plus les bonnes proportions, la photo
+   * d'origine se rouvre dans le nouveau cadre. Après une création, rien ne
+   * s'ouvre tout seul : « Recadrer la photo » est là.
+   */
+  createEffect(() => {
+    const sens = orientation();
+    const original = photoOriginale();
+    if (!original || aRecadrer() || apercu()) return;
+    if (etape() === "envoi" || etape() === "generation") return;
+    if (sensDuRecadrage && sensDuRecadrage !== sens) untrack(() => setARecadrer(original));
+  });
 
   /** Lance (ou relance) une génération sur la photo déjà envoyée. */
   async function lancerGeneration(cheminPhoto?: string) {
@@ -1304,6 +1483,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     setPhotoLocale(null);
     setNomPhoto(null);
     setChemin(null);
+    // Le recadrage en cours, ou à refaire, s'en va avec la photo (30/11).
+    setARecadrer(null);
+    setPhotoOriginale(null);
+    sensDuRecadrage = null;
     setPublicId(null);
     setApercu(null);
     setApercuChemin(null);
@@ -1991,8 +2174,27 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               maxLength={60}
               placeholder={tr(CLES_LIGNES[rang]!.exemple)}
               onInput={(e) => saisirLigne(rang, e.currentTarget)}
+              aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `ml-ia-emoji-${rang}` : undefined}
               class="mt-1 w-full resize-none border border-ink/20 bg-paper px-3 py-2 text-sm leading-snug focus:border-ink focus:outline-none"
             />
+            {/* 30/11 : l'emoji que le papier n'aura pas, dit sous la ligne
+                (comme au configurateur). Toujours là, vide le plus souvent :
+                un lecteur d'écran annonce la phrase quand elle arrive. */}
+            <span aria-live="polite" class="block">
+              <Show when={emojisNonImprimes(ligne().value).length > 0}>
+                <span
+                  id={`ml-ia-emoji-${rang}`}
+                  class="mt-1.5 block text-[13px] leading-snug"
+                  style={{ color: "#92400e" }}
+                >
+                  {tr(
+                    emojisNonImprimes(ligne().value).length > 1
+                      ? "cfg.emojis_non_imprimes"
+                      : "cfg.emoji_non_imprime",
+                  ).replace("{emojis}", emojisNonImprimes(ligne().value).join(" "))}
+                </span>
+              </Show>
+            </span>
             {/* Écarts de 10 px : la coche du choix fait (`ml-choix`)
                 déborde de son coin d'autant, et ne doit pas mordre sur
                 le champ au-dessus ni sur la police voisine. */}
@@ -2031,6 +2233,31 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 )}
               </For>
             </div>
+            {/* Alignement rapide (30/11, Alexandra : « et centré gauche,
+                milieu, droite aussi c bien ») : la ligne contre la marge
+                gauche, au centre exact ou contre la marge droite, à la même
+                hauteur (alignerLigne). Pas sur le ciel, où les lignes se
+                posent d'office. */}
+            <Show when={!modeCiel()}>
+              <div role="group" aria-label={tr("ia.aligner")} class="mt-2.5 flex items-center gap-2.5">
+                <For each={ALIGNEMENTS_LIGNE}>
+                  {(a) => (
+                    <button
+                      type="button"
+                      aria-label={tr(a.cle)}
+                      title={tr(a.cle)}
+                      disabled={ligne().value.trim() === ""}
+                      onClick={() => alignerLigne(rang, a.id)}
+                      class="flex h-9 min-w-[2.5rem] items-center justify-center border border-ink/20 px-2 hover:border-ink/45 disabled:opacity-40"
+                    >
+                      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                        <path d={a.traits} />
+                      </svg>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
           </label>
         )}
       </Index>
@@ -3071,6 +3298,29 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 </label>
               </Show>
 
+              {/* Le recadrage (30/11, Alexandra : « pouvoir redimensionner
+                  l'image envoyée avant de générer l'affiche IA ») : la photo
+                  arrivée — du disque, du glisser-déposer ou du téléphone — se
+                  cadre ici, aux proportions de l'affiche, avant de partir. */}
+              <Show when={aRecadrer()} keyed>
+                {(f) => (
+                  <RecadragePhoto
+                    fichier={f}
+                    sens={orientation()}
+                    langue={props.langue}
+                    onValider={(fichier, entiere) => void envoyerPhotoRecadree(fichier, entiere)}
+                    // « Annuler » (30/11) : rouvert par « Recadrer la photo » sur
+                    // une photo déjà partie, dont le cadre va toujours au sens.
+                    onAnnuler={
+                      chemin() &&
+                      (apercu() || sensDuRecadrage === null || sensDuRecadrage === orientation())
+                        ? () => setARecadrer(null)
+                        : undefined
+                    }
+                  />
+                )}
+              </Show>
+
               {/* Au stand, la photo est souvent dans le téléphone du client : la
                   tablette montre un QR code, la photo arrive ici. Même règle que
                   la zone de dépôt — éteinte tant qu'un style reste à choisir. */}
@@ -3167,7 +3417,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   {messageEchec()}
                 </p>
               </Show>
-              <div class="mt-5 flex flex-wrap items-center gap-3">
+              {/* Rangée cachée pendant le recadrage (30/11) : ses boutons sont
+                  ceux du cadre, « Choisir une photo » y ferait doublon. */}
+              <div class={`mt-5 flex-wrap items-center gap-3 ${aRecadrer() ? "hidden" : "flex"}`}>
                 <Show
                   when={!apercu()}
                   fallback={
@@ -3204,6 +3456,17 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                       {tr("ia.generer")}
                     </button>
                   </Show>
+                </Show>
+                {/* Rouvre le cadre sur la photo d'origine (30/11). */}
+                <Show when={photoOriginale() && (apercu() || chemin())}>
+                  <button
+                    type="button"
+                    disabled={occupe()}
+                    onClick={() => setARecadrer(photoOriginale())}
+                    class="text-sm text-ink-soft underline underline-offset-4 hover:text-terracotta transition-colors disabled:opacity-60"
+                  >
+                    {tr("ia.recadrer")}
+                  </button>
                 </Show>
                 <Show when={apercu() || chemin()}>{boutonRecommencer()}</Show>
               </div>

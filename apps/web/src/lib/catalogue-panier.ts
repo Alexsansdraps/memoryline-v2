@@ -144,6 +144,8 @@ function estUnMotif(base: { orientation?: string | null } | undefined): boolean 
  * d'impression le dessinent ainsi. Compté tel quel, le sapin seul faisait
  * « 1 personnage », et deux personnages en faisaient trois. Un personnage
  * que la bibliothèque ne connaît pas (archivé) se compte comme avant.
+ * 30/11 (« Rien pour un motif ») : le panier n'en lit plus que le compte ;
+ * les noms des motifs restent rendus pour qui voudrait les montrer.
  */
 export function motifsEtPersonnages(
   config: PosterConfig | null,

@@ -6,7 +6,8 @@
 // À relancer (Git Bash, racine du dépôt) si apps/api change de version de
 // @twemoji/svg :
 //   node travaux/finir-a-faire/configurateur/generer-emojis-twemoji.mjs
-// puis `node travaux/finir-a-faire/configurateur/verifier-emojis-twemoji.mjs`.
+// puis l'essai qui compare la liste au jeu installé (30/11) :
+//   MSYS_NO_PATHCONV=1 docker exec -w /app/apps/api memoryline-api npx tsx --test tests/emojis-twemoji-liste.test.ts
 //
 // Chantier « configurateur » du 28/11 (Alexandra : « finis le à faire »),
 // A-FAIRE § 2 : « les emojis plus récents que Twemoji 15.0 disparaissent du

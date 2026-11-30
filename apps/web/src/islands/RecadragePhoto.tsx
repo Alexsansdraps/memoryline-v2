@@ -1,0 +1,519 @@
+/// <reference lib="dom" />
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { t, LANGUE_DEFAUT, type Langue } from "../i18n/utils.ts";
+
+/**
+ * Le recadrage de la photo, avant la création de l'affiche IA (30/11,
+ * Alexandra : « pouvoir redimensionner l'image envoyée avant de générer
+ * l'affiche IA, tu as compris ? »).
+ *
+ * La photo arrive (disque, glisser-déposer, téléphone par le relais) : au lieu
+ * de partir telle quelle, elle s'ouvre ici dans un cadre aux proportions de
+ * l'affiche (A, 1 × √2, en portrait ou en paysage selon le sens choisi juste
+ * dessous — le cadre le suit). On la fait glisser (souris ou doigt), on zoome
+ * (deux doigts, molette ou curseur), on la tourne d'un quart de tour ; elle
+ * couvre toujours tout le cadre, jamais de bande vide. « Utiliser cette
+ * photo » n'envoie que la partie gardée ; « Photo entière » envoie l'original
+ * sans recadrage, comme avant.
+ *
+ * Tout se fait dans le navigateur : la photo est décodée par
+ * `createImageBitmap` avec l'orientation EXIF (une photo de téléphone prise à
+ * la verticale arrive debout), la partie gardée est redessinée sur une toile
+ * en pleine définition, 2048 px au plus grand côté (la taille que l'API
+ * garde, voir COTE_MAX dans lib/ia.ts), puis en JPEG de bonne qualité.
+ */
+
+/** Rapport largeur / hauteur d'une affiche A, debout. */
+const RAPPORT_PORTRAIT = 1 / Math.SQRT2;
+
+/** Le plus grand côté de la photo recadrée : celui que l'API garde. */
+const COTE_SORTIE = 2048;
+
+/**
+ * Le zoom s'arrête quand la partie gardée descendrait sous ce nombre de
+ * pixels au grand côté : en dessous, l'affiche perdrait en netteté.
+ */
+const COTE_MINIMUM = 1024;
+const ZOOM_PLAFOND = 4;
+
+/** La toile d'aperçu : assez fine pour l'écran, légère à déplacer. */
+const COTE_APERCU = 1600;
+
+type Tour = 0 | 1 | 2 | 3;
+
+/** La photo décodée, debout, et ses dimensions. */
+type Decodee = { image: CanvasImageSource; width: number; height: number; fermer: () => void };
+
+/**
+ * Décode la photo, orientation EXIF comprise (30/11, recadrage avant la
+ * création). `createImageBitmap` d'abord ; un navigateur qui refuse l'option
+ * `imageOrientation: "from-image"` (Safari un peu ancien, celui d'une tablette
+ * de stand) passe par une balise <img>, que les navigateurs actuels dessinent
+ * déjà debout. Sans cette seconde voie, la photo partait entière, sans cadre.
+ */
+async function decoder(fichier: File): Promise<Decodee> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const b = await createImageBitmap(fichier, { imageOrientation: "from-image" });
+      return { image: b, width: b.width, height: b.height, fermer: () => b.close?.() };
+    } catch {
+      // On essaie la balise <img>.
+    }
+  }
+  const url = URL.createObjectURL(fichier);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error("image");
+    return { image: img, width: img.naturalWidth, height: img.naturalHeight, fermer: () => img.removeAttribute("src") };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Dessine l'image tournée de `tour` quarts de tour (sens horaire), en 0,0. */
+function dessinerTournee(ctx: CanvasRenderingContext2D, image: CanvasImageSource, l: number, h: number, tour: Tour) {
+  if (tour === 1) {
+    ctx.translate(h, 0);
+    ctx.rotate(Math.PI / 2);
+  } else if (tour === 2) {
+    ctx.translate(l, h);
+    ctx.rotate(Math.PI);
+  } else if (tour === 3) {
+    ctx.translate(0, l);
+    ctx.rotate(-Math.PI / 2);
+  }
+  ctx.drawImage(image, 0, 0, l, h);
+}
+
+export default function RecadragePhoto(props: {
+  fichier: File;
+  sens: "portrait" | "paysage";
+  langue?: Langue;
+  /** `entiere` : la personne a gardé la photo telle quelle. */
+  onValider: (fichier: File, entiere: boolean) => void;
+  /**
+   * Refermer sans rien changer (30/11) : seulement quand le cadre a été rouvert
+   * par « Recadrer la photo » sur une photo déjà envoyée. Un clic de trop ne
+   * doit pas obliger à renvoyer la photo, ni retirer l'affiche montrée.
+   */
+  onAnnuler?: () => void;
+}) {
+  const tr = t(props.langue ?? LANGUE_DEFAUT);
+  const [image, setImage] = createSignal<Decodee | null>(null);
+  const [tour, setTour] = createSignal<Tour>(0);
+  const [zoom, setZoom] = createSignal(1);
+  /** Le centre du cadre, en fraction de l'image tournée (0 à 1). */
+  const [centre, setCentre] = createSignal({ u: 0.5, v: 0.5 });
+  const [largeurDispo, setLargeurDispo] = createSignal(0);
+  const [hauteurEcran, setHauteurEcran] = createSignal(typeof window === "undefined" ? 800 : window.innerHeight);
+  const [preparation, setPreparation] = createSignal(false);
+
+  let boite: HTMLDivElement | undefined;
+  let cadre: HTMLDivElement | undefined;
+  let toile: HTMLCanvasElement | undefined;
+
+  // Décodage, orientation EXIF comprise. Un format que le navigateur ne sait
+  // pas lire part sans recadrage : `envoyerPhoto` dira s'il passe.
+  createEffect(
+    on(
+      () => props.fichier,
+      (fichier) => {
+        let annule = false;
+        setImage(null);
+        setTour(0);
+        setZoom(1);
+        setCentre({ u: 0.5, v: 0.5 });
+        decoder(fichier)
+          .then((b) => {
+            if (annule) b.fermer();
+            else {
+              setImage(b);
+              // Le cadre ET ses boutons en vue, sur la tablette comme sur le
+              // téléphone : « Utiliser cette photo » ne doit pas rester sous le bord.
+              requestAnimationFrame(() => boite?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+            }
+          })
+          .catch(() => {
+            if (!annule) props.onValider(fichier, true);
+          });
+        onCleanup(() => {
+          annule = true;
+          image()?.fermer();
+        });
+      },
+    ),
+  );
+
+  onMount(() => {
+    const mesurer = () => {
+      setLargeurDispo(boite?.clientWidth ?? 0);
+      setHauteurEcran(window.innerHeight);
+    };
+    mesurer();
+    const obs = new ResizeObserver(mesurer);
+    if (boite) obs.observe(boite);
+    window.addEventListener("resize", mesurer);
+    onCleanup(() => {
+      obs.disconnect();
+      window.removeEventListener("resize", mesurer);
+    });
+  });
+
+  /** Dimensions de l'image tournée, en pixels d'origine. */
+  const dims = createMemo(() => {
+    const b = image();
+    if (!b) return null;
+    return tour() % 2 ? { l: b.height, h: b.width } : { l: b.width, h: b.height };
+  });
+
+  /** Le cadre à l'écran : la largeur dispo, sans dépasser la moitié de la hauteur de l'écran. */
+  const taille = createMemo(() => {
+    const r = props.sens === "paysage" ? 1 / RAPPORT_PORTRAIT : RAPPORT_PORTRAIT;
+    const hMax = Math.max(220, Math.min(hauteurEcran() * 0.5, 640));
+    let l = largeurDispo() || 320;
+    let h = l / r;
+    if (h > hMax) {
+      h = hMax;
+      l = h * r;
+    }
+    return { l: Math.round(l), h: Math.round(h) };
+  });
+
+  /** L'échelle (écran / pixels d'origine) où l'image couvre juste le cadre. */
+  const echelleCouverture = () => {
+    const d = dims();
+    if (!d) return 1;
+    const c = taille();
+    return Math.max(c.l / d.l, c.h / d.h);
+  };
+
+  /** Zoom maximal : la partie gardée garde au moins COTE_MINIMUM px au grand côté. */
+  const zoomMax = createMemo(() => {
+    const c = taille();
+    const grandCote = Math.max(c.l, c.h) / echelleCouverture();
+    return Math.max(1, Math.min(ZOOM_PLAFOND, grandCote / COTE_MINIMUM));
+  });
+
+  /** Garde le centre là où l'image couvre tout le cadre. */
+  function borner(u: number, v: number, z = zoom()) {
+    const d = dims();
+    if (!d) return { u, v };
+    const s = echelleCouverture() * z;
+    const c = taille();
+    const du = c.l / (2 * d.l * s);
+    const dv = c.h / (2 * d.h * s);
+    return {
+      u: Math.min(1 - du, Math.max(du, u)),
+      v: Math.min(1 - dv, Math.max(dv, v)),
+    };
+  }
+
+  function zoomer(z: number) {
+    const nz = Math.min(zoomMax(), Math.max(1, z));
+    setZoom(nz);
+    const c = centre();
+    setCentre(borner(c.u, c.v, nz));
+  }
+
+  function deplacer(dx: number, dy: number) {
+    const d = dims();
+    if (!d) return;
+    const s = echelleCouverture() * zoom();
+    const c = centre();
+    setCentre(borner(c.u - dx / (d.l * s), c.v - dy / (d.h * s)));
+  }
+
+  // Le cadre change (sens de l'affiche, largeur, rotation) : le zoom et le
+  // centre restent valables, ramenés dans les bornes.
+  createEffect(
+    on([taille, dims], () => {
+      if (zoom() > zoomMax()) setZoom(zoomMax());
+      const c = centre();
+      setCentre(borner(c.u, c.v));
+    }),
+  );
+
+  // L'aperçu tourné, redessiné à chaque quart de tour.
+  createEffect(() => {
+    const b = image();
+    const d = dims();
+    if (!b || !d || !toile) return;
+    const k = Math.min(1, COTE_APERCU / Math.max(d.l, d.h));
+    toile.width = Math.max(1, Math.round(d.l * k));
+    toile.height = Math.max(1, Math.round(d.h * k));
+    const ctx = toile.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(k, k);
+    dessinerTournee(ctx, b.image, b.width, b.height, tour());
+  });
+
+  /** Place et taille de l'image dans le cadre, en px d'écran. */
+  const placement = createMemo(() => {
+    const d = dims();
+    if (!d) return null;
+    const s = echelleCouverture() * zoom();
+    const c = taille();
+    const { u, v } = centre();
+    return { l: d.l * s, h: d.h * s, x: c.l / 2 - u * d.l * s, y: c.h / 2 - v * d.h * s };
+  });
+
+  // Gestes : un doigt (ou la souris) déplace, deux doigts zooment.
+  const pointeurs = new Map<number, { x: number; y: number }>();
+  let pince: { ecart: number; zoom: number } | null = null;
+  const ecart = () => {
+    const [a, b] = [...pointeurs.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
+
+  function auContact(e: PointerEvent) {
+    // La souris : le bouton gauche seulement (le droit ouvre son menu).
+    if (!image() || (e.pointerType === "mouse" && e.button !== 0)) return;
+    cadre?.setPointerCapture?.(e.pointerId);
+    pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointeurs.size === 2) pince = { ecart: ecart(), zoom: zoom() };
+  }
+  function auMouvement(e: PointerEvent) {
+    const avant = pointeurs.get(e.pointerId);
+    if (!avant) return;
+    e.preventDefault();
+    if (pointeurs.size >= 2 && pince) {
+      const centreAvant = [...pointeurs.values()];
+      pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pince.ecart > 0) zoomer((pince.zoom * ecart()) / pince.ecart);
+      // Le milieu des deux doigts entraîne aussi la photo.
+      const apres = [...pointeurs.values()];
+      const mx = (apres[0]!.x + apres[1]!.x - centreAvant[0]!.x - centreAvant[1]!.x) / 2;
+      const my = (apres[0]!.y + apres[1]!.y - centreAvant[0]!.y - centreAvant[1]!.y) / 2;
+      deplacer(mx, my);
+      return;
+    }
+    pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    deplacer(e.clientX - avant.x, e.clientY - avant.y);
+  }
+  function auDepart(e: PointerEvent) {
+    pointeurs.delete(e.pointerId);
+    if (pointeurs.size < 2) pince = null;
+  }
+
+  onMount(() => {
+    // La molette zoome (ordinateur). Écouteur non passif : sans quoi la
+    // fenêtre défilerait en même temps.
+    const molette = (e: WheelEvent) => {
+      if (!image()) return;
+      e.preventDefault();
+      zoomer(zoom() * Math.exp(-e.deltaY * 0.0015));
+    };
+    cadre?.addEventListener("wheel", molette, { passive: false });
+    // Safari (iPhone, iPad) : le pincement sur le cadre ne doit pas zoomer
+    // la page entière (30/11) ; `touch-none` ne suffit pas partout.
+    const geste = (e: Event) => e.preventDefault();
+    cadre?.addEventListener("gesturestart", geste);
+    cadre?.addEventListener("gesturechange", geste);
+    onCleanup(() => {
+      cadre?.removeEventListener("wheel", molette);
+      cadre?.removeEventListener("gesturestart", geste);
+      cadre?.removeEventListener("gesturechange", geste);
+    });
+  });
+
+  function auClavier(e: KeyboardEvent) {
+    const pas = e.shiftKey ? 40 : 12;
+    const actions: Record<string, () => void> = {
+      ArrowLeft: () => deplacer(pas, 0),
+      ArrowRight: () => deplacer(-pas, 0),
+      ArrowUp: () => deplacer(0, pas),
+      ArrowDown: () => deplacer(0, -pas),
+      "+": () => zoomer(zoom() * 1.1),
+      "=": () => zoomer(zoom() * 1.1),
+      "-": () => zoomer(zoom() / 1.1),
+    };
+    const a = actions[e.key];
+    if (a) {
+      e.preventDefault();
+      a();
+    }
+  }
+
+  function pivoter() {
+    setTour(((tour() + 1) % 4) as Tour);
+    setZoom(1);
+    setCentre({ u: 0.5, v: 0.5 });
+  }
+
+  function recommencer() {
+    setTour(0);
+    setZoom(1);
+    setCentre({ u: 0.5, v: 0.5 });
+  }
+
+  /** La partie gardée, en pleine définition, en JPEG. */
+  async function utiliser() {
+    const b = image();
+    const d = dims();
+    const p = placement();
+    if (!b || !d || !p) return;
+    setPreparation(true);
+    try {
+      const s = echelleCouverture() * zoom();
+      const c = taille();
+      // Le cadre, en pixels de l'image tournée. Le cadre à l'écran est
+      // arrondi au pixel : la partie gardée reprend la proportion EXACTE de
+      // l'affiche autour du même centre, sans sortir de l'image.
+      const r = props.sens === "paysage" ? 1 / RAPPORT_PORTRAIT : RAPPORT_PORTRAIT;
+      const xc = (c.l / 2 - p.x) / s;
+      const yc = (c.h / 2 - p.y) / s;
+      // Depuis le grand côté du cadre : l'arrondi y pèse le moins.
+      let hc = r < 1 ? c.h / s : c.l / s / r;
+      let lc = hc * r;
+      if (lc > d.l) {
+        lc = d.l;
+        hc = lc / r;
+      }
+      if (hc > d.h) {
+        hc = d.h;
+        lc = hc * r;
+      }
+      const x0 = Math.min(d.l - lc, Math.max(0, xc - lc / 2));
+      const y0 = Math.min(d.h - hc, Math.max(0, yc - hc / 2));
+      const k = Math.min(1, COTE_SORTIE / Math.max(lc, hc));
+      const sortie = document.createElement("canvas");
+      // Le grand côté d'abord, l'autre en découle : 2048 × 1448, pas 1447.
+      if (r < 1) {
+        sortie.height = Math.max(1, Math.round(hc * k));
+        sortie.width = Math.max(1, Math.round(sortie.height * r));
+      } else {
+        sortie.width = Math.max(1, Math.round(lc * k));
+        sortie.height = Math.max(1, Math.round(sortie.width / r));
+      }
+      const ctx = sortie.getContext("2d");
+      if (!ctx) throw new Error("toile");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, sortie.width, sortie.height);
+      ctx.imageSmoothingQuality = "high";
+      ctx.scale(sortie.width / lc, sortie.height / hc);
+      ctx.translate(-x0, -y0);
+      dessinerTournee(ctx, b.image, b.width, b.height, tour());
+      const blob = await new Promise<Blob | null>((fin) => sortie.toBlob(fin, "image/jpeg", 0.92));
+      if (!blob || !blob.size) throw new Error("toile");
+      props.onValider(new File([blob], "photo.jpg", { type: "image/jpeg" }), false);
+    } catch {
+      // Le navigateur n'a pas su produire l'image : la photo part entière.
+      props.onValider(props.fichier, true);
+    } finally {
+      setPreparation(false);
+    }
+  }
+
+  const SECONDAIRE =
+    "inline-flex min-h-10 items-center justify-center border border-ink/30 px-4 py-2 text-sm font-medium transition-colors hover:border-ink disabled:opacity-60";
+
+  return (
+    <div class="mt-4" ref={boite}>
+      <p class="text-sm text-ink-soft">{tr("ia.recadrage.aide")}</p>
+      <div
+        ref={cadre}
+        role="group"
+        tabindex="0"
+        aria-label={tr("ia.recadrage.cadre")}
+        data-recadrage-cadre
+        onPointerDown={auContact}
+        onPointerMove={auMouvement}
+        onPointerUp={auDepart}
+        onPointerCancel={auDepart}
+        onLostPointerCapture={auDepart}
+        onKeyDown={auClavier}
+        class="relative mx-auto mt-2 cursor-grab touch-none select-none overflow-hidden bg-ink/10 outline-offset-2 active:cursor-grabbing"
+        style={{ width: `${taille().l}px`, height: `${taille().h}px` }}
+      >
+        <canvas
+          ref={toile}
+          aria-hidden="true"
+          class="pointer-events-none absolute left-0 top-0 max-w-none"
+          style={
+            placement()
+              ? {
+                  width: `${placement()!.l}px`,
+                  height: `${placement()!.h}px`,
+                  transform: `translate(${placement()!.x}px, ${placement()!.y}px)`,
+                }
+              : { visibility: "hidden" }
+          }
+        />
+        {/* Les tiers, discrets : une aide au cadrage, rien de plus. */}
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 border border-paper/70">
+          <div class="absolute inset-y-0 left-1/3 w-px bg-paper/35" />
+          <div class="absolute inset-y-0 left-2/3 w-px bg-paper/35" />
+          <div class="absolute inset-x-0 top-1/3 h-px bg-paper/35" />
+          <div class="absolute inset-x-0 top-2/3 h-px bg-paper/35" />
+        </div>
+      </div>
+
+      <div class="mt-3 flex items-center gap-3">
+        <label class="flex min-w-0 flex-1 items-center gap-2 text-sm">
+          <span class="shrink-0">{tr("ia.recadrage.zoom")}</span>
+          <input
+            type="range"
+            min="1"
+            max={zoomMax()}
+            step="0.01"
+            value={zoom()}
+            disabled={!image() || zoomMax() <= 1}
+            onInput={(e) => zoomer(Number(e.currentTarget.value))}
+            class="min-w-0 flex-1 accent-ink"
+          />
+        </label>
+        <button type="button" class={SECONDAIRE} disabled={!image()} onClick={pivoter} aria-label={tr("ia.recadrage.pivoter")}>
+          <span aria-hidden="true" class="text-base leading-none">⟳</span>
+          <span class="ml-1.5">90°</span>
+        </button>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={!image() || preparation()}
+          onClick={() => void utiliser()}
+          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+        >
+          {tr("ia.recadrage.utiliser")}
+        </button>
+        <button
+          type="button"
+          disabled={preparation()}
+          onClick={() => props.onValider(props.fichier, true)}
+          class={SECONDAIRE}
+        >
+          {tr("ia.recadrage.entiere")}
+        </button>
+        {/* Écart toléré (30/11) : le bornage au chargement peut laisser le
+            centre à 0,49999999…, et le bouton s'affichait sans aucun geste. */}
+        <Show
+          when={
+            tour() !== 0 || zoom() > 1.0001 || Math.abs(centre().u - 0.5) > 1e-4 || Math.abs(centre().v - 0.5) > 1e-4
+          }
+        >
+          <button
+            type="button"
+            onClick={recommencer}
+            class="text-sm text-ink-soft underline underline-offset-4 hover:text-terracotta transition-colors"
+          >
+            {tr("ia.recadrage.recommencer")}
+          </button>
+        </Show>
+        <Show when={props.onAnnuler}>
+          <button
+            type="button"
+            disabled={preparation()}
+            onClick={() => props.onAnnuler?.()}
+            class="text-sm text-ink-soft underline underline-offset-4 hover:text-terracotta transition-colors disabled:opacity-60"
+          >
+            {tr("ia.recadrage.annuler")}
+          </button>
+        </Show>
+      </div>
+    </div>
+  );
+}

@@ -11,7 +11,11 @@
  *      accents, et NFD coupe aussi « ビ » en « ヒ » + « ゙ », un signe que le
  *      retrait des accents latins ne touche pas : « ビーチ » ne ressemblait
  *      plus à rien de ce que la base garde. 81 noms japonais sur 255 en
- *      contiennent (ガ, パ, ド, ブ…). index.ts recompose désormais (NFC).
+ *      contiennent (ガ, パ, ド, ブ…). Seul le chemin japonais et chinois
+ *      recompose (NFC, `aplatirSaisieAsiatique` ci-dessous, que `motifDe`
+ *      d'index.ts appelle pour ja/zh) ; `aplatir()` d'index.ts, celui du
+ *      français, de l'anglais, de l'allemand, de l'italien et de l'espagnol,
+ *      est inchangé (précision du 30/11).
  *   2. Les caractères « pleine chasse » d'un clavier japonais ou chinois
  *      (« ＰＡＲＩＳ », « ＃２ ») : ramenés à leur forme simple (NFKC), des deux
  *      côtés.

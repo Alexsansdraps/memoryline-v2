@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const SITE = process.argv[2] ?? "http://localhost:8080";
 const PORT = Number(process.env.CDP_PORT || 9395);
-const CAPTURES = resolve(dirname(fileURLToPath(import.meta.url)), "captures");
+// 30/11 : CAPTURES_DIR pour un essai sur d'autres données (base jetable) sans
+// écraser les captures du 28/11 faites sur la copie de la prod.
+const CAPTURES = process.env.CAPTURES_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "captures");
 mkdirSync(CAPTURES, { recursive: true });
 
 const onglet = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: "PUT" })).json();
@@ -98,6 +100,9 @@ for (const [l, slug, nom] of [
 ]) {
   await aller(`${SITE}/${l}/pages/${slug}`);
   await refuserCookies();
+  // 30/11 : le relevé du 28/11 lisait parfois la page avant qu'elle soit là
+  // (« undefined », 0 caractères) ; on attend le titre de l'article.
+  await attendre(`document.querySelector('article h1') && document.querySelector('article').innerText.length > 300`, 20000);
   const info = await js(`(() => { const a = document.querySelector('article'); return { lang: document.documentElement.lang, h1: document.querySelector('h1')?.textContent.trim(), texte: a ? a.innerText : '', liens: a ? [...a.querySelectorAll('a')].map(x => x.getAttribute('href')) : [] }; })()`);
   const latin = (info.texte.match(/\b(the|and|this|page|with|for|your|order|poster)\b/gi) ?? []).length;
   noter(info.lang === l && latin === 0 && info.texte.length > 300, `/${l}/pages/${slug} : « ${info.h1} », ${info.texte.length} caractères, ${latin} mot anglais, liens ${info.liens.filter((h) => h.startsWith("/")).join(" ") || "—"}`);
@@ -109,11 +114,15 @@ const en = await js(`document.querySelector('article').innerText`);
 noter(/Your rights/.test(en) && /Children/.test(en) && !/OpenAI/.test(en), `/en/pages/confidentialite complète (${en.length} caractères, « Your rights » et « Children » présents, plus d'OpenAI)`);
 await capture("en-confidentialite-complete.jpg", true);
 await taille(375, 812, true);
-await aller(`${SITE}/ja/pages/mentions-legales`);
-await refuserCookies();
-const deborde = await js(`document.documentElement.scrollWidth > window.innerWidth + 1`);
-noter(!deborde, `/ja/pages/mentions-legales sur 375 px : ${deborde ? "défilement horizontal" : "pas de défilement horizontal"}`);
-await capture("ja-mentions-legales-375.jpg", true);
+// 30/11 : aussi /zh/pages/cookies et /ja/pages/conditions-de-vente à 375 px.
+for (const [l, slug] of [["ja", "mentions-legales"], ["zh", "cookies"], ["ja", "conditions-de-vente"]]) {
+  await aller(`${SITE}/${l}/pages/${slug}`);
+  await refuserCookies();
+  await attendre(`document.querySelector('article h1')`, 20000);
+  const deborde = await js(`document.documentElement.scrollWidth > window.innerWidth + 1`);
+  noter(!deborde, `/${l}/pages/${slug} sur 375 px : ${deborde ? "défilement horizontal" : "pas de défilement horizontal"}`);
+  await capture(`${l}-${slug}-375.jpg`, true);
+}
 await taille(1280, 900);
 
 /* 2. Recherche ----------------------------------------------------------- */

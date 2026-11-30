@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import {
+  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
@@ -207,6 +208,90 @@ export function BarreActions(props: {
       />
     </>
   );
+}
+
+/**
+ * 30/11 — « Sur 360 px avec un cadre choisi, la barre du bas déborde »
+ * (recette du 16-17/11, A-FAIRE § 2). « Retour », le rappel « 43 € (A3 ·
+ * Cadre bois façon chêne) » et « Valider l'affiche » ne tiennent pas côte à
+ * côte sur un téléphone : la barre sortait du panneau et la fenêtre défilait
+ * en largeur.
+ *
+ * Quand la rangée ne tient pas, le rappel (`resume`, l'élément branché)
+ * passe sur sa propre ligne, au-dessus des deux boutons, qui gardent leur
+ * place aux deux bouts. Quand elle tient — le cas de tous les jours sur un
+ * ordinateur —, rien ne change.
+ *
+ * La mesure ne dépend pas de la disposition du moment : la largeur des
+ * boutons, plus celle du texte du rappel mis bout à bout, plus les écarts.
+ * Elle ne peut donc pas osciller d'une disposition à l'autre. On remesure
+ * quand la barre change de largeur ou de contenu (un autre format, un autre
+ * cadre, « Continuer » devenu « Valider l'affiche »).
+ */
+export function createBarreSerree(): {
+  /** La rangée ne tient pas : le rappel passe au-dessus des boutons. */
+  serree: () => boolean;
+  brancher: (resume: HTMLElement) => void;
+} {
+  const [serree, setSerree] = createSignal(false);
+
+  /** La largeur du texte d'un élément, toutes ses lignes mises bout à bout. */
+  const largeurDuTexte = (el: HTMLElement): number => {
+    let total = 0;
+    const parcours = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const plage = document.createRange();
+    for (let n = parcours.nextNode(); n; n = parcours.nextNode()) {
+      plage.selectNodeContents(n);
+      for (const r of Array.from(plage.getClientRects())) total += r.width;
+    }
+    return total;
+  };
+
+  const brancher = (resume: HTMLElement) => {
+    onMount(() => {
+      const barre = resume.parentElement;
+      if (!barre) return;
+      let image = 0;
+      const mesurer = () => {
+        cancelAnimationFrame(image);
+        image = requestAnimationFrame(() => {
+          const ecart = Number.parseFloat(getComputedStyle(barre).columnGap) || 0;
+          // Les autres éléments de la rangée : pas ceux qui flottent au-dessus
+          // (l'indice, positionné), ni ceux qui ne sont pas affichés.
+          const autres = Array.from(barre.children).filter(
+            (e): e is HTMLElement =>
+              e instanceof HTMLElement &&
+              e !== resume &&
+              e.getClientRects().length > 0 &&
+              getComputedStyle(e).position !== "absolute",
+          );
+          const besoin =
+            autres.reduce((t, e) => t + e.getBoundingClientRect().width, 0) +
+            largeurDuTexte(resume) +
+            ecart * autres.length;
+          const trop = besoin > barre.clientWidth + 0.5;
+          setSerree(trop);
+          // Sur sa propre ligne : la barre doit pouvoir passer à la ligne.
+          // Seulement alors — ailleurs, la barre est celle de toujours.
+          barre.style.flexWrap = trop ? "wrap" : "";
+        });
+      };
+      const taille =
+        typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(mesurer);
+      taille?.observe(barre);
+      const contenu = new MutationObserver(mesurer);
+      contenu.observe(barre, { childList: true, subtree: true, characterData: true });
+      void document.fonts?.ready.then(mesurer);
+      mesurer();
+      onCleanup(() => {
+        cancelAnimationFrame(image);
+        taille?.disconnect();
+        contenu.disconnect();
+      });
+    });
+  };
+
+  return { serree, brancher };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1226,8 +1311,78 @@ export function InviteADescendre(props: {
   // lui, elle se viderait sous les yeux avant de disparaître.
   const texte = createMemo<string>((dernier) => props.libelle || dernier, "");
   const visible = () => props.visible && props.libelle !== "";
+
+  /*
+   * 30/11 — « La bulle « Plus bas » couvre des vignettes de personnages sur
+   * petit téléphone, jusqu'au premier défilement » (recette du 16-17/11,
+   * A-FAIRE § 2) : 5 vignettes à 360 × 640, 3 à 320 × 568.
+   *
+   * Si, à l'endroit où elle flotte, la pastille couvre une vignette qu'on
+   * peut toucher (`[data-item]`), elle descend DANS la barre du bas, au-dessus
+   * de « Retour » et « Valider » : la barre grandit d'autant le temps qu'elle
+   * est là, puis reprend sa hauteur au premier défilement, quand la pastille
+   * s'en va. Ailleurs — tablette, ordinateur, grand téléphone où elle ne
+   * couvre rien —, elle flotte comme avant.
+   */
+  const [dansLaBarre, setDansLaBarre] = createSignal(false);
+  let cadre: HTMLDivElement | undefined;
+  let bouton: HTMLButtonElement | undefined;
+
+  /** La pastille, là où elle flotte, recouvre-t-elle une vignette ? */
+  const couvreUneVignette = (): boolean => {
+    if (!bouton) return false;
+    const r = bouton.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    // Une grille de points sur la pastille : ce qui est dessous, en tenant
+    // compte de ce que rognent les zones qui défilent.
+    for (const fx of [0.05, 0.25, 0.5, 0.75, 0.95])
+      for (const fy of [0.1, 0.5, 0.9]) {
+        const x = r.left + fx * r.width;
+        const y = r.top + fy * r.height;
+        for (const el of document.elementsFromPoint(x, y)) {
+          if (bouton.contains(el)) continue;
+          if (el.closest("[data-item]")) return true;
+        }
+      }
+    return false;
+  };
+
+  onMount(() => {
+    let image = 0;
+    const verifier = () => {
+      cancelAnimationFrame(image);
+      image = requestAnimationFrame(() => {
+        if (!dansLaBarre() && visible() && couvreUneVignette()) setDansLaBarre(true);
+      });
+    };
+    window.addEventListener("resize", verifier);
+    void document.fonts?.ready.then(verifier);
+    onCleanup(() => {
+      cancelAnimationFrame(image);
+      window.removeEventListener("resize", verifier);
+    });
+    // À chaque fois qu'elle paraît, ou que son texte change de longueur.
+    createEffect(() => {
+      if (visible() && texte()) verifier();
+    });
+    // La place qu'elle prend dans la barre : le haut de la barre s'agrandit
+    // de sa hauteur, le temps qu'elle est visible.
+    const barre = cadre?.parentElement;
+    const margeAvant = barre?.style.paddingTop ?? "";
+    createEffect(() => {
+      if (!barre) return;
+      if (dansLaBarre() && visible() && bouton)
+        barre.style.paddingTop = `${Math.ceil(bouton.getBoundingClientRect().height) + 22}px`;
+      else barre.style.paddingTop = margeAvant;
+    });
+    onCleanup(() => {
+      if (barre) barre.style.paddingTop = margeAvant;
+    });
+  });
+
   return (
     <div
+      ref={cadre}
       class="ml-cfg-indice ml-cfg-invite"
       classList={{ "est-visible": visible() }}
       style={{
@@ -1235,8 +1390,9 @@ export function InviteADescendre(props: {
         left: "0",
         right: "0",
         // Assez haut pour que l'ombre ne touche pas le trait de la barre.
-        bottom: "calc(100% + 8px)",
-        display: "flex",
+        // Dans la barre (30/11) : en haut de la barre, sous son trait.
+        ...(dansLaBarre() ? { top: "11px" } : { bottom: "calc(100% + 8px)" }),
+        display: dansLaBarre() && !visible() ? "none" : "flex",
         // Calée à gauche, là où l'œil commence à lire, et jamais dans la
         // colonne de droite : c'est celle des boutons ˄ ˅ des listes qui
         // défilent (44 px, et 6 px d'écart). Sur téléphone, la grille des
@@ -1253,6 +1409,7 @@ export function InviteADescendre(props: {
       }}
     >
       <button
+        ref={bouton}
         type="button"
         class="ml-cfg-invite-bouton"
         onClick={() => props.onClick()}
