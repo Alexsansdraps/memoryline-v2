@@ -190,6 +190,19 @@ export const posterConfigSchema = z.object({
     subtitle: textBlockSchema.optional(),
   }),
   characters: z.array(characterSchema).default([]),
+  /**
+   * Taille du GROUPE de personnages choisie par la cliente à la dernière
+   * étape, en la pinçant sur l'aperçu (30/11, Alexandra : « il peut agrandir
+   * ou rétrécir au doigt le groupement de personnage […] mais que ça reste
+   * bien bas quand même »).
+   *
+   * Ce n'est qu'un SOUVENIR pour le module : les x/y/scale de `characters`
+   * portent déjà le groupe agrandi, posé au sol (store.ts, placementsAffiche),
+   * et le panier comme le fichier d'impression les dessinent tels quels, sans
+   * lire ce champ. Il sert à rouvrir le module à la même taille. Absent = 1 :
+   * une configuration d'avant garde son JSON, donc son empreinte et son rendu.
+   */
+  tailleGroupe: z.number().min(0.5).max(1.5).optional(),
 });
 export type PosterConfig = z.infer<typeof posterConfigSchema>;
 

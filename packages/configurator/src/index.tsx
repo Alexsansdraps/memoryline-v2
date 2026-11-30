@@ -36,6 +36,8 @@ import {
   couleursDuMotif,
   miseEnPageDuMotif,
   placementsAffiche,
+  bornesTailleGroupe,
+  tailleGroupeEffective,
   etalonDeLaVue,
   createConfiguratorStore,
   createSvgCache,
@@ -57,6 +59,11 @@ import type { CouleurDeMotif } from "./components/ChoixMotif";
 import { proportionDuSvg } from "./mise-en-page-motif";
 import { StepCharacters } from "./components/StepCharacters";
 import { StepFormat } from "./components/StepFormat";
+import {
+  AideTailleGroupe,
+  CurseurTailleGroupe,
+  createTailleGroupe,
+} from "./components/TailleGroupe";
 import {
   messagesAvecDefauts,
   type MessagesConfigurateur,
@@ -600,6 +607,8 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
     // dessin : c'est ce que le PDF d'impression relit, sans rien recalculer.
     // L'affiche imprimée ne peut donc pas différer de celle que le client a
     // composée. Le motif aussi, avec la proportion de son dessin.
+    // 30/11 : l'aide qui fait « respirer » le groupe rend d'abord sa taille.
+    tailleGroupe.arreterRespiration();
     props.onSubmit(
       configFromState(state, props.product.id, characterById, etalon(), proportion()),
     );
@@ -674,6 +683,31 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
       if (taille === "m") delete l.taille;
       else l.taille = taille;
     });
+  }
+
+  /*
+   * 30/11, Alexandra : « faut que le texte soit bougeable aussi en desktop pas
+   * que tablette et pour les gens sur le site non stand aussi, tout le temps
+   * quoi, pas de restriction ». L'aperçu compte les lignes parmi les
+   * REMPLIES ; l'état, parmi toutes : on passe de l'un à l'autre ici.
+   */
+  const rangsRemplis = (): number[] =>
+    state.lignes.flatMap((l, i) => (l.value.trim() !== "" ? [i] : []));
+  function poserLigne(rangRempli: number, position: { x: number; y: number }) {
+    const i = rangsRemplis()[rangRempli];
+    if (i === undefined) return;
+    mutate((s) => {
+      const l = s.lignes[i];
+      if (!l) return;
+      l.x = position.x;
+      l.y = position.y;
+    });
+  }
+  /** Les boutons gauche / centre / droite d'une ligne : l'aperçu mesure et pose. */
+  let alignerDansApercu: ((rang: number, cote: "gauche" | "centre" | "droite") => void) | null = null;
+  function alignerLigne(ligne: number, cote: "gauche" | "centre" | "droite") {
+    const rang = rangsRemplis().indexOf(ligne);
+    if (rang >= 0) alignerDansApercu?.(rang, cote);
   }
 
   /** Met à jour le STYLE PARTAGÉ (couleur/taille) de toutes les lignes. */
@@ -1021,6 +1055,22 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
     });
   }
 
+  /**
+   * Taille du groupe de personnages (30/11, Alexandra : « il peut agrandir ou
+   * rétrécir au doigt le groupement de personnage s'il en a mis un […] mais
+   * que ça reste bien bas quand même ») : à la dernière étape seulement, et
+   * s'il y a au moins un personnage. Voir components/TailleGroupe.tsx.
+   */
+  const tailleGroupe = createTailleGroupe({
+    actif: () => state.step === "format" && state.characters.length > 0 && !props.sansTexte,
+    valeur: () => tailleGroupeEffective(state, characterById, etalon()),
+    bornes: () => bornesTailleGroupe(state, characterById, etalon()),
+    poser: (k) =>
+      mutate((s) => {
+        s.tailleGroupe = k;
+      }),
+  });
+
   /** La fenêtre « Voir sur un mur » (26/11). */
   const [auMur, setAuMur] = createSignal(false);
   /** Cadre actuellement choisi, s'il y en a un. */
@@ -1090,6 +1140,15 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
           On la retrouve dès qu'on valide ou qu'on revient à la liste. */}
       <Show when={!editingActive()}>
       <div style={{ position: "sticky", top: "16px" }}>
+        {/* 30/11 : le pincement (taille du groupe) se prend sur l'aperçu ; la
+            page défile toujours à un doigt. */}
+        <div
+          ref={(el) => tailleGroupe.brancher(el)}
+          style={{
+            position: "relative",
+            "touch-action": state.step === "format" && state.characters.length > 0 ? "pan-x pan-y" : undefined,
+          }}
+        >
         <PosterPreview
           state={state}
           characterById={characterById}
@@ -1110,7 +1169,24 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
           sansTexte={props.sansTexte}
           motif={motifDessine()}
           basDuTexteEnBas={miseEnPage()?.basDuTexte}
+          // 30/11 : les lignes se glissent partout, à toutes les étapes.
+          textesDeplacables
+          onDeplaceLigne={poserLigne}
+          aligneur={(f) => (alignerDansApercu = f)}
         />
+        <Show when={tailleGroupe.aide()}>
+          <AideTailleGroupe messages={msg()} />
+        </Show>
+        </div>
+        <Show when={state.step === "format" && state.characters.length > 0 && !props.sansTexte}>
+          <CurseurTailleGroupe
+            valeur={tailleGroupeEffective(state, characterById, etalon())}
+            min={bornesTailleGroupe(state, characterById, etalon()).min}
+            max={bornesTailleGroupe(state, characterById, etalon()).max}
+            onChange={tailleGroupe.regler}
+            messages={msg()}
+          />
+        </Show>
         {/* L'affiche au mur, à l'échelle (26/11). Pas sur l'affiche tirée
             d'une photo, qui n'ouvre ici que ses personnages (sansTexte) :
             son écran a son propre aperçu. */}
@@ -1289,6 +1365,7 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
             onTextStyle={setTextStyle}
             onTextFont={setTextFont}
             onTextTaille={setTextTaille}
+            onAligner={alignerLigne}
             // L'affiche à motifs (28/11) : le choix du motif, rangé par
             // catégories, sa couleur et la place du texte. Rien sans vueMotifs.
             motifs={props.vueMotifs ? motifs() : undefined}

@@ -110,6 +110,8 @@ export function StepBackgroundText(props: {
   onTextFont: (ligne: number, font: string) => void;
   /** 27/11 : taille d'UNE ligne, petit / moyen / grand. */
   onTextTaille?: (ligne: number, taille: "s" | "m" | "l") => void;
+  /** 30/11 : aligner une ligne à gauche, au centre ou à droite de l'affiche. */
+  onAligner?: (ligne: number, cote: "gauche" | "centre" | "droite") => void;
   /**
    * L'affiche à motifs (28/11, stand de Mulhouse) : les motifs proposés,
    * rangés par catégorie, le choisi, sa couleur, et la place du texte. Tous
@@ -477,6 +479,49 @@ export function StepBackgroundText(props: {
                     );
                   }}
                 </For>
+                {/* 30/11 : les trois alignements rapides, comme sur l'affiche
+                    IA (« et centré gauche, milieu, droite aussi c bien »). */}
+                <Show when={props.onAligner}>
+                  <span style={{ width: "6px" }} aria-hidden="true" />
+                  <For
+                    each={[
+                      ["gauche", "M2 3.5h12M2 8h8M2 12.5h10"],
+                      ["centre", "M2 3.5h12M4 8h8M3 12.5h10"],
+                      ["droite", "M2 3.5h12M6 8h8M4 12.5h10"],
+                    ] as const}
+                  >
+                    {([cote, traits]) => {
+                      const nom = () =>
+                        cote === "gauche" ? m().alignerGauche : cote === "centre" ? m().alignerCentre : m().alignerDroite;
+                      return (
+                        <button
+                          type="button"
+                          aria-label={nom()}
+                          title={nom()}
+                          disabled={ligne.value.trim() === ""}
+                          onClick={() => props.onAligner?.(i(), cote)}
+                          style={{
+                            display: "flex",
+                            "align-items": "center",
+                            "justify-content": "center",
+                            "min-width": "32px",
+                            height: "30px",
+                            padding: "0 6px",
+                            "border-radius": "6px",
+                            border: "1px solid rgba(0,0,0,0.25)",
+                            background: "transparent",
+                            cursor: "pointer",
+                            opacity: ligne.value.trim() === "" ? "0.4" : "1",
+                          }}
+                        >
+                          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                            <path d={traits} />
+                          </svg>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </Show>
               </div>
             </Show>
           </Field>

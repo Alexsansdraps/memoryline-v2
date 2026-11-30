@@ -144,7 +144,23 @@ export interface MessagesConfigurateur {
   partieVetements: string;
   partieCheveux: string;
   partieAccessoires: string;
+  /**
+   * Taille du groupe de personnages (30/11, Alexandra : « il peut agrandir ou
+   * rétrécir au doigt le groupement de personnage ») : le curseur sous
+   * l'aperçu, ses deux boutons, et l'aide montrée la première fois (au doigt,
+   * puis à la souris).
+   */
+  tailleGroupe: string;
+  tailleGroupeMoins: string;
+  tailleGroupePlus: string;
+  tailleGroupeAideDoigt: string;
+  tailleGroupeAideSouris: string;
   /** L'affiche au mur (26/11) : le bouton sous l'aperçu, puis la fenêtre. */
+  /** 30/11 : glisser et aligner une ligne de texte sur l'aperçu. */
+  alignerGauche: string;
+  alignerCentre: string;
+  alignerDroite: string;
+  deplacerLigneAide: string;
   murVoir: string;
   murTitre: string;
   murFermer: string;
@@ -249,6 +265,15 @@ export const MESSAGES_DEFAUT: MessagesConfigurateur = {
   partieVetements: "vêtements",
   partieCheveux: "cheveux",
   partieAccessoires: "accessoires",
+  tailleGroupe: "Taille des personnages",
+  tailleGroupeMoins: "Personnages plus petits",
+  tailleGroupePlus: "Personnages plus grands",
+  tailleGroupeAideDoigt: "Pincez pour agrandir les personnages",
+  tailleGroupeAideSouris: "Agrandissez les personnages avec le curseur",
+  alignerGauche: "Aligner à gauche",
+  alignerCentre: "Centrer",
+  alignerDroite: "Aligner à droite",
+  deplacerLigneAide: "Glissez le texte pour le placer",
   murVoir: "Voir sur un mur",
   murTitre: "Votre affiche au mur",
   murFermer: "Fermer",

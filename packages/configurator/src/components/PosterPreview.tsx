@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, For, Show, type JSX } from "solid-js";
 import {
   bornerPlacement,
   CHAR_BASE_WIDTH,
@@ -35,6 +35,13 @@ import { CharacterStack } from "./CharacterLayer";
 import { enFormeEmoji } from "./emojis-imprimables";
 import { Filigrane } from "./Filigrane";
 import { createReductionDesLignes } from "./ReductionTexte";
+import {
+  calerSurLesReperes,
+  creerReperes,
+  xAligne,
+  type Calage,
+  type CentreLigne,
+} from "./reperes-alignement";
 import {
   messagesAvecDefauts,
   type MessagesConfigurateur,
@@ -181,6 +188,23 @@ export function PosterPreview(props: {
    * besoin : ses lignes portent leur place.
    */
   basDuTexteEnBas?: number;
+  /**
+   * Les lignes de texte se glissent à la souris et au doigt (30/11,
+   * Alexandra : « faut que le texte soit bougeable aussi en desktop pas que
+   * tablette et pour les gens sur le site non stand aussi, tout le temps
+   * quoi, pas de restriction »). Faux par défaut : panier, commande.
+   */
+  textesDeplacables?: boolean;
+  /**
+   * Une ligne vient d'être posée : `rang` parmi les lignes REMPLIES, la place
+   * de son centre en fractions de l'affiche (ce que lit pdf.ts).
+   */
+  onDeplaceLigne?: (rang: number, position: { x: number; y: number }) => void;
+  /**
+   * Reçoit la fonction qui aligne une ligne à gauche, au centre ou à droite
+   * (30/11) : il faut mesurer la ligne à l'écran, seul l'aperçu le peut.
+   */
+  aligneur?: (aligner: (rang: number, cote: "gauche" | "centre" | "droite") => void) => void;
 }) {
   const m = () => messagesAvecDefauts(props.messages);
 
@@ -488,6 +512,169 @@ export function PosterPreview(props: {
     finDuGeste = terminer;
   }
 
+  /* ------------------------------------------------------------------------ */
+  /*  Glisser les lignes de texte (30/11)                                      */
+  /* ------------------------------------------------------------------------ */
+  /*
+   * 30/11, Alexandra : « faut que le texte soit bougeable aussi en desktop pas
+   * que tablette et pour les gens sur le site non stand aussi, tout le temps
+   * quoi, pas de restriction ». Le même geste que l'affiche IA (AfficheIA,
+   * attraperLigne) : repères magenta et calage sur le centre, les axes des
+   * autres lignes et les marges (reperes-alignement.ts). La ligne n'est
+   * posée qu'au premier VRAI mouvement : un simple appui ne lui donne pas de
+   * place, et une affiche dont on n'a pas bougé le texte garde son JSON.
+   */
+  const textesActifs = () => !!props.textesDeplacables && !texteVide();
+
+  /** L'intérieur du cadre à l'écran (la baguette mange sur l'affiche). */
+  function zoneEcran(): { left: number; top: number; width: number; height: number } | null {
+    if (!bloc) return null;
+    const boite = bloc.getBoundingClientRect();
+    const baguette = couleurCadre() ? epaisseurCadre() : 0;
+    const width = boite.width - 2 * baguette;
+    const height = boite.height - 2 * baguette;
+    if (width <= 0 || height <= 0) return null;
+    return { left: boite.left + baguette, top: boite.top + baguette, width, height };
+  }
+
+  /** Largeur réelle des lettres d'une ligne (pas celle de son bloc). */
+  function largeurDuTexte(el: HTMLElement): number {
+    const morceaux = Array.from(el.querySelectorAll("span"), (s) => s.getBoundingClientRect());
+    if (!morceaux.length) return el.getBoundingClientRect().width;
+    return Math.max(...morceaux.map((r) => r.right)) - Math.min(...morceaux.map((r) => r.left));
+  }
+
+  /** Le centre d'une ligne, sa place enregistrée ou mesuré à l'écran. */
+  function centreDeLigne(rang: number, el: HTMLElement, zone: NonNullable<ReturnType<typeof zoneEcran>>): CentreLigne {
+    const l = lignesADessiner()[rang];
+    const place = l ? placeDeLigne(l, rang) : null;
+    if (place) return place;
+    const r = el.getBoundingClientRect();
+    return {
+      x: (r.left + r.width / 2 - zone.left) / zone.width,
+      y: (r.top + r.height / 2 - zone.top) / zone.height,
+    };
+  }
+
+  const borne = (v: number) => Math.min(0.97, Math.max(0.03, v));
+
+  function attraperLigne(e: PointerEvent, rang: number) {
+    if (!textesActifs() || !bloc || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const zone = zoneEcran();
+    if (!zone) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finDuGeste?.();
+    const cible = e.currentTarget as HTMLElement;
+    const boite = cible.getBoundingClientRect();
+    // L'écart entre le pointeur et le centre : la ligne ne saute pas sous le doigt.
+    const ecartX = e.clientX - (boite.left + boite.width / 2);
+    const ecartY = e.clientY - (boite.top + boite.height / 2);
+    const bords = { demiLargeur: largeurDuTexte(cible) / 2 / zone.width, marge: MARGE_DU_TEXTE };
+    const conteneur = bloc;
+    // Les autres lignes se mesurent au premier mouvement, une fois celle-ci
+    // sortie de l'empilement (comme AfficheIA) : les lignes du dessous
+    // remontent alors, et c'est là qu'il faut les voir.
+    let autres: CentreLigne[] | null = null;
+    const mesurerAutres = (): CentreLigne[] => {
+      const trouvees: CentreLigne[] = [];
+      conteneur.querySelectorAll<HTMLElement>("[data-rang-texte]").forEach((el) => {
+        const r = Number(el.dataset.rangTexte);
+        if (r !== rang) trouvees.push(centreDeLigne(r, el, zone));
+      });
+      return trouvees;
+    };
+    const reperes = creerReperes(conteneur);
+    let calage: Calage = { x: null, y: null };
+    const departX = e.clientX;
+    const departY = e.clientY;
+    let aBouge = false;
+    const idPointeur = e.pointerId;
+    const poser = (ev: PointerEvent) => {
+      if (ev.pointerId !== idPointeur) return;
+      if (!aBouge && Math.hypot(ev.clientX - departX, ev.clientY - departY) < 3) return;
+      aBouge = true;
+      autres ??= mesurerAutres();
+      const cale = calerSurLesReperes(
+        {
+          x: borne((ev.clientX - ecartX - zone.left) / zone.width),
+          y: borne((ev.clientY - ecartY - zone.top) / zone.height),
+        },
+        autres,
+        zone.width,
+        zone.height,
+        calage,
+        bords,
+      );
+      calage = cale.calage;
+      reperes.montrer(calage);
+      props.onDeplaceLigne?.(rang, cale.position);
+    };
+    const selectionAvant = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    // Un deuxième doigt posé : c'est un pincement (taille du groupe), pas un
+    // glisser — la ligne reste où elle est.
+    const deuxiemeDoigt = (ev: PointerEvent) => {
+      if (ev.pointerId !== idPointeur) terminer();
+    };
+    const terminer = () => {
+      window.removeEventListener("pointermove", poser);
+      window.removeEventListener("pointerup", terminer);
+      window.removeEventListener("pointercancel", terminer);
+      window.removeEventListener("pointerdown", deuxiemeDoigt, true);
+      document.body.style.userSelect = selectionAvant;
+      reperes.effacer();
+      finDuGeste = null;
+      if (aBouge) avalerLeProchainClic();
+    };
+    // Sur la fenêtre : la ligne change de calque au premier mouvement, son
+    // élément est recréé (voir demarrerGlissement).
+    window.addEventListener("pointermove", poser);
+    window.addEventListener("pointerup", terminer);
+    window.addEventListener("pointercancel", terminer);
+    window.addEventListener("pointerdown", deuxiemeDoigt, true);
+    finDuGeste = terminer;
+  }
+
+  /** Aux flèches, la ligne se déplace aussi (clavier, accessibilité). */
+  function ligneAuClavier(e: KeyboardEvent, rang: number) {
+    if (!textesActifs()) return;
+    const pas: Record<string, [number, number] | undefined> = {
+      ArrowLeft: [-0.01, 0],
+      ArrowRight: [0.01, 0],
+      ArrowUp: [0, -0.01],
+      ArrowDown: [0, 0.01],
+    };
+    const v = pas[e.key];
+    const zone = zoneEcran();
+    const el = e.currentTarget as HTMLElement;
+    if (!v || !zone) return;
+    e.preventDefault();
+    const c = centreDeLigne(rang, el, zone);
+    props.onDeplaceLigne?.(rang, { x: borne(c.x + v[0]), y: borne(c.y + v[1]) });
+  }
+
+  /** Les trois boutons d'alignement (30/11) : la hauteur ne bouge pas. */
+  function alignerLigne(rang: number, cote: "gauche" | "centre" | "droite") {
+    const zone = zoneEcran();
+    const el = bloc?.querySelector<HTMLElement>(`[data-rang-texte="${rang}"]`);
+    if (!zone || !el || texteVide()) return;
+    const c = centreDeLigne(rang, el, zone);
+    const x = xAligne(cote, largeurDuTexte(el) / 2 / zone.width, MARGE_DU_TEXTE);
+    props.onDeplaceLigne?.(rang, { x, y: borne(c.y) });
+  }
+  props.aligneur?.(alignerLigne);
+
+  /** Ce qui rend une ligne attrapable, sur l'un ou l'autre calque. */
+  const poigneeLigne = (rang: () => number) => ({
+    onPointerDown: (e: PointerEvent) => attraperLigne(e, rang()),
+    onKeyDown: (e: KeyboardEvent) => ligneAuClavier(e, rang()),
+  });
+  const stylePoignee = (): JSX.CSSProperties =>
+    textesActifs()
+      ? { "pointer-events": "auto", cursor: "move", "touch-action": "none", "user-select": "none" }
+      : {};
+
   /** Déplacement aux flèches : le glisser-déposer sans souris ni écran tactile. */
   function deplacerAuClavier(
     evenement: KeyboardEvent,
@@ -788,7 +975,11 @@ export function PosterPreview(props: {
                 <Show when={!placeDeLigne(ligne, rang())}>
                 <div
                   data-rang-texte={rang()}
+                  {...poigneeLigne(rang)}
+                  tabindex={textesActifs() ? 0 : undefined}
+                  title={textesActifs() ? m().deplacerLigneAide : undefined}
                   style={{
+                    ...stylePoignee(),
                     "font-family": familleCss(police()),
                     color: props.state.textStyle.color,
                     // Ce qui distingue la ligne de tête, c'est sa TAILLE, et
@@ -861,7 +1052,11 @@ export function PosterPreview(props: {
                   {(place) => (
                     <div
                       data-rang-texte={rang()}
+                      {...poigneeLigne(rang)}
+                      tabindex={textesActifs() ? 0 : undefined}
+                      title={textesActifs() ? m().deplacerLigneAide : undefined}
                       style={{
+                        ...stylePoignee(),
                         position: "absolute",
                         left: `${place().x * 100}%`,
                         top: `${place().y * 100}%`,

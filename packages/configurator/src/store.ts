@@ -367,6 +367,13 @@ export interface ConfiguratorState {
    * au-dessus d'elle. Faux partout ailleurs : le texte s'empile en haut.
    */
   texteEnBas: boolean;
+  /**
+   * Taille du groupe de personnages, 1 = celle de la composition (30/11,
+   * Alexandra : « il peut agrandir ou rétrécir au doigt le groupement de
+   * personnage »). Appliquée par placementsAffiche, au sol ; bornée par
+   * bornesTailleGroupe.
+   */
+  tailleGroupe: number;
 }
 
 const DEFAULT_TEXT_COLOR = COULEUR_TEXTE_DEFAUT; // blanc (charte affiches)
@@ -431,6 +438,7 @@ function emptyState(): ConfiguratorState {
     editingIndex: null,
     motif: null,
     texteEnBas: false,
+    tailleGroupe: 1,
   };
 }
 
@@ -498,6 +506,8 @@ export function stateFromConfig(
   const rangMotif = estMotif ? tous.findIndex((c) => estMotif(c.characterId)) : -1;
   if (rangMotif >= 0) base.motif = tous.splice(rangMotif, 1)[0] ?? null;
   base.characters = tous;
+  // 30/11 : la taille du groupe, pour rouvrir le module comme on l'a laissé.
+  base.tailleGroupe = cfg.tailleGroupe ?? 1;
   return base;
 }
 
@@ -604,9 +614,47 @@ export function bornerPlacement(
  * rien recomposer.
  */
 export function placementsAffiche(
-  state: Pick<ConfiguratorState, "characters" | "view">,
+  state: Pick<ConfiguratorState, "characters" | "view"> &
+    Partial<Pick<ConfiguratorState, "tailleGroupe">>,
   personnage: (id: string | number) => CharacterDTO | undefined,
   /** Voir etalonDeLaVue ; absent, le plus grand de l'affiche en tient lieu. */
+  etalon?: number | null,
+): PlacementPersonnage[] {
+  const places = placementsComposes(state, personnage, etalon);
+  const k = tailleGroupeEffective(state, personnage, etalon);
+  return k === 1 ? places : agrandirAuSol(places, k, state.characters, personnage);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Taille du groupe (30/11)                                                   */
+/* -------------------------------------------------------------------------- */
+/*
+ * 30/11, Alexandra : « quand l'utilisateur a fini sa personnalisation, avant
+ * de valider l'affiche, il peut agrandir ou rétrécir au doigt le groupement
+ * de personnage s'il en a mis un […] mais que ça reste bien bas quand même ».
+ *
+ * Le groupe entier grandit autour du MILIEU DE SES PIEDS : la ligne du sol ne
+ * bouge pas, personne ne s'envole. Le résultat est écrit dans les x/y/scale
+ * de chaque personnage (configFromState) : le panier et le fichier
+ * d'impression, qui relisent ces nombres sans rien recalculer, dessinent donc
+ * exactement ce que la cliente a vu, sans une ligne de plus dans pdf.ts.
+ */
+
+/** Bornes de principe : jamais moins de 70 %, jamais plus de 130 %. */
+export const TAILLE_GROUPE_MIN = 0.7;
+export const TAILLE_GROUPE_MAX = 1.3;
+/** Marge gardée aux bords de l'affiche quand le groupe grandit (feuillure). */
+const MARGE_GROUPE = 0.02;
+/**
+ * Le haut des têtes ne monte jamais au-dessus de cette part de la hauteur :
+ * le texte s'empile en haut de l'affiche, le groupe reste en bas.
+ */
+const HAUT_MAX_GROUPE = 0.42;
+
+/** La composition seule, sans la taille du groupe. */
+function placementsComposes(
+  state: Pick<ConfiguratorState, "characters" | "view">,
+  personnage: (id: string | number) => CharacterDTO | undefined,
   etalon?: number | null,
 ): PlacementPersonnage[] {
   const places = composerPersonnages(
@@ -626,6 +674,105 @@ export function placementsAffiche(
     );
     return { ...auto, x: pose.x, y: pose.y };
   });
+}
+
+/**
+ * L'emprise du groupe aux places `places` : les bords gauche et droit de ses
+ * DESSINS (pas de leurs cadres), le haut de la plus haute tête, et le sol —
+ * la ligne des pieds la plus basse (pieds = y + h/2, cf. PosterPreview et
+ * pdf.ts). `ax` = le milieu des pieds, centre de l'agrandissement.
+ */
+function empriseDuGroupe(
+  places: readonly PlacementPersonnage[],
+  characters: readonly WorkingCharacter[],
+  personnage: (id: string | number) => CharacterDTO | undefined,
+): { gauche: number; droite: number; haut: number; sol: number; ax: number } {
+  let gauche = Infinity;
+  let droite = -Infinity;
+  let haut = Infinity;
+  let sol = -Infinity;
+  places.forEach((p, i) => {
+    const c = characters[i];
+    const base = c ? personnage(c.characterId) : undefined;
+    const largeur = CHAR_BASE_WIDTH * p.scale;
+    const h = hauteurCadre(p.scale);
+    gauche = Math.min(gauche, p.x + ((base?.emprise?.gauche ?? 0.1) - 0.5) * largeur);
+    droite = Math.max(droite, p.x + ((base?.emprise?.droite ?? 0.9) - 0.5) * largeur);
+    // Même formule que hautsDesPersonnages.
+    haut = Math.min(
+      haut,
+      p.y - h / 2 + (1 - (base?.bottomPct ?? 1)) * h + (base?.emprise?.haut ?? 0) * h,
+    );
+    sol = Math.max(sol, p.y + h / 2);
+  });
+  return { gauche, droite, haut, sol, ax: (gauche + droite) / 2 };
+}
+
+/**
+ * Les places du groupe agrandi `k` fois autour du milieu de ses pieds : chaque
+ * point (x, y) va en (ax + k·(x − ax), sol + k·(y − sol)). Les pieds posés
+ * sur le sol y restent ; une rangée de derrière, un peu plus haute, recule
+ * d'autant plus que le groupe grandit, comme sur une photo prise de plus près.
+ */
+function agrandirAuSol(
+  places: readonly PlacementPersonnage[],
+  k: number,
+  characters: readonly WorkingCharacter[],
+  personnage: (id: string | number) => CharacterDTO | undefined,
+): PlacementPersonnage[] {
+  const { ax, sol } = empriseDuGroupe(places, characters, personnage);
+  return places.map((p) => {
+    const pieds = sol + k * (p.y + hauteurCadre(p.scale) / 2 - sol);
+    const scale = p.scale * k;
+    return {
+      x: ax + k * (p.x - ax),
+      y: pieds - hauteurCadre(scale) / 2,
+      scale,
+      plan: p.plan,
+    };
+  });
+}
+
+/**
+ * Jusqu'où la cliente peut rétrécir et agrandir le groupe sur CETTE affiche :
+ * 0,7 à 1,3, et moins haut si le groupe toucherait un bord (marge 2 %) ou
+ * monterait vers le texte (têtes sous HAUT_MAX_GROUPE). Une borne haute
+ * jamais sous 1 : la composition d'origine reste toujours possible.
+ */
+export function bornesTailleGroupe(
+  state: Pick<ConfiguratorState, "characters" | "view">,
+  personnage: (id: string | number) => CharacterDTO | undefined,
+  etalon?: number | null,
+): { min: number; max: number } {
+  if (state.characters.length === 0) return { min: 1, max: 1 };
+  const places = placementsComposes(state, personnage, etalon);
+  const { gauche, droite, haut, sol, ax } = empriseDuGroupe(
+    places,
+    state.characters,
+    personnage,
+  );
+  let max = TAILLE_GROUPE_MAX;
+  if (gauche < ax) max = Math.min(max, (ax - MARGE_GROUPE) / (ax - gauche));
+  if (droite > ax) max = Math.min(max, (1 - MARGE_GROUPE - ax) / (droite - ax));
+  if (haut < sol) max = Math.min(max, (sol - HAUT_MAX_GROUPE) / (sol - haut));
+  return { min: TAILLE_GROUPE_MIN, max: Math.max(1, Math.floor(max * 100) / 100) };
+}
+
+/**
+ * La taille du groupe réellement appliquée : celle de l'état, ramenée dans
+ * les bornes de l'affiche du moment (un personnage ajouté après coup peut
+ * les resserrer), arrondie au centième. 1 sans personnage.
+ */
+export function tailleGroupeEffective(
+  state: Pick<ConfiguratorState, "characters" | "view"> &
+    Partial<Pick<ConfiguratorState, "tailleGroupe">>,
+  personnage: (id: string | number) => CharacterDTO | undefined,
+  etalon?: number | null,
+): number {
+  const voulu = state.tailleGroupe ?? 1;
+  if (voulu === 1 || state.characters.length === 0) return 1;
+  const { min, max } = bornesTailleGroupe(state, personnage, etalon);
+  return Math.round(entre(voulu, min, max) * 100) / 100;
 }
 
 /** Les lignes réellement écrites, dans l'ordre (celles que l'on dessine et enregistre). */
@@ -695,6 +842,7 @@ export function configFromState(
   proportionMotif = 1,
 ): PosterConfig {
   const placement = placementsAffiche(state, personnage, etalon);
+  const tailleGroupe = tailleGroupeEffective(state, personnage, etalon);
   const miseEnPage = miseEnPageDuMotif(state, personnage, placement, proportionMotif);
   // Le motif passe sous tous les personnages : il est dessiné le premier.
   const decalagePlan = state.motif ? 1 : 0;
@@ -759,6 +907,10 @@ export function configFromState(
     frameId: state.frameId,
     texts: { lines: lignesEnregistrees(state, miseEnPage.basDuTexte) },
     characters,
+    // 30/11 : la taille du groupe n'est écrite que si elle a changé — les
+    // x/y/scale ci-dessus la portent déjà ; ce n'est que pour rouvrir le
+    // module. Absente, une affiche garde exactement son JSON d'avant.
+    ...(tailleGroupe !== 1 ? { tailleGroupe } : {}),
   };
 }
 
@@ -787,7 +939,14 @@ function lignesEnregistrees(state: ConfiguratorState, basDuTexte: number): TextB
     // 27/11 : la taille de la ligne n'est écrite que si elle n'est pas
     // « moyen » — une ligne d'avant garde ainsi la même empreinte.
     ...(l.taille && l.taille !== "m" ? { taille: l.taille } : {}),
-    ...(places[rang] ? { x: places[rang]!.x, y: places[rang]!.y } : {}),
+    // 30/11 : une ligne que la cliente a glissée sur l'aperçu part avec SA
+    // place (l'aperçu la préfère aussi à celle du texte en bas : placeDeLigne
+    // dans PosterPreview). Jamais glissée : rien de plus qu'avant.
+    ...(typeof l.x === "number" && typeof l.y === "number"
+      ? { x: l.x, y: l.y }
+      : places[rang]
+        ? { x: places[rang]!.x, y: places[rang]!.y }
+        : {}),
   }));
   // Passage par textesDepuisLignes() : c'est lui qui dit la forme enregistrée,
   // et il borne au passage le nombre de lignes.
