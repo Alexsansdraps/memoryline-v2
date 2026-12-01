@@ -529,7 +529,7 @@ export default function CartIsland(props: {
           <h1 class="text-3xl sm:text-4xl">{tr("stand.titre")}</h1>
           <a
             href={lien(langue, "/affiches")}
-            class="border border-ink px-5 py-3 font-medium hover:bg-ink hover:text-paper transition-colors"
+            class="ml-lien"
           >
             {tr("stand.ajouter")}
           </a>
@@ -542,7 +542,7 @@ export default function CartIsland(props: {
         <div class="space-y-4" aria-busy="true" aria-label={tr("panier.chargement")}>
           <For each={[0, 1]}>
             {() => (
-              <div class="flex gap-4 rounded-2xl border border-ink/10 p-4">
+              <div class="flex gap-4 border-t border-ink/15 py-4">
                 <div class="ml-skeleton h-28 w-20 shrink-0" />
                 <div class="flex-1 space-y-3 py-1">
                   <div class="ml-skeleton h-4 w-2/3" />
@@ -562,7 +562,8 @@ export default function CartIsland(props: {
       </Show>
 
       <Show when={cart() && cart()!.items.length === 0}>
-        <div class="rounded-2xl border border-ink/10 bg-paper-deep/40 p-10 text-center">
+        {/* 01/12 : plus de boîte grise autour du panier vide, un filet. */}
+        <div class="border-t border-ink/15 py-10">
           <p class="text-ink-soft">{tr("panier.vide")}</p>
           <a
             href={lien(langue, "/affiches")}
@@ -599,7 +600,7 @@ export default function CartIsland(props: {
             pour quel montant. Sur mobile, la quantité et le total passent
             sous la description plutôt que de serrer trois colonnes. */}
         <div
-          class={`hidden sm:grid ${COLONNES} ${props.stand ? "md:max-lg:hidden" : ""} gap-4 border-b border-ink/15 pb-3 text-xs uppercase tracking-[0.08em] text-ink-soft`}
+          class={`hidden sm:grid ${COLONNES} ${props.stand ? "md:max-lg:hidden" : ""} gap-4 border-b border-ink/15 pb-3 text-xs text-ink-soft`}
         >
           <span>{tr("panier.produit")}</span>
           <span class="text-center">{tr("panier.quantite")}</span>
@@ -881,7 +882,7 @@ export default function CartIsland(props: {
                 <span>{formatPrice(subtotal(), locale)}</span>
               </div>
               <div class="mt-1 flex items-center justify-between text-sm text-sage">
-                <span>✨ {discount().label}</span>
+                <span>{discount().label}</span>
                 <span>− {formatPrice(discount().amount, locale)}</span>
               </div>
             </Show>

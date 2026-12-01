@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { createSignal, For, Show } from "solid-js";
 import type { BASE_COLOR_SCOPE } from "@memoryline/types";
-import { Button } from "./ui";
+import { Button, TITRE } from "./ui";
 import { createCaleDuBord } from "./Defilement";
 import { CharacterEditor } from "./CharacterEditor";
 import type { MessagesConfigurateur } from "../messages";
@@ -181,7 +181,7 @@ export function StepCharacters(props: {
             ref={brancherCale}
             style={{ "padding-top": `${cale()}px` }}
           >
-            <h3 style={{ "font-weight": "700", "margin-bottom": "10px" }}>
+            <h3 style={{ "font-family": TITRE, "font-weight": "400", "font-size": "22px", "line-height": "1.15", "margin-bottom": "10px" }}>
               {m().personnages}
             </h3>
 
@@ -210,10 +210,10 @@ export function StepCharacters(props: {
                           "align-items": "center",
                           gap: "6px",
                           padding: "6px 8px",
-                          border: "1px solid #e5e7eb",
-                          "border-radius": "6px",
+                          border: "1px solid rgba(27, 26, 24, 0.14)",
+                          "border-radius": "0",
                           "margin-bottom": "6px",
-                          background: "#fff",
+                          background: "#fbf9f5",
                           cursor: rangSaisi() === i() ? "grabbing" : "grab",
                           // Un appui tenu ne sélectionne pas le nom et
                           // n'ouvre pas le menu du téléphone.
@@ -242,7 +242,7 @@ export function StepCharacters(props: {
                           }}
                           style={{
                             cursor: rangSaisi() === i() ? "grabbing" : "grab",
-                            color: "#9ca3af",
+                            color: "rgba(27, 26, 24, 0.62)",
                             "font-size": "15px",
                             "line-height": "1",
                             // « La poignée ⠿ fait 19 px » (recette du 16-17/11,

@@ -2132,9 +2132,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             <button
               type="button"
               onClick={() => allerA(p(), true)}
-              class="inline-flex items-center gap-2 border border-ink/30 px-5 py-2.5 text-sm font-medium transition-colors hover:border-ink"
+              class="ml-lien text-sm"
             >
-              <span aria-hidden="true">←</span>
               {tr("cfg.retour")}
             </button>
           )}
@@ -2144,12 +2143,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             <button
               type="button"
               onClick={() => allerA(s(), true)}
-              class={`inline-flex items-center gap-2 rounded-full border border-ink px-6 py-2.5 text-sm font-medium transition-colors ${
+              class={`inline-flex min-h-[44px] items-center gap-2 border border-ink px-6 py-2.5 text-sm font-medium transition-colors ${
                 enContour() ? "hover:bg-ink hover:text-paper" : "bg-ink text-paper hover:bg-ink/85"
               }`}
             >
               {tr("cfg.continuer")}
-              <span aria-hidden="true">→</span>
             </button>
           )}
         </Show>
@@ -2210,7 +2208,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               placeholder={tr(CLES_LIGNES[rang]!.exemple)}
               onInput={(e) => saisirLigne(rang, e.currentTarget)}
               aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `ml-ia-emoji-${rang}` : undefined}
-              class="mt-1 w-full resize-none border border-ink/20 bg-paper px-3 py-2 text-sm leading-snug focus:border-ink focus:outline-none"
+              class="mt-1 w-full resize-none border-0 border-b border-ink/55 bg-transparent px-0 py-2 text-sm leading-snug focus:border-terracotta focus:outline-none"
             />
             {/* 30/11 : l'emoji que le papier n'aura pas, dit sous la ligne
                 (comme au configurateur). Toujours là, vide le plus souvent :
@@ -2785,7 +2783,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               <button
                 type="button"
                 onClick={fermerComposition}
-                class="mt-5 rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors"
+                class="ml-lien mt-5 text-sm"
               >
                 {tr("cfg.retour")}
               </button>
@@ -3128,7 +3126,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               plus loin. */}
           <div
             ref={rangeeOnglets}
-            class="ml-cfg-etapes mt-1 flex flex-nowrap gap-1.5"
+            class="ml-cfg-etapes mt-1 flex flex-nowrap gap-[22px] border-b border-ink/15"
             role="group"
             aria-label={tr("ia.etapes")}
           >
@@ -3142,8 +3140,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     aria-controls={idEtape(o)}
                     aria-current={vu() ? "step" : undefined}
                     onClick={() => allerA(o, true)}
-                    class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold leading-tight transition-colors ${
-                      vu() ? "bg-ink text-paper" : "bg-ink/10 text-ink hover:bg-ink/15"
+                    class={`ml-cfg-etape -mb-px inline-flex min-h-10 min-w-0 flex-none items-center whitespace-nowrap border-b-2 px-0 py-2 text-[14px] font-medium leading-tight transition-colors ${
+                      vu() ? "border-ink text-ink" : "border-transparent text-ink/70 hover:text-ink"
                     }`}
                   >
                     <span class="min-w-0 overflow-hidden text-ellipsis">
@@ -3439,7 +3437,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   disabled={occupe()}
                   placeholder={tr("ia.precision_exemple")}
                   onInput={(e) => setPrecision(e.currentTarget.value)}
-                  class="mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none disabled:opacity-60"
+                  class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-2 text-sm focus:border-terracotta focus:outline-none disabled:opacity-60"
                 />
               </label>
 
@@ -3469,7 +3467,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                       type="button"
                       disabled={occupe()}
                       onClick={() => (styleManquant() ? rappelerLeStyle() : void lancerGeneration())}
-                      class="rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors disabled:opacity-60"
+                      class="ml-lien text-sm"
                     >
                       {tr("ia.regenerer")}
                     </button>

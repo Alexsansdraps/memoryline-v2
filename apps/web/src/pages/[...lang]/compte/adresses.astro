@@ -81,7 +81,7 @@ const edite = aModifier
   : null;
 
 const champ =
-  "mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none";
+  "mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none";
 
 /*
  * Le pays se choisit dans la liste de la caisse, et part en code (« FR »).
@@ -126,7 +126,7 @@ const paysEdite = edite
   <ul class="mb-10 grid gap-4 sm:grid-cols-2">
     {
       liste.map((a) => (
-        <li class="border border-ink/10 p-5">
+        <li class="border-t border-ink/15 py-5">
           {a.label && <p class="font-semibold">{a.label}</p>}
           <address class="mt-1 text-ink-soft not-italic">
             {[

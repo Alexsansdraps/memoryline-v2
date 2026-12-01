@@ -373,7 +373,7 @@ export function ConfirmationStand(props: {
       {/* Le message que la boutique a demandé : le client sait qu'il a fini,
           et à qui s'adresser. Plus de « nous vous écrirons à… ». */}
       <p class="text-2xl sm:text-3xl">{tr("stand.merci")}</p>
-      <p class="mt-8 text-sm uppercase tracking-[0.08em] text-ink-soft">
+      <p class="mt-8 text-sm text-ink-soft">
         {tr("stand.numero")}
       </p>
       <p class="mt-1 text-5xl font-medium tabular-nums sm:text-6xl">
@@ -394,7 +394,7 @@ export function ConfirmationStand(props: {
           disabled={retour() === "encours"}
           class="inline-flex items-center justify-center border-2 border-ink px-8 py-4 text-lg font-medium transition-colors hover:bg-ink hover:text-paper disabled:opacity-50"
         >
-          ← {tr("stand.revenir")}
+          {tr("stand.revenir")}
         </button>
         <a
           href={avecStand(lien(langue, "/affiches"))}

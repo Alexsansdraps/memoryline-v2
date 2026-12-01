@@ -42,11 +42,11 @@ const nom = await setting("carte_cadeau.nom", tr("carte.titre"), langue);
       />
     </div>
     <div class="px-2 pt-2.5 sm:pt-3">
-      {/* En capitales, comme les noms d'affiches de la boutique. */}
-      <Titre class="ml-vignette-nom text-[13px] uppercase leading-snug group-hover:underline underline-offset-4 lg:text-[14px]">
+      {/* 01/12 : en casse normale, comme le reste (plus de capitales). */}
+      <Titre class="ml-vignette-nom text-[13px] leading-snug group-hover:underline underline-offset-4 lg:text-[14px]">
         {nom}
       </Titre>
-      <p class="mt-1 text-[14px] font-semibold tracking-[0.6px] text-ink-soft sm:text-[15px]">{prix}</p>
+      <p class="mt-1 text-[14px] font-semibold text-ink-soft sm:text-[15px]">{prix}</p>
     </div>
   </a>
 </li>

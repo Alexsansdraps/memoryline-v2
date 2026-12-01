@@ -221,11 +221,6 @@ const promoPrincipale = moinsChere
   ? promotion(moinsChere.priceCents, moinsChere.compareAtCents)
   : null;
 
-const kindLabel =
-  product.kind === "personnalisable"
-    ? tr("genre.personnalisable")
-    : tr("genre.prete_a_imprimer");
-
 /**
  * La nature de l'affiche en toutes lettres : « Affiche personnalisée »,
  * « Affiche prête à imprimer », dans la langue de la page.
@@ -645,21 +640,18 @@ const pageDuLieu =
           « affiche » garde l'ancienne ligne, hors du titre. */}
       {
         natureAuNom ? (
+          /* 01/12 : plus de surtitre rouge en capitales au-dessus du nom
+             (direction « papeterie », validée par Alexandra). La nature
+             reste DANS le titre pour les moteurs de recherche et les
+             lecteurs d'écran (« Affiche personnalisée LYON »), sans se voir. */
           <h1 class="mt-4">
-            <span class="block text-xs uppercase tracking-wide text-terracotta">
-              {natureAuNom}
-            </span>
-            <span class="font-serif mt-1 block text-[30px] leading-tight md:text-4xl">
+            <span class="sr-only">{natureAuNom} </span>
+            <span class="block text-[32px] leading-tight md:text-[42px]">
               {cleanName}
             </span>
           </h1>
         ) : (
-          <Fragment>
-            <p class="mt-4 text-xs uppercase tracking-wide text-terracotta">
-              {kindLabel}
-            </p>
-            <h1 class="font-serif mt-1 text-[30px] leading-tight md:text-4xl">{cleanName}</h1>
-          </Fragment>
+          <h1 class="mt-4 text-[32px] leading-tight md:text-[42px]">{cleanName}</h1>
         )
       }
       {
@@ -668,7 +660,7 @@ const pageDuLieu =
            il est vide, nul ou déjà rattrapé par une baisse de prix. */
         sansPrix ? null : promoPrincipale ? (
           <p class="mt-4 flex flex-wrap items-baseline gap-3">
-            <span class="text-base font-semibold tracking-[1.3px] text-terracotta-deep md:text-lg">
+            <span class="text-base font-semibold text-terracotta-deep md:text-lg">
               {formatPrice(minPrice, locale)}
             </span>
             <s class="text-sm text-ink/45 md:text-base">
@@ -680,7 +672,7 @@ const pageDuLieu =
             </span>
           </p>
         ) : (
-          <p class="mt-4 text-base font-semibold tracking-[1.3px] md:text-lg">
+          <p class="mt-4 text-base font-semibold md:text-lg">
             {formatPrice(minPrice, locale)}
           </p>
         )
@@ -692,7 +684,7 @@ const pageDuLieu =
           configurateur. Ce sont maintenant de vrais boutons, et le format
           choisi arrive déjà coché là-bas. */}
       <div class="mt-6 space-y-2">
-        <p class="text-[13px] font-semibold tracking-[0.4px]" id="titre-format">
+        <p class="text-[13px] font-semibold" id="titre-format">
           {tr("produit.format")}
         </p>
         <div class="flex gap-3" role="radiogroup" aria-labelledby="titre-format">
@@ -917,20 +909,15 @@ const pageDuLieu =
             <VignetteAffiche affiche={v} langue={langue} sizes={sizesGrille(grille)} />
           ))}
         </ul>
-        <p class="mt-8 flex flex-wrap justify-center gap-3 text-center">
+        {/* 01/12 : des liens soulignés, sans cadre ni flèche. */}
+        <p class="mt-8 flex flex-wrap justify-center gap-x-8 gap-y-2 text-center">
           {pageDuLieu && (
-            <a
-              href={pageDuLieu.href}
-              class="inline-block border border-ink/20 px-4 py-2 text-sm hover:border-ink transition-colors"
-            >
-              {pageDuLieu.nom} →
+            <a href={pageDuLieu.href} class="ml-lien text-sm">
+              {pageDuLieu.nom}
             </a>
           )}
-          <a
-            href={pageDesVoisines.href}
-            class="inline-block border border-ink/20 px-4 py-2 text-sm hover:border-ink transition-colors"
-          >
-            {tr("produit.voisines.voir_tout").replace("{rayon}", pageDesVoisines.nom)} →
+          <a href={pageDesVoisines.href} class="ml-lien text-sm">
+            {tr("produit.voisines.voir_tout").replace("{rayon}", pageDesVoisines.nom)}
           </a>
         </p>
       </section>

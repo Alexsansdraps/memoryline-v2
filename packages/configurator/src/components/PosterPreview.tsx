@@ -729,7 +729,9 @@ export function PosterPreview(props: {
         // Un vrai cadre n'a pas les coins arrondis, et la baguette mange sur
         // l'affiche au lieu de s'ajouter autour : c'est ce que fait une
         // bordure en « border-box », comme un passe-partout.
-        "border-radius": props.auMur ? "0" : props.cadre ? "2px" : "8px",
+        // 01/12 : angles droits aussi pour l'affiche seule (habillage
+        // « papeterie ») ; le dessin de l'affiche, lui, ne change pas.
+        "border-radius": props.auMur ? "0" : props.cadre ? "2px" : "0",
         ...(couleurCadre()
           ? {
               border: `${epaisseurCadre()}px solid ${couleurCadre()}`,
@@ -741,7 +743,8 @@ export function PosterPreview(props: {
             }
           : props.auMur
             ? {}
-            : { "box-shadow": "0 1px 4px rgba(0,0,0,.15)" }),
+            : // 01/12 : une ombre de papier posé, la seule du site.
+              { "box-shadow": "0 1px 2px rgba(0,0,0,.12), 0 8px 24px rgba(40,30,20,.14)" }),
       }}
     >
       {/* Couche fond, en deux temps : la version légère d'abord, la nette

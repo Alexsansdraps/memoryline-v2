@@ -16,27 +16,56 @@
    navigateur), voyait le texte passer de l'une à l'autre et toute la page
    se remettre en page (Alexandra, vidéo du 18/11). Le nom à nous empêche
    qu'une autre « Inter » s'en mêle. */
+/* 01/12 — direction « papeterie » validée par Alexandra (« c bien le
+   nouveau », après la planche avant/après) : un papier chaud au lieu du blanc
+   pur et du gris, une encre un peu plus chaude, et les titres H1/H2 en DM
+   Serif Display (--font-titre), police déjà servie par le site. Le corps
+   reste en Inter. Contrastes sur le papier : encre 16,9:1, encre douce
+   6,9:1, rouge 8,0:1 (AA, et AAA pour l'encre et le rouge). */
 @theme {
   --font-serif: "ML Inter", system-ui, sans-serif;
   --font-sans: "ML Inter", system-ui, sans-serif;
+  --font-titre: "DM Serif Display", Georgia, serif;
 
-  --color-paper: #ffffff;
-  --color-paper-deep: #f3f3f3;
-  --color-ink: #121212;
-  --color-ink-soft: rgba(18, 18, 18, 0.75);
+  --color-paper: #fbf9f5;
+  --color-paper-deep: #f2eee7;
+  --color-ink: #1b1a18;
+  --color-ink-soft: rgba(27, 26, 24, 0.75);
   --color-terracotta: #9c1616;
   --color-terracotta-deep: #7d1111;
   --color-sage: #6b7a5e;
 }
 
-/* Titres : Inter, poids normal, très légèrement espacés — la signature
-   typographique de memoryline.fr, où rien n'est en gras sauf la navigation. */
+/* Titres (01/12) : H1 et H2 en DM Serif Display, poids normal, sans
+   espacement de lettres ; H3 et H4 restent en Inter, non espacés. Les petits
+   H2 de rubrique (pied de page, intitulés en text-sm / text-base) gardent
+   l'Inter : un serif à 14 px ressemblerait à une faute. Avant : Inter 400
+   espacé de 0,6 px partout, la signature de memoryline.fr, jugée trop
+   « générique » le 01/12. */
 h1,
 h2,
 h3,
 h4 {
   font-weight: 400;
-  letter-spacing: 0.6px;
+  letter-spacing: 0;
+}
+h1,
+h2 {
+  font-family: var(--font-titre);
+}
+footer h2,
+h2.text-xs,
+h2.text-sm,
+h2.text-base {
+  font-family: var(--font-sans);
+}
+main h1 {
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.1;
+}
+main :is(h2.text-xl, h2.text-2xl, h2.text-3xl) {
+  font-size: clamp(24px, 2.6vw, 34px);
+  line-height: 1.15;
 }
 
 /* Exception : le nom d'une affiche sous sa vignette, en semi-gras et en
@@ -48,6 +77,11 @@ h4 {
 .ml-vignette-nom,
 .ml-intertitre-fiche {
   font-weight: 600;
+}
+/* 01/12 : le nom sous la vignette, en casse normale, 15 px, poids moyen. */
+.ml-vignette-nom {
+  font-weight: 500;
+  font-size: 15px;
 }
 
 /* La description d'une affiche, sur sa fiche, dans la typographie du corps de
@@ -118,6 +152,46 @@ h4 {
 .rounded-full {
   border-radius: 0;
 }
+/* Pas d'ombres portées non plus (01/12, direction « papeterie ») : la seule
+   ombre du site est celle de l'affiche, posée comme une feuille de papier
+   (PosterPreview du configurateur). On vide la seule ombre des classes
+   Tailwind, sans toucher aux anneaux (ring-*) qui partagent la propriété. */
+.shadow,
+.shadow-sm,
+.shadow-md,
+.shadow-lg,
+.shadow-xl,
+.shadow-2xl {
+  --tw-shadow: 0 0 #0000;
+}
+
+/* Le lien d'action (01/12) : une action secondaire n'est plus un bouton à
+   contour, mais un lien souligné, à l'encre. 44 px de haut pour le doigt
+   (tablette du stand), un contour net au clavier. */
+.ml-lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 44px;
+  color: var(--color-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+  cursor: pointer;
+}
+.ml-lien:hover {
+  text-decoration-thickness: 2px;
+}
+.ml-lien:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 3px;
+}
+.ml-lien:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Deux exceptions : la pastille du panier et les pastilles de couleur, qui
    ne veulent rien dire si elles ne sont pas rondes. */
 .ml-panier-pastille,
@@ -297,7 +371,7 @@ h4 {
     var(--color-paper-deep) 100%
   );
   background-size: 200% 100%;
-  border-radius: 10px;
+  border-radius: 0;
   animation: ml-pulse 1.4s ease-in-out infinite;
 }
 
@@ -374,7 +448,6 @@ h4 {
   background: var(--color-ink);
   color: var(--color-paper);
   font-weight: 600;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
 }
 @media (prefers-reduced-motion: no-preference) {
   .ml-attente-voile {
@@ -497,6 +570,13 @@ html {
   .ml-cfg-root > div:first-child {
     position: static !important;
   }
+  /* 01/12 : empilés, le panneau se sépare de l'aperçu par un filet
+     horizontal, et non plus vertical. */
+  .ml-cfg-panel {
+    border-left: 0 !important;
+    border-top: 1px solid rgba(27, 26, 24, 0.14) !important;
+    padding: 14px 0 0 !important;
+  }
 }
 
 /* Empêche l'aperçu de déborder horizontalement sur petits écrans. */
@@ -519,11 +599,11 @@ html {
 }
 @media (max-width: 480px) {
   .ml-cfg-etapes {
-    gap: 5px !important;
+    gap: 14px !important;
   }
   .ml-cfg-etape {
-    font-size: 12px !important;
-    padding: 6px 8px !important;
+    font-size: 13px !important;
+    padding: 6px 0 !important;
   }
 }
 /* Quatre étapes (l'affiche à motifs du stand, 28/11 : « 1. Motif et fond »,
@@ -538,7 +618,7 @@ html {
 @media (max-width: 480px), (min-width: 769px) and (max-width: 840px) {
   .ml-cfg-etapes-quatre .ml-cfg-etape:not([aria-current="step"]) {
     flex: 0 0 auto !important;
-    padding: 6px 13px !important;
+    padding: 6px 2px !important;
   }
   .ml-cfg-etapes-quatre .ml-cfg-etape:not([aria-current="step"]) .ml-cfg-etape-nom {
     position: absolute;
@@ -554,11 +634,11 @@ html {
    serrent leurs bords. */
 @media (max-width: 359px) {
   .ml-cfg-etapes {
-    gap: 4px !important;
+    gap: 10px !important;
   }
   .ml-cfg-etape {
-    font-size: 11px !important;
-    padding: 6px 5px !important;
+    font-size: 12px !important;
+    padding: 6px 0 !important;
   }
 }
 
@@ -580,15 +660,16 @@ html {
   -webkit-overflow-scrolling: touch;
 }
 
+/* 01/12 : une feuille à angles droits, sans grosse ombre portée — le voile
+   sombre suffit à la détacher de la page. Le titre en DM Serif Display. */
 .ml-modal-panel {
   background: var(--color-paper);
-  border-radius: 16px;
+  border-radius: 0;
   width: 100%;
   max-width: 1040px;
   max-height: 92vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
   overflow: hidden;
 }
 
@@ -597,9 +678,15 @@ html {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px;
-  border-bottom: 1px solid rgba(32, 33, 31, 0.1);
+  padding: 14px 20px 14px 28px;
+  border-bottom: 1px solid rgba(27, 26, 24, 0.14);
   flex: 0 0 auto;
+}
+.ml-modal-head h2 {
+  font-family: var(--font-titre);
+  font-weight: 400;
+  font-size: 24px;
+  letter-spacing: 0;
 }
 
 /* Le titre et la pilule « Tuto », loin de la croix. Côte à côte tant qu'ils
@@ -614,15 +701,16 @@ html {
   min-width: 0;
 }
 
+/* 01/12 : une croix simple, sans rond gris derrière ; la cible garde 44 px. */
 .ml-modal-close {
   appearance: none;
   border: none;
-  background: var(--color-paper-deep);
+  background: transparent;
   color: var(--color-ink);
-  width: 38px;
-  height: 38px;
-  border-radius: 9999px;
-  font-size: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+  font-size: 22px;
   line-height: 1;
   cursor: pointer;
   flex: 0 0 auto;
@@ -631,7 +719,11 @@ html {
   margin-left: auto;
 }
 .ml-modal-close:hover {
-  background: #e2d9c8;
+  color: var(--color-terracotta);
+}
+.ml-modal-close:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
 }
 
 .ml-modal-body {
@@ -737,13 +829,13 @@ html {
 /* La pastille de l'invitation est un bouton : l'appui doit se voir au doigt,
    le focus au clavier — comme les boutons des listes qui défilent. */
 .ml-cfg-invite-bouton:hover {
-  background: #f3f4f6 !important;
+  background: var(--color-paper-deep) !important;
 }
 .ml-cfg-invite-bouton:active {
-  background: #e5e7eb !important;
+  background: #e8e3da !important;
 }
 .ml-cfg-invite-bouton:focus-visible {
-  outline: 3px solid #4f46e5;
+  outline: 3px solid var(--color-ink);
   outline-offset: 2px;
 }
 
@@ -791,7 +883,8 @@ html {
   height: 32px;
   padding: 0 12px 0 4px;
   border: 1.5px solid var(--color-terracotta);
-  border-radius: 9999px;
+  /* 01/12 : angles droits, comme tout l'habillage. */
+  border-radius: 0;
   background: var(--color-paper);
   color: var(--color-terracotta);
   font: inherit;
@@ -880,7 +973,7 @@ html {
   aspect-ratio: 16 / 9;
   max-height: 84vh;
   background: #000;
-  border-radius: 12px;
+  border-radius: 0;
   overflow: hidden;
   outline: none;
 }
@@ -891,10 +984,10 @@ html {
   z-index: 1;
   appearance: none;
   border: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.92);
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+  background: rgba(251, 249, 245, 0.92);
   color: var(--color-ink);
   font-size: 16px;
   line-height: 1;
@@ -965,11 +1058,16 @@ html {
  * sombre que le texte : le gris clair par défaut du navigateur la faisait
  * disparaître.
  * ------------------------------------------------------------------------ */
+/* 01/12 : plus de boîte bleue — une ligne d'écriture de 2 px à l'encre, qui
+   passe au rouge quand on y écrit. Le champ reste repérable (la loupe, le
+   trait épais, l'indication en gras) sans cadre d'interface. */
 .ml-recherche {
-  border: 2px solid #1352ac;
+  border: 0 !important;
+  border-bottom: 2px solid var(--color-ink) !important;
+  background: transparent !important;
 }
 .ml-recherche:focus-within {
-  box-shadow: 0 0 0 3px rgba(19, 82, 172, 0.2);
+  border-bottom-color: var(--color-terracotta) !important;
 }
 .ml-recherche-champ {
   font-weight: 700;
@@ -1096,8 +1194,9 @@ label:is(.bg-ink, [class~="hover:bg-ink"]):has(input:focus-visible) {
  * boutons d'action, « Ajouter au panier » en tête : on ne savait plus si l'on
  * regardait un choix fait ou un bouton à presser. Le choix fait porte
  * maintenant UN cadre rouge de 2 px (le second pixel en ombre intérieure :
- * rien ne bouge) sur un fond à peine gris, et une COCHE rouge à cheval sur
- * son coin. Il y avait d'abord un cadre noir, un trait blanc et un liseré
+ * rien ne bouge), sur le fond du papier. La COCHE rouge qui chevauchait son
+ * coin est partie le 01/12 (direction « papeterie » validée par Alexandra :
+ * un badge d'appli, pas une case de papeterie) ; le cadre rouge suffit. Il y avait d'abord un cadre noir, un trait blanc et un liseré
  * rouge autour : un double encadré, jugé laid (retour du 6/10). Le survol ne
  * fait que foncer le contour en gris (`hover:border-ink/45`) : il ne peut
  * plus passer pour un choix.
@@ -1117,24 +1216,9 @@ label:is(.bg-ink, [class~="hover:bg-ink"]):has(input:focus-visible) {
 }
 .ml-choix:is([aria-checked="true"], [aria-pressed="true"]) {
   border-color: var(--color-terracotta);
-  background-color: var(--color-paper-deep);
+  background-color: transparent;
   color: var(--color-ink);
   box-shadow: inset 0 0 0 1px var(--color-terracotta);
-}
-.ml-choix:is([aria-checked="true"], [aria-pressed="true"])::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  top: -8px;
-  right: -8px;
-  width: 18px;
-  height: 18px;
-  background: var(--color-terracotta)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolyline points='5 10.5 8.5 14 15 6.5' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / 14px no-repeat;
-  /* Un trait blanc autour de la coche : elle se détache du liseré rouge
-     qu'elle chevauche. */
-  box-shadow: 0 0 0 2px var(--color-paper);
 }
 /* Dans la personnalisation, le module pose ses bordures en style en ligne
    (en violet, de 1 px, puis 2 px une fois choisi) : ces règles-là doivent
@@ -1145,23 +1229,7 @@ label:is(.bg-ink, [class~="hover:bg-ink"]):has(input:focus-visible) {
 }
 .ml-cfg-root .ml-choix:is([aria-checked="true"], [aria-pressed="true"]) {
   border-color: var(--color-terracotta) !important;
-  background-color: var(--color-paper-deep) !important;
-}
-/* Le rail des cadres défile de côté, et un défilement rogne tout ce qui
-   dépasse : là, la coche se loge À L'INTÉRIEUR de la case, dans sa marge de
-   16 px. Le cadre, lui, est déjà dedans. */
-.ml-cfg-rail .ml-choix:is([aria-checked="true"], [aria-pressed="true"])::after {
-  top: 7px;
-  right: 7px;
-  box-shadow: none;
-}
-/* Une case qui rogne elle-même son contenu (une image aux coins arrondis, les
-   fonds de la personnalisation) : la coche se loge dans son coin, sans quoi
-   elle serait coupée. Le liseré, lui, est une ombre de la case : rien ne le
-   rogne. */
-.ml-choix-dedans:is([aria-checked="true"], [aria-pressed="true"])::after {
-  top: 4px;
-  right: 4px;
+  background-color: transparent !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -1283,8 +1351,8 @@ body:has(.ml-stand-fin) > footer {
        sa colonne, et passait au bord de l'aperçu pendant qu'on descendait.
        Invisibles, elles le recouvrent. */
     box-shadow:
-      -6px 0 0 #fafafa,
-      6px 0 0 #fafafa;
+      -6px 0 0 var(--color-paper),
+      6px 0 0 var(--color-paper);
   }
   /* Le bandeau colle au bord intérieur de la marge de la fenêtre : dans ces
      14 px au-dessus de lui, les choix défilaient encore, coupés en deux. Une
@@ -1295,8 +1363,8 @@ body:has(.ml-stand-fin) > footer {
   .ml-modal-body .ml-cfg-perso-col {
     box-shadow:
       0 calc(-1 * var(--ml-modal-marge) - 1px) 0 var(--color-paper),
-      -6px 0 0 #fafafa,
-      6px 0 0 #fafafa;
+      -6px 0 0 var(--color-paper),
+      6px 0 0 var(--color-paper);
   }
   .ml-cfg-perso-apercu {
     height: 22vh;
@@ -1314,7 +1382,8 @@ body:has(.ml-stand-fin) > footer {
  * ------------------------------------------------------------------------ */
 .ml-cfg-categories {
   display: flex;
-  gap: 6px;
+  /* 01/12 : des onglets texte soulignés, espacés comme des mots. */
+  gap: 18px;
   overflow-x: auto;
   padding: 2px 0 8px;
   -webkit-overflow-scrolling: touch;
@@ -1385,13 +1454,13 @@ body:has(.ml-stand-fin) > footer {
   -webkit-tap-highlight-color: transparent;
 }
 .ml-defil-btn:not(:disabled):hover {
-  background: #f3f4f6 !important;
+  background: var(--color-paper-deep) !important;
 }
 .ml-defil-btn:not(:disabled):active {
-  background: #e5e7eb !important;
+  background: #e8e3da !important;
 }
 .ml-defil-btn:focus-visible {
-  outline: 3px solid #4f46e5;
+  outline: 3px solid var(--color-ink);
   outline-offset: 2px;
 }
 /* Sur un téléphone, 44 px cerclés de noir de chaque côté mangeaient la
@@ -1457,21 +1526,29 @@ body:has(.ml-stand-fin) > footer {
 .ml-langues {
   position: relative;
 }
+/* 01/12 : plus de pilule autour de « FR » — un mot, souligné au survol. */
 .ml-langues-bouton {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 1px solid rgba(32, 33, 31, 0.2);
-  border-radius: 9999px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   font-size: 13px;
-  padding: 5px 10px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 5px 4px;
   cursor: pointer;
+  text-underline-offset: 4px;
 }
 .ml-langues-bouton:hover {
-  border-color: var(--color-ink);
+  text-decoration: underline;
+}
+.ml-langues-bouton:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
 }
 .ml-langues-liste {
   position: absolute;
@@ -1483,9 +1560,8 @@ body:has(.ml-stand-fin) > footer {
   padding: 4px;
   list-style: none;
   background: var(--color-paper);
-  border: 1px solid rgba(32, 33, 31, 0.15);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(27, 26, 24, 0.14);
+  border-radius: 0;
   display: none;
 }
 .ml-langues:hover .ml-langues-liste,
@@ -1495,7 +1571,7 @@ body:has(.ml-stand-fin) > footer {
 .ml-langues-liste a {
   display: block;
   padding: 7px 10px;
-  border-radius: 6px;
+  border-radius: 0;
   font-size: 14px;
   text-decoration: none;
   color: inherit;
@@ -1521,7 +1597,8 @@ body:has(.ml-stand-fin) > footer {
   flex-wrap: wrap;
   gap: 10px;
   overflow-x: auto;
-  padding: 10px 12px 6px 4px;
+  /* 01/12 : la coche est partie ; il ne reste que le liseré, dans la case. */
+  padding: 4px 4px 6px 4px;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -1846,7 +1923,7 @@ html[data-stand="1"] .ml-modal-panel {
   width: 132px;
   height: 3px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 0;
   background: rgba(18, 18, 18, 0.08);
 }
 .ml-accueil-barre > span {
@@ -1855,7 +1932,7 @@ html[data-stand="1"] .ml-modal-panel {
   bottom: 0;
   left: 0;
   width: 40%;
-  border-radius: 3px;
+  border-radius: 0;
   background: var(--color-terracotta);
   animation: ml-file 1.1s ease-in-out infinite;
 }

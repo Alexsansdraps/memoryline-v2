@@ -61,7 +61,8 @@ export default function Newsletter(props: {
 
   return (
     <form onSubmit={envoyer} class="mx-auto mt-6 max-w-md">
-      <div class="flex items-stretch border border-ink/30 focus-within:border-ink transition-colors">
+      {/* 01/12 : une ligne d'écriture, pas une boîte (direction « papeterie »). */}
+      <div class="flex items-stretch border-b border-ink focus-within:border-terracotta transition-colors">
         <label class="sr-only" for="ml-newsletter">
           {tr("email")}
         </label>
@@ -76,7 +77,7 @@ export default function Newsletter(props: {
           }}
           placeholder={tr("email")}
           autocomplete="email"
-          class="min-w-0 flex-1 bg-transparent px-4 py-3 outline-none"
+          class="min-w-0 flex-1 bg-transparent px-0 py-3 outline-none"
         />
         <button
           type="submit"

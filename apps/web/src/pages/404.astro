@@ -70,14 +70,14 @@ const cheminDemande = Astro.originPathname.replace(/(.)\/+$/, "$1");
   <section
     class="mx-auto flex max-w-[720px] flex-col items-start px-6 pt-20 pb-24 lg:px-12"
   >
-    <p class="text-sm uppercase tracking-wide text-terracotta">{statut}</p>
+    <p class="text-sm text-terracotta">{statut}</p>
     <h1 class="mt-2 text-3xl sm:text-4xl">{titre}</h1>
     <p class="mt-4 text-ink-soft">{indisponible ? tr("503.texte") : tr("404.texte")}</p>
 
     {/* Deux portes de sortie, pas une liste : le catalogue pour qui flâne,
         la recherche pour qui cherchait quelque chose de précis — et c'est
         précisément le cas de qui atterrit ici. */}
-    <div class="mt-8 flex flex-wrap gap-3">
+    <div class="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3">
       <a
         href={lien(langue, "/affiches")}
         class="bg-ink px-5 py-2.5 text-paper hover:bg-ink/85 transition-colors"
@@ -85,7 +85,7 @@ const cheminDemande = Astro.originPathname.replace(/(.)\/+$/, "$1");
       >
       <a
         href={lien(langue, "/recherche")}
-        class="border border-ink/20 px-5 py-2.5 hover:border-ink transition-colors"
+        class="ml-lien"
         >{tr("404.recherche")}</a
       >
     </div>

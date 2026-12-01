@@ -1492,7 +1492,7 @@ export default function CheckoutIsland(props: {
 
   /** L'écran du retour, tant qu'il n'y a ni « Merci » ni caisse à montrer. */
   const ecranRetour = () => (
-    <div class="rounded-2xl border border-ink/10 bg-paper-deep/40 p-8 text-center">
+    <div class="border-t border-ink/15 py-8 text-center">
       <Show when={retour() === "verif"}>
         <p role="status" class="text-ink-soft">
           <span class="ml-spinner mr-2" aria-hidden="true" />
@@ -1826,7 +1826,7 @@ export default function CheckoutIsland(props: {
         </div>
       </Show>
       <Show when={cart() && cart()!.items.length === 0}>
-        <div class="rounded-2xl border border-ink/10 bg-paper-deep/40 p-8 text-center">
+        <div class="border-t border-ink/15 py-8 text-center">
           <p class="text-ink-soft">{tr("panier.vide")}</p>
           <a
             href={lien(langue, "/affiches")}
@@ -1870,7 +1870,7 @@ export default function CheckoutIsland(props: {
                     value={prenom()}
                     onInput={(e) => setPrenom(e.currentTarget.value)}
                     autocomplete="given-name"
-                    class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                    class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                     placeholder="Camille"
                   />
                 </label>
@@ -1882,7 +1882,7 @@ export default function CheckoutIsland(props: {
                     value={nomFamille()}
                     onInput={(e) => setNomFamille(e.currentTarget.value)}
                     autocomplete="family-name"
-                    class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                    class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                     placeholder="Durand"
                   />
                 </label>
@@ -1895,7 +1895,7 @@ export default function CheckoutIsland(props: {
                   value={email()}
                   readOnly={Boolean(props.compte)}
                   onInput={(e) => setEmail(e.currentTarget.value)}
-                  class={`mt-1 w-full rounded-lg border border-ink/20 px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60 ${
+                  class={`mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60 ${
                     props.compte ? "bg-paper-deep text-ink-soft" : "bg-paper"
                   }`}
                   placeholder="camille@example.com"
@@ -1932,7 +1932,7 @@ export default function CheckoutIsland(props: {
                           onInput={(e) => majDestinataire(it.id, "email", e.currentTarget.value)}
                           placeholder={email()}
                           maxlength="200"
-                          class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                          class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                         />
                         <span class="mt-1 block text-xs text-ink-soft">{tr("caisse.cartes.email_aide")}</span>
                       </label>
@@ -1943,7 +1943,7 @@ export default function CheckoutIsland(props: {
                           value={destinataire(it.id).prenom}
                           onInput={(e) => majDestinataire(it.id, "prenom", e.currentTarget.value)}
                           maxlength="60"
-                          class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                          class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                         />
                       </label>
                       <label class="block">
@@ -1953,7 +1953,7 @@ export default function CheckoutIsland(props: {
                           value={destinataire(it.id).message}
                           onInput={(e) => majDestinataire(it.id, "message", e.currentTarget.value)}
                           maxlength="300"
-                          class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                          class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                         />
                       </label>
                     </div>
@@ -1980,7 +1980,7 @@ export default function CheckoutIsland(props: {
                 <select
                   value={pays()}
                   onChange={(e) => setPays(e.currentTarget.value)}
-                  class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                  class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                 >
                   <For each={PAYS}>
                     {(code) => <option value={code}>{nomPays(code)}</option>}
@@ -2388,7 +2388,7 @@ export default function CheckoutIsland(props: {
                       onInput={(e) =>
                         setAdresse({ ...adresse(), line1: e.currentTarget.value })
                       }
-                      class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                      class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                       placeholder={tr("livraison.adresse_exemple")}
                     />
                   </label>
@@ -2402,7 +2402,7 @@ export default function CheckoutIsland(props: {
                       onInput={(e) =>
                         setAdresse({ ...adresse(), line2: e.currentTarget.value })
                       }
-                      class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                      class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                       placeholder={tr("livraison.complement_exemple")}
                     />
                   </label>
@@ -2421,7 +2421,7 @@ export default function CheckoutIsland(props: {
                             postalCode: e.currentTarget.value,
                           })
                         }
-                        class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                        class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                         placeholder="80350"
                       />
                     </label>
@@ -2435,7 +2435,7 @@ export default function CheckoutIsland(props: {
                         onInput={(e) =>
                           setAdresse({ ...adresse(), city: e.currentTarget.value })
                         }
-                        class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                        class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                         placeholder="Mers-les-Bains"
                       />
                     </label>
@@ -2462,7 +2462,7 @@ export default function CheckoutIsland(props: {
                       onInput={(e) =>
                         setAdresse({ ...adresse(), phone: e.currentTarget.value })
                       }
-                      class="mt-1 w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                      class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                       placeholder="06 12 34 56 78"
                     />
                   </label>
@@ -2521,7 +2521,7 @@ export default function CheckoutIsland(props: {
                         // Le temps d'un clic sur une suggestion avant de fermer
                         // la liste : sinon elle disparaît sous le doigt.
                         onBlur={() => setTimeout(() => setSuggestions([]), 150)}
-                        class="w-full rounded-lg border border-ink/20 bg-paper px-4 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                        class="w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                         placeholder={
                           adressesConnues()
                             ? tr("livraison.adresse_recherche")
@@ -2898,7 +2898,7 @@ export default function CheckoutIsland(props: {
           </div>
 
           {/* Récapitulatif */}
-          <aside class="rounded-2xl border border-ink/10 bg-paper-deep/40 p-6 lg:sticky lg:top-24">
+          <aside class="border-t border-ink/15 pt-6 lg:sticky lg:top-24">
             <h2 class="text-xl mb-4">{tr("commande.recapitulatif")}</h2>
             <Show when={cadresRetires()}>
               <p
@@ -3143,7 +3143,7 @@ export default function CheckoutIsland(props: {
                 <span>{formatPrice(subtotal(), locale)}</span>
               </div>
               <div class="mt-1 flex justify-between text-sm text-sage">
-                <span>✨ {libelleRemise()}</span>
+                <span>{libelleRemise()}</span>
                 <span>− {formatPrice(discount(), locale)}</span>
               </div>
             </Show>
@@ -3242,12 +3242,12 @@ export default function CheckoutIsland(props: {
                   autocapitalize="characters"
                   spellcheck={false}
                   disabled={phase() === "pay" || submitting()}
-                  class="min-w-0 flex-1 rounded-lg border border-ink/20 bg-paper px-3 py-2 text-sm outline-none focus:border-ink disabled:opacity-60"
+                  class="min-w-0 flex-1 border-0 border-b border-ink/55 bg-transparent px-0 py-2 text-sm outline-none focus:border-terracotta disabled:opacity-60"
                 />
                 <button
                   type="submit"
                   disabled={codeEnvoi() || !codeSaisi().trim() || phase() === "pay" || submitting()}
-                  class="rounded-lg border border-ink px-3 py-2 text-sm font-medium hover:bg-ink hover:text-paper disabled:opacity-40 transition-colors"
+                  class="ml-lien px-2 text-sm disabled:opacity-40"
                 >
                   {tr("caisse.code.appliquer")}
                 </button>

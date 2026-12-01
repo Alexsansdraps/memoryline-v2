@@ -76,7 +76,7 @@ if (session.etat === "connecte") {
 
   {
     !erreur && liste.length === 0 && (
-      <div class="border border-ink/10 bg-paper-deep/40 px-6 py-10 text-center">
+      <div class="border-t border-ink/15 py-10">
         <p class="text-ink-soft">{tr("compte.commandes.vide")}</p>
         <a
           href={lien(langue, "/affiches")}
@@ -91,7 +91,7 @@ if (session.etat === "connecte") {
   <ul class="space-y-4">
     {
       liste.map((c) => (
-        <li class="border border-ink/10 p-5">
+        <li class="border-t border-ink/15 py-5">
           <div class="flex flex-wrap items-baseline justify-between gap-3">
             <a
               href={lien(langue, `/compte/commande/${c.id}`)}

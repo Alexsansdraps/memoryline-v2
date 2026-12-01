@@ -194,7 +194,7 @@ export default function ComposerPersonnages(props: ComposerPersonnagesProps): JS
             <button
               type="button"
               onClick={() => props.onRetour()}
-              class="mt-5 rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors"
+              class="ml-lien mt-5 text-sm"
             >
               {tr("cfg.retour")}
             </button>

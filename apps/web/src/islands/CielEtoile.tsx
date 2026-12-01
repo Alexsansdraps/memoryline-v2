@@ -722,7 +722,9 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
     location.href = `${props.adresseAffiche}?creation=${encodeURIComponent(c.publicId)}`;
   }
 
-  const champ = "mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-base";
+  // 01/12 : une ligne d’écriture, pas une boîte (direction « papeterie »).
+  const champ =
+    "mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-2 text-base focus:border-terracotta focus:outline-none";
 
   return (
     <div class={props.onCree ? "" : "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"}>

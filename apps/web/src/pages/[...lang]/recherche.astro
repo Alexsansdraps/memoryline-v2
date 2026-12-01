@@ -231,13 +231,13 @@ const titre = assezLong
             <a
               href={precedente}
               rel="prev"
-              class="border border-ink/20 px-4 py-2 hover:border-ink transition-colors"
+              class="ml-lien"
             >
-              ← {tr("catalogue.precedente")}
+              {tr("catalogue.precedente")}
             </a>
           ) : (
-            <span class="border border-ink/10 px-4 py-2 text-ink/30">
-              ← {tr("catalogue.precedente")}
+            <span class="inline-flex min-h-[44px] items-center text-ink/40">
+              {tr("catalogue.precedente")}
             </span>
           )}
           <span class="text-ink-soft">
@@ -248,13 +248,13 @@ const titre = assezLong
             <a
               href={suivante}
               rel="next"
-              class="border border-ink/20 px-4 py-2 hover:border-ink transition-colors"
+              class="ml-lien"
             >
-              {tr("catalogue.suivante")} →
+              {tr("catalogue.suivante")}
             </a>
           ) : (
-            <span class="border border-ink/10 px-4 py-2 text-ink/30">
-              {tr("catalogue.suivante")} →
+            <span class="inline-flex min-h-[44px] items-center text-ink/40">
+              {tr("catalogue.suivante")}
             </span>
           )}
         </nav>

@@ -179,8 +179,9 @@ export function AideTailleGroupe(props: { messages: MessagesConfigurateur }): JS
         "align-items": "center",
         gap: "8px",
         padding: "6px 12px 6px 8px",
-        "border-radius": "999px",
-        background: "rgba(17, 24, 39, 0.82)",
+        // 01/12 : angles droits, l'encre de l'habillage.
+        "border-radius": "0",
+        background: "rgba(27, 26, 24, 0.86)",
         color: "#fff",
         "font-size": "13px",
         "line-height": "1.25",
@@ -225,10 +226,10 @@ export function CurseurTailleGroupe(props: {
         width: "32px",
         height: "32px",
         "flex-shrink": "0",
-        border: "1px solid #d1d5db",
-        "border-radius": "8px",
-        background: "#fff",
-        color: "#1f2937",
+        border: "1px solid rgba(27, 26, 24, 0.22)",
+        "border-radius": "0",
+        background: "#fbf9f5",
+        color: "#1b1a18",
         "font-size": "18px",
         "line-height": "1",
         cursor: "pointer",
@@ -239,7 +240,7 @@ export function CurseurTailleGroupe(props: {
   );
   return (
     <div class="ml-cfg-taille-groupe" style={{ "margin-top": "10px" }}>
-      <div style={{ "font-size": "13px", "font-weight": "600", color: "#374151", "margin-bottom": "4px" }}>
+      <div style={{ "font-size": "13px", "font-weight": "600", color: "#1b1a18", "margin-bottom": "4px" }}>
         {props.messages.tailleGroupe}
       </div>
       <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
@@ -252,7 +253,7 @@ export function CurseurTailleGroupe(props: {
           step="0.01"
           value={props.valeur}
           onInput={(e) => props.onChange(Number(e.currentTarget.value))}
-          style={{ flex: "1", "min-width": "0", "accent-color": "#4f46e5" }}
+          style={{ flex: "1", "min-width": "0", "accent-color": "#9c1616" }}
         />
         {bouton(1)}
       </div>

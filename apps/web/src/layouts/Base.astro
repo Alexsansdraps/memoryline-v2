@@ -470,6 +470,9 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
         système puis de changer (18/11). Le seul fichier dont chaque page a
         besoin ; le latin étendu et l'italique viennent s'ils servent. */}
     <link rel="preload" href="/fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    {/* 01/12 : la police des titres (H1, H2), demandée tout de suite elle
+        aussi — le titre attend sa police (font-display: block). */}
+    <link rel="preload" href="/fonts/DMSerifDisplay-Regular.ttf" as="font" type="font/ttf" crossorigin />
 
     {/* Google Tag Manager (17/11), sur le site en production seulement : en
         local, il mesurerait nos propres essais. Le consentement passe AVANT
@@ -886,7 +889,7 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
         <p
           id="ml-stand-ferme"
           hidden
-          class="bg-ink py-1.5 text-center text-xs font-semibold uppercase tracking-[0.15em] text-paper"
+          class="bg-ink py-1.5 text-center text-xs font-medium text-paper"
           role="alert"
         >
           {tr("stand.ferme")}
@@ -1619,10 +1622,10 @@ const lienBackOffice = import.meta.env.PUBLIC_BO_URL ?? "/bo";
             )}
           </div>
           {/* La signature de qui a créé le site (Alexandra, 13/11). Les
-              mentions légales la reprennent (migration 0078). */}
+              mentions légales la reprennent (migration 0078). 01/12 : sans
+              « Créé avec ♥ », une mention sobre (direction « papeterie »). */}
           <p class="text-xs">
-            {tr("pied.credit.avant")} <span class="text-terracotta">♥</span>
-            {tr("pied.credit.apres")}{" "}
+            {tr("pied.credit")}{" "}
             <a
               href="https://alexandraporhansl.com"
               target="_blank"

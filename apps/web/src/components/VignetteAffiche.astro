@@ -276,7 +276,7 @@ const imageJeu = assetSrcset(affiche.image, [400, 600, 900, 1400]);
       </Titre>
       {
         sansPrix ? null : promo ? (
-          <p class="mt-1 flex flex-wrap items-baseline gap-2 text-[14px] tracking-[0.6px] sm:text-[15px]">
+          <p class="mt-1 flex flex-wrap items-baseline gap-2 text-[14px] sm:text-[15px]">
             <span class="font-semibold text-terracotta-deep">{prix}</span>
             <s class="text-ink/45">
               <span class="sr-only">{tr("promo.ancien_prix")} </span>
@@ -284,7 +284,7 @@ const imageJeu = assetSrcset(affiche.image, [400, 600, 900, 1400]);
             </s>
           </p>
         ) : (
-          <p class="mt-1 text-[14px] font-semibold tracking-[0.6px] text-ink-soft sm:text-[15px]">
+          <p class="mt-1 text-[14px] font-semibold text-ink-soft sm:text-[15px]">
             {prix}
           </p>
         )

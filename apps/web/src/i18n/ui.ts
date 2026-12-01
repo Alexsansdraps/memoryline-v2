@@ -75,8 +75,9 @@ export const ui = {
     "nav.langue": "Langue",
 
     "pied.droits": "Memory Line · Affiches personnalisées",
-    "pied.credit.avant": "Créé avec",
-    "pied.credit.apres": "par",
+    /* 01/12 : plus de « Créé avec ♥ par » (direction « papeterie »), une
+       mention sobre devant le nom. */
+    "pied.credit": "Site réalisé par",
     "pied.baseline": "Votre affiche prête en 2 minutes.",
 
     // 01/12 (Alexandra : « je le trouve encore faible quand on cherche
@@ -860,7 +861,7 @@ export const ui = {
     /* Compte › une commande à retirer : le titre du bloc qui remplace l'adresse. */
     "retrait.titre": "Lieu de retrait",
     "commande.manque.moyen": "un moyen de paiement",
-    "commande.modifier_coordonnees": "← Modifier mes coordonnées",
+    "commande.modifier_coordonnees": "Modifier mes coordonnées",
     "commande.recapitulatif": "Récapitulatif",
     "panier.affiche_sans_titre": "Affiche personnalisée",
     "commande.qte": "Qté",
@@ -1243,8 +1244,7 @@ export const ui = {
     "nav.langue": "Language",
 
     "pied.droits": "Memory Line · Personalised posters",
-    "pied.credit.avant": "Made with",
-    "pied.credit.apres": "by",
+    "pied.credit": "Website by",
     "pied.baseline": "Your poster ready in 2 minutes.",
 
     "meta.titre": "Memory Line | Personalised city & landscape posters",
@@ -1926,7 +1926,7 @@ export const ui = {
       "Please choose where to collect your order. If it has just disappeared from the list, choose another one, or another delivery method.",
     "retrait.titre": "Collection point",
     "commande.manque.moyen": "a payment method",
-    "commande.modifier_coordonnees": "← Edit my details",
+    "commande.modifier_coordonnees": "Edit my details",
     "commande.recapitulatif": "Order summary",
     "panier.affiche_sans_titre": "Personalised poster",
     "commande.qte": "Qty",
@@ -2298,8 +2298,7 @@ export const ui = {
     "nav.langue": "Sprache",
 
     "pied.droits": "Memory Line · Personalisierte Poster",
-    "pied.credit.avant": "Mit",
-    "pied.credit.apres": "gemacht von",
+    "pied.credit": "Website von",
     "pied.baseline": "Ihr Poster in 2 Minuten fertig.",
 
     "meta.titre": "Memory Line | Personalisierte Städte- & Landschaftsposter",
@@ -2996,7 +2995,7 @@ export const ui = {
       "Bitte wählen Sie, wo Sie Ihre Bestellung abholen möchten. Ist der Ort gerade aus der Liste verschwunden, wählen Sie einen anderen oder eine andere Versandart.",
     "retrait.titre": "Abholort",
     "commande.manque.moyen": "eine Zahlungsart",
-    "commande.modifier_coordonnees": "← Meine Kontaktdaten ändern",
+    "commande.modifier_coordonnees": "Meine Kontaktdaten ändern",
     "commande.recapitulatif": "Zusammenfassung",
     "panier.affiche_sans_titre": "Personalisiertes Poster",
     "commande.qte": "Menge",
@@ -3371,8 +3370,7 @@ export const ui = {
     "nav.langue": "Lingua",
 
     "pied.droits": "Memory Line · Poster personalizzati",
-    "pied.credit.avant": "Creato con",
-    "pied.credit.apres": "da",
+    "pied.credit": "Sito realizzato da",
     "pied.baseline": "Il tuo poster pronto in 2 minuti.",
 
     "meta.titre": "Memory Line | Poster personalizzati di città e paesaggi",
@@ -4054,7 +4052,7 @@ export const ui = {
       "Scegli dove ritirare il tuo ordine. Se il luogo è appena sparito dall'elenco, scegline un altro, oppure un altro metodo di consegna.",
     "retrait.titre": "Luogo di ritiro",
     "commande.manque.moyen": "un metodo di pagamento",
-    "commande.modifier_coordonnees": "← Modifica i miei dati",
+    "commande.modifier_coordonnees": "Modifica i miei dati",
     "commande.recapitulatif": "Riepilogo",
     "panier.affiche_sans_titre": "Poster personalizzato",
     "commande.qte": "Q.tà",
@@ -4425,8 +4423,7 @@ export const ui = {
     "nav.langue": "Idioma",
 
     "pied.droits": "Memory Line · Láminas personalizadas",
-    "pied.credit.avant": "Hecho con",
-    "pied.credit.apres": "por",
+    "pied.credit": "Sitio web de",
     "pied.baseline": "Tu lámina lista en 2 minutos.",
 
     "meta.titre": "Memory Line | Láminas personalizadas de ciudades y paisajes",
@@ -5106,7 +5103,7 @@ export const ui = {
       "Elige dónde recoger tu pedido. Si el lugar acaba de desaparecer de la lista, elige otro, o bien otro método de envío.",
     "retrait.titre": "Lugar de recogida",
     "commande.manque.moyen": "un método de pago",
-    "commande.modifier_coordonnees": "← Modificar mis datos",
+    "commande.modifier_coordonnees": "Modificar mis datos",
     "commande.recapitulatif": "Resumen",
     "panier.affiche_sans_titre": "Lámina personalizada",
     "commande.qte": "Cant.",
@@ -5476,8 +5473,7 @@ export const ui = {
     "nav.creer": "ポスターを作る",
     "nav.langue": "言語",
     "pied.droits": "Memory Line · パーソナライズポスター",
-    "pied.credit.avant": "制作：",
-    "pied.credit.apres": "／",
+    "pied.credit": "サイト制作：",
     "pied.baseline": "あなただけのポスターが2分で完成します。",
     "meta.titre": "Memory Line | 街と風景のパーソナライズポスター",
     "meta.description": "街、風景、テーマのパーソナライズポスター。数分で自分だけの一枚を作れます。A4またはA3でプリント。",
@@ -6080,7 +6076,7 @@ export const ui = {
     "commande.err.lieu_retrait_requis": "ご注文品の受け取り場所を選んでください。一覧から消えた場合は、別の場所または別の配送方法を選んでください。",
     "retrait.titre": "受け取り場所",
     "commande.manque.moyen": "お支払い方法",
-    "commande.modifier_coordonnees": "← お客様情報を修正する",
+    "commande.modifier_coordonnees": "お客様情報を修正する",
     "commande.recapitulatif": "ご注文内容",
     "panier.affiche_sans_titre": "パーソナライズポスター",
     "commande.qte": "数量",
@@ -6422,8 +6418,7 @@ export const ui = {
     "nav.creer": "制作我的海报",
     "nav.langue": "语言",
     "pied.droits": "Memory Line · 个性化海报",
-    "pied.credit.avant": "制作：",
-    "pied.credit.apres": "，由",
+    "pied.credit": "网站制作：",
     "pied.baseline": "2分钟，您的海报就绪。",
     "meta.titre": "Memory Line | 城市与风景个性化海报",
     "meta.description": "城市、风景与主题个性化海报。几分钟即可设计出专属于您的海报，提供A4或A3印刷。",
@@ -7026,7 +7021,7 @@ export const ui = {
     "commande.err.lieu_retrait_requis": "请选择取货地点。如果它刚从列表中消失，请另选一个，或选择其他配送方式。",
     "retrait.titre": "取货地点",
     "commande.manque.moyen": "支付方式",
-    "commande.modifier_coordonnees": "← 修改我的联系信息",
+    "commande.modifier_coordonnees": "修改我的联系信息",
     "commande.recapitulatif": "订单概要",
     "panier.affiche_sans_titre": "个性化海报",
     "commande.qte": "数量",

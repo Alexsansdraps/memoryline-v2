@@ -14,7 +14,7 @@ import {
   type PoliceAffiche,
 } from "@memoryline/types";
 import type { CharacterDTO, ConfiguratorState } from "../store";
-import { Field, PastilleCouleur } from "./ui";
+import { Field, PastilleCouleur, TITRE } from "./ui";
 import { ZoneDefilante } from "./Defilement";
 import { ChoixMotif, TitreDeChoix, type CouleurDeMotif } from "./ChoixMotif";
 import { peutContenirEmoji, regleDesEmojis, type RegleEmojis } from "./emojis-imprimables";
@@ -202,10 +202,10 @@ export function StepBackgroundText(props: {
               title={nom}
               style={{
                 flex: "0 0 auto",
-                border: actif() ? "2px solid #4f46e5" : "1px solid #d1d5db",
-                background: "#fff",
-                color: "#1f2937",
-                "border-radius": "8px",
+                border: actif() ? "2px solid #9c1616" : "1px solid rgba(27, 26, 24, 0.22)",
+                background: "#fbf9f5",
+                color: "#1b1a18",
+                "border-radius": "0",
                 padding: "4px 12px",
                 cursor: "pointer",
                 "font-family": familleCss(police),
@@ -228,12 +228,17 @@ export function StepBackgroundText(props: {
       ? url
       : (aLaLargeur(props.assetBaseUrl.replace(/\/$/, "") + url, 400) ?? url);
 
+  // 01/12 : une ligne d'écriture (filet du bas à l'encre), pas une boîte.
   const inputStyle = {
     width: "100%",
-    padding: "8px 10px",
-    "border-radius": "6px",
-    border: "1px solid #d1d5db",
-    "font-size": "14px",
+    padding: "8px 0",
+    "border-radius": "0",
+    border: "none",
+    "border-bottom": "1px solid rgba(27, 26, 24, 0.55)",
+    background: "transparent",
+    color: "#1b1a18",
+    "font-family": "inherit",
+    "font-size": "15px",
   } as const;
 
   /**
@@ -274,7 +279,7 @@ export function StepBackgroundText(props: {
 
   return (
     <div class="ml-cfg-step">
-      <h3 style={{ "font-weight": "700", "margin-bottom": "10px" }}>
+      <h3 style={{ "font-family": TITRE, "font-weight": "400", "font-size": "22px", "line-height": "1.15", "margin-bottom": "10px" }}>
         {titre()}
       </h3>
 
@@ -320,9 +325,9 @@ export function StepBackgroundText(props: {
                     class="ml-choix ml-choix-dedans ml-squelette"
                     style={{
                       border: selected()
-                        ? "2px solid #4f46e5"
-                        : "1px solid #d1d5db",
-                      "border-radius": "6px",
+                        ? "2px solid #9c1616"
+                        : "1px solid rgba(27, 26, 24, 0.22)",
+                      "border-radius": "0",
                       padding: "2px",
                       cursor: "pointer",
                       // Pas de fond blanc posé ici : le reflet de chargement
@@ -370,10 +375,10 @@ export function StepBackgroundText(props: {
                     onClick={() => props.onTexteEnBas?.(enBas)}
                     style={{
                       flex: "0 0 auto",
-                      border: actif() ? "2px solid #4f46e5" : "1px solid #d1d5db",
-                      background: "#fff",
-                      color: "#1f2937",
-                      "border-radius": "8px",
+                      border: actif() ? "2px solid #9c1616" : "1px solid rgba(27, 26, 24, 0.22)",
+                      background: "#fbf9f5",
+                      color: "#1b1a18",
+                      "border-radius": "0",
                       padding: "6px 14px",
                       cursor: "pointer",
                       "font-size": "14px",
@@ -467,7 +472,7 @@ export function StepBackgroundText(props: {
                           "font-size": `${px}px`,
                           "min-width": "32px",
                           padding: "2px 8px",
-                          "border-radius": "6px",
+                          "border-radius": "0",
                           border: actif() ? "2px solid currentColor" : "1px solid rgba(0,0,0,0.25)",
                           background: "transparent",
                           cursor: "pointer",
@@ -507,7 +512,7 @@ export function StepBackgroundText(props: {
                             "min-width": "32px",
                             height: "30px",
                             padding: "0 6px",
-                            "border-radius": "6px",
+                            "border-radius": "0",
                             border: "1px solid rgba(0,0,0,0.25)",
                             background: "transparent",
                             cursor: "pointer",
@@ -536,7 +541,7 @@ export function StepBackgroundText(props: {
         style={{
           "margin-top": "8px",
           "padding-top": "10px",
-          "border-top": "1px solid #e5e7eb",
+          "border-top": "1px solid rgba(27, 26, 24, 0.14)",
         }}
       >
         <Field label={m().couleurTexte}>
