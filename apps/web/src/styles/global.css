@@ -48,12 +48,6 @@ h4 {
   font-weight: 400;
   letter-spacing: 0.6px;
 }
-main h1 {
-  font-family: var(--font-titre);
-  letter-spacing: 0;
-  font-size: clamp(30px, 4vw, 44px);
-  line-height: 1.1;
-}
 
 /* Exception : le nom d'une affiche sous sa vignette, en semi-gras et en
    petit, comme sur memoryline.fr (VignetteAffiche.astro). Il faut une règle
