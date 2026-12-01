@@ -76,6 +76,23 @@ type Etat =
 const SECONDAIRE =
   "border border-ink/30 px-4 py-2.5 text-sm font-medium transition-colors hover:border-ink disabled:opacity-60";
 
+/**
+ * Un relais passé d'une fenêtre à l'autre (01/12 au soir). La photo du
+ * téléphone qui fait passer l'affiche photo au montage (AfficheIA.tsx,
+ * AffichePhoto.tsx) démonte la fenêtre de l'affiche IA, et son relais avec
+ * elle : fermé, le code mourait, le téléphone répondait « Ce code a expiré »
+ * et une photo déjà déposée se perdait. Transmis, il reste ouvert, et le
+ * relais du montage le reprend (`reprise`) : le client continue d'envoyer
+ * sans rescanner.
+ */
+export interface RelaisTransmis {
+  relais: RelaisOuvert;
+  /** L'échéance du code, en heure de la tablette. */
+  fin: number;
+  /** Le numéro de la photo qui vient d'arriver : resservie, elle ne repasse pas. */
+  envoi: number;
+}
+
 export default function RelaisPhoto(props: {
   langue?: Langue;
   /**
@@ -89,8 +106,24 @@ export default function RelaisPhoto(props: {
   occupe: boolean;
   /** Une création est lancée : le relais n'a plus rien à attendre. */
   interrompre: boolean;
-  /** La photo du téléphone, prête à suivre le chemin d'une photo choisie ici. */
-  onPhoto: (fichier: File) => void;
+  /**
+   * La photo du téléphone, prête à suivre le chemin d'une photo choisie ici.
+   * `transmettre` (01/12 au soir) : appelé juste avant que la fenêtre se
+   * démonte pour passer la main, il garde le code ouvert (RelaisTransmis).
+   */
+  onPhoto: (fichier: File, transmettre: () => RelaisTransmis) => void;
+  /**
+   * Le relais transmis par l'autre fenêtre (01/12 au soir), demandé une fois,
+   * au montage : sa photo vient d'arriver, on en est à « Photo reçue ».
+   */
+  reprise?: () => RelaisTransmis | null;
+  /**
+   * La photo reçue S'AJOUTE à celles déjà là — le montage — au lieu de
+   * remplacer la photo choisie (01/12 au soir) : « Pas la bonne ? Touchez
+   * « Recevoir une autre photo »… » y menait à un montage, la phrase n'y est
+   * pas montrée. La croix de la photo la retire.
+   */
+  ajoute?: boolean;
 }): JSX.Element {
   const langue = props.langue ?? LANGUE_DEFAUT;
   const tr = t(langue);
@@ -120,6 +153,8 @@ export default function RelaisPhoto(props: {
    * suivant : elle est alors confirmée de nouveau, sans repasser à l'écran.
    */
   let derniereRecue: number | null = null;
+  /** Le code est passé à une autre fenêtre (01/12 au soir) : le démontage ne le ferme pas. */
+  let transmis = false;
 
   /**
    * L'adresse du téléphone, bâtie sur le site que la tablette affiche.
@@ -149,7 +184,7 @@ export default function RelaisPhoto(props: {
     horloge = undefined;
   }
 
-  /** Oublie le relais en cours, côté tablette ET côté serveur. */
+  /** Oublie le relais en cours, côté tablette ET côté serveur — sauf s'il a été transmis. */
   function abandonner() {
     const r = relais();
     numero++;
@@ -157,7 +192,8 @@ export default function RelaisPhoto(props: {
     arreterMinuteries();
     setRelais(null);
     setQr(null);
-    if (r) void fermerRelais(r.jeton);
+    if (r && !transmis) void fermerRelais(r.jeton);
+    transmis = false;
   }
 
   function fermer() {
@@ -269,9 +305,15 @@ export default function RelaisPhoto(props: {
       if (releve.etat === "photo") {
         const nouvelle = releve.envoi !== derniereRecue;
         if (nouvelle) {
-          derniereRecue = releve.envoi;
+          const envoi = releve.envoi;
+          derniereRecue = envoi;
           setEtat("recue");
-          props.onPhoto(releve.fichier);
+          // Transmis (01/12 au soir), le relais n'est plus à cette fenêtre :
+          // la confirmation part quand même, puis `numero` arrête tout ici.
+          props.onPhoto(releve.fichier, () => {
+            transmis = true;
+            return { relais: r, fin: fin(), envoi };
+          });
         }
         const suite = await confirmerReception(r.jeton, releve.envoi);
         if (moi !== numero) return;
@@ -325,6 +367,19 @@ export default function RelaisPhoto(props: {
       { defer: true },
     ),
   );
+
+  // Repris de l'autre fenêtre (01/12 au soir) : le même code, toujours
+  // ouvert, et la photo qui vient d'arriver déjà comptée. On en est à
+  // « Photo reçue », comme là-bas ; « Recevoir une autre photo » se remet à
+  // l'écoute du même code, QR code redessiné.
+  const reprise = props.reprise?.();
+  if (reprise) {
+    setRelais(reprise.relais);
+    setFin(reprise.fin);
+    derniereRecue = reprise.envoi;
+    setEtat("recue");
+    void dessinerQr(adresse(), numero);
+  }
 
   onCleanup(abandonner);
 
@@ -428,9 +483,13 @@ export default function RelaisPhoto(props: {
               </span>
               {tr("ia.relais.recue")}
             </p>
-            <p class="mt-1 text-sm text-ink-soft">
-              {tr(auStand ? "ia.relais.recue_aide" : "ia.relais.recue_aide_site")}
-            </p>
+            {/* Pas quand la photo s'ajoute (01/12 au soir, `ajoute`) : en
+                recevoir une autre y fait un montage, pas un remplacement. */}
+            <Show when={!props.ajoute}>
+              <p class="mt-1 text-sm text-ink-soft">
+                {tr(auStand ? "ia.relais.recue_aide" : "ia.relais.recue_aide_site")}
+              </p>
+            </Show>
             <div class="mt-3 flex flex-wrap gap-3">
               <button
                 type="button"

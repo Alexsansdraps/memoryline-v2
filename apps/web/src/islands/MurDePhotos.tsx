@@ -27,8 +27,7 @@ import {
   CLASSE_LIGNE_GLISSABLE,
   createIndiceGlisser,
 } from "@memoryline/configurator";
-import RecadragePhoto from "./RecadragePhoto.tsx";
-import RelaisPhoto from "./RelaisPhoto.tsx";
+import RelaisPhoto, { type RelaisTransmis } from "./RelaisPhoto.tsx";
 
 /**
  * La fenêtre du MUR DE PHOTOS (30/11).
@@ -43,9 +42,9 @@ import RelaisPhoto from "./RelaisPhoto.tsx";
  * (AfficheIA.tsx : `ml-modal-plein-ecran`, pastilles, barre du bas) :
  *   1. Modèle — les vignettes des modèles du serveur, et le fond ;
  *   2. Photos — plusieurs d'un coup (bouton, glisser-déposer, téléphone par
- *      le relais au stand et sur un grand écran), échangées en les faisant
- *      glisser l'une sur l'autre, recadrées case par case (RecadragePhoto.tsx,
- *      à la proportion de la case) ;
+ *      le relais au stand et sur un grand écran) ; tout se fait ensuite sur
+ *      l'aperçu, sur la photo choisie (01/12) : la recadrer, la glisser dans
+ *      un autre cadre, la retirer (plus de rangée de vignettes) ;
  *   3. Texte — une ligne facultative, dans une police du site ;
  *   4. Format — A4 ou A3, « Voir le rendu final », « Ajouter au panier ».
  *
@@ -69,16 +68,25 @@ export interface MurDePhotosProps {
    * les photos choisies là-bas, qui arrivent dans le montage dès l'ouverture.
    */
   photosDeDepart?: File[];
+  /**
+   * Le relais du téléphone de l'affiche photo, quand c'est sa photo qui a
+   * fait passer au montage (01/12 au soir) : il continue ici, sur le même
+   * code, et le client envoie la suivante sans rescanner.
+   */
+  relaisDeDepart?: RelaisTransmis | null;
   /** Ouvrir la fenêtre dès l'arrivée (01/12 : on vient de l'affiche photo). */
   ouvrirDEmblee?: boolean;
-  /** Le lien « Une seule photo ? », qui ramène à l'affiche photo (01/12). */
-  onUnePhoto?: () => void;
+  /**
+   * « Créer l'affiche avec cette seule photo » (01/12) : ramène à l'affiche
+   * photo avec la photo restée seule dans le montage.
+   */
+  onUnePhoto?: (fichier: File) => void;
 }
 
 type Onglet = "modele" | "photos" | "texte" | "format";
 const ONGLETS: readonly Onglet[] = ["modele", "photos", "texte", "format"];
 
-/** Une photo du mur : l'original (pour le recadrage), sa vignette, son envoi. */
+/** Une photo du montage : l'original (envoyé au serveur, et rendu à l'affiche IA quand il reste seul), sa vignette, son envoi. */
 interface PhotoMur {
   id: number;
   fichier: File;
@@ -206,10 +214,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
   const [photos, setPhotos] = createSignal<PhotoMur[]>([]);
   let prochainId = 1;
-  /** La photo dont on montre les gestes (recadrer, déplacer, retirer). */
+  /** La case de la photo choisie sur l'aperçu (cadre noir) : on la recadre, la déplace, la retire là (01/12). */
   const [choisie, setChoisie] = createSignal<number | null>(null);
-  /** La photo en cours de recadrage, par son identifiant. */
-  const [recadree, setRecadree] = createSignal<number | null>(null);
   const [message, setMessage] = createSignal<string | null>(null);
   const [survolDepot, setSurvolDepot] = createSignal(false);
 
@@ -220,7 +226,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   });
   const fond = createMemo(() => catalogue()?.fonds.find((f) => f.id === fondId()) ?? { id: "blanc", couleur: "#ffffff", sombre: false });
   const nombre = () => modele()?.nombre ?? 0;
-  /** Des photos en trop se gardent, hors du modèle, pour les échanger (mur.photos.surplus). */
+  /** Au plus PHOTOS_MAX photos, toutes dans le modèle : il grandit avec elles (01/12). */
   const maxPhotos = () => PHOTOS_MAX;
 
   /**
@@ -228,15 +234,27 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * « si la personne ajoute plusieurs photos ça fait un montage ») : un modèle
    * par nombre, de 2 à 7, donc aucune case vide, tant que le client n'a pas
    * choisi un modèle lui-même. Sans photo, celui de départ reste (sept).
+   *
+   * Choisi à la main, le modèle ne rétrécit plus, mais il GRANDIT dès que les
+   * photos dépassent ses cadres (01/12, au soir) : la rangée des vignettes,
+   * qui gardait les photos en trop hors du modèle, n'est plus là, et aucune
+   * photo ne doit être cachée. Il redevient alors automatique.
    */
   let modeleALaMain = false;
   createEffect(() => {
     const n = photos().length;
     const c = catalogue();
-    if (!c || n === 0 || modeleALaMain) return;
+    if (!c || n === 0) return;
+    const cadres = untrack(modele)?.nombre ?? 0;
+    if (modeleALaMain && n <= cadres) return;
     const voulu = Math.min(Math.max(n, 2), PHOTOS_MAX);
-    const m = c.modeles.find((x) => x.nombre === voulu);
-    if (m && m.id !== untrack(modeleId)) setModeleId(m.id);
+    const m =
+      c.modeles.find((x) => x.nombre === voulu) ??
+      // Un catalogue sans ce nombre-là : le plus petit modèle qui les prend toutes.
+      [...c.modeles].sort((a, b) => a.nombre - b.nombre).find((x) => x.nombre >= n);
+    if (!m) return;
+    if (n > cadres) modeleALaMain = false;
+    if (m.id !== untrack(modeleId)) setModeleId(m.id);
   });
   const texteNet = () => texte().replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
 
@@ -343,8 +361,14 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       lancerEnvois();
       if (cible != null) break;
     }
-    if (refusees) setMessage(tr("ia.err.format"));
-    else if (enTrop) setMessage(tr("mur.photos.surplus"));
+    // 7 déjà là : les suivantes ne s'ajoutent pas, et on le dit (01/12) —
+    // même quand d'autres fichiers ont été refusés : les deux phrases se
+    // suivent (sans espace en japonais et en chinois, qui finissent par « 。 »).
+    setMessage(
+      [refusees ? tr("ia.err.format") : "", enTrop ? tr("mur.photos.max") : ""]
+        .filter(Boolean)
+        .join(langue === "ja" || langue === "zh" ? "" : " ") || null,
+    );
   }
 
   function retirer(i: number) {
@@ -355,16 +379,26 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     setChoisie(null);
   }
 
+  /**
+   * La photo de la case `a` va dans la case `b` : les deux photos s'échangent,
+   * chacune avec son cadrage. La photo déplacée reste choisie, dans sa
+   * nouvelle case (01/12). Le geste et Alt + ← → ne visent que des cases qui
+   * ont une photo (01/12 au soir : les photos se suivent sans trou) ; la
+   * branche « case vide », qui la mettrait au bout de la liste, n'est plus
+   * atteinte.
+   */
   function echanger(a: number, b: number) {
     const l = [...photos()];
     if (!l[a] || b < 0 || b >= Math.max(nombre(), l.length)) return;
+    let arrivee = b;
     if (!l[b]) {
       // Glissée sur une case vide : elle y va, au bout de la liste.
       const [p] = l.splice(a, 1);
       l.push(p!);
+      arrivee = l.length - 1;
     } else [l[a], l[b]] = [l[b]!, l[a]!];
     setPhotos(l);
-    setChoisie(null);
+    setChoisie(arrivee);
   }
 
   let champFichier: HTMLInputElement | undefined;
@@ -374,51 +408,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   }
 
   onCleanup(() => photos().forEach((p) => URL.revokeObjectURL(p.vignette)));
-
-  /* ----------------------------------------------- Glisser pour échanger */
-
-  const [glisse, setGlisse] = createSignal<{ de: number; x: number; y: number; vers: number | null } | null>(null);
-  let appui: { de: number; x0: number; y0: number; id: number; bouge: boolean } | null = null;
-
-  function indiceSous(x: number, y: number): number | null {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement | SVGElement>("[data-mur-indice]");
-    const v = el?.getAttribute("data-mur-indice");
-    return v == null ? null : Number(v);
-  }
-  function auMouvement(e: PointerEvent) {
-    if (!appui || e.pointerId !== appui.id) return;
-    if (!appui.bouge && Math.hypot(e.clientX - appui.x0, e.clientY - appui.y0) > 8) appui.bouge = true;
-    if (!appui.bouge) return;
-    e.preventDefault();
-    setGlisse({ de: appui.de, x: e.clientX, y: e.clientY, vers: indiceSous(e.clientX, e.clientY) });
-  }
-  function aLaFin(e: PointerEvent) {
-    if (!appui || e.pointerId !== appui.id) return;
-    const a = appui;
-    appui = null;
-    window.removeEventListener("pointermove", auMouvement);
-    window.removeEventListener("pointerup", aLaFin);
-    window.removeEventListener("pointercancel", aLaFin);
-    const g = glisse();
-    setGlisse(null);
-    if (e.type === "pointercancel") return;
-    if (a.bouge) {
-      if (g?.vers != null && g.vers !== a.de) echanger(a.de, g.vers);
-    } else setChoisie(choisie() === a.de ? null : a.de);
-  }
-  function auContact(e: PointerEvent, i: number) {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (!photos()[i] || appui || recadree() != null) return;
-    appui = { de: i, x0: e.clientX, y0: e.clientY, id: e.pointerId, bouge: false };
-    window.addEventListener("pointermove", auMouvement, { passive: false });
-    window.addEventListener("pointerup", aLaFin);
-    window.addEventListener("pointercancel", aLaFin);
-  }
-  onCleanup(() => {
-    window.removeEventListener("pointermove", auMouvement);
-    window.removeEventListener("pointerup", aLaFin);
-    window.removeEventListener("pointercancel", aLaFin);
-  });
 
   /* --------------------------- La photo de la case choisie, à la main */
 
@@ -431,14 +420,31 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * molette ou pincement, boutons + − ⟳, flèches et +/− au clavier. Le
    * résultat est le cadrage de la case (même format qu'avant, envoyé à
    * POST /ia/mur) : aperçu = impression. La photo couvre toujours la case,
-   * zoom de ×1 à ×4. Les autres cases s'échangent toujours en les glissant.
+   * zoom de ×1 à ×4.
+   *
+   * 01/12, Alexandra, devant la rangée des vignettes numérotées et le panneau
+   * « Photo 2 » (Recadrer, ←, →, Retirer) : « enlève ça », « faut que tout se
+   * fasse quand on selecte une image », et « on doit pouvoir déplacer la photo
+   * dans un autre cadre ». Tout se fait donc sur l'aperçu, d'un seul geste :
+   *  - un appui sur une photo la choisit ; un appui sur la photo choisie, ou
+   *    à côté des photos, la libère ;
+   *  - glisser la photo dans son cadre la recadre ; sortie de son cadre de
+   *    plus de SORTIE_DU_CADRE pixels, elle se DÉPLACE : son cadrage revient
+   *    tel qu'il était à l'appui, une copie légère suit le pointeur et le
+   *    cadre visé s'allume s'il a une photo ; lâchée sur un autre cadre qui
+   *    en a une, elle prend sa place (les deux photos s'échangent, chacune
+   *    avec son cadrage, comme avec les anciennes flèches ← →) ; lâchée
+   *    ailleurs, ou sur un cadre vide, rien ne change ;
+   *  - deux doigts zooment, et ne la déplacent jamais ;
+   *  - × la retire, Suppr aussi (Retour arrière à l'étape « Photos »
+   *    seulement) ; Alt + ← → la déplace au clavier.
    */
   let boiteApercu: HTMLDivElement | undefined;
   const ZOOM_MAX = 4;
   /** La case dont la photo se manipule (cadre noir), quand l'aperçu en direct est montré. */
   const caseActive = (): number | null => {
     const i = choisie();
-    if (i == null || i >= nombre() || !photos()[i] || renduValable() || recadree() != null || !geo()) return null;
+    if (i == null || i >= nombre() || !photos()[i] || renduMontre() || !geo()) return null;
     return i;
   };
   /** La transformée SVG de la photo de la case `i` (coordonnées de la page). */
@@ -488,29 +494,144 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     return g && l > 0 ? g.largeur / l : 1;
   };
 
-  /** Les gestes sur la case choisie (souris, doigt, deux doigts). */
+  /** La photo qui part dans un autre cadre : où est le pointeur, et le cadre visé. */
+  const [glisse, setGlisse] = createSignal<{ de: number; x: number; y: number; vers: number | null } | null>(null);
+  /** De combien de pixels d'écran la photo sort de son cadre avant de partir dans un autre (01/12). */
+  const SORTIE_DU_CADRE = 12;
+  /** Les pointeurs posés (souris, doigts) et le geste qu'ils font. */
   const pointeurs = new Map<number, { x: number; y: number }>();
-  let gesteBouge = false;
-  let gesteDepart = { x: 0, y: 0 };
-  function caseAppui(e: PointerEvent) {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointeurs.size === 1) {
-      gesteBouge = false;
-      gesteDepart = { x: e.clientX, y: e.clientY };
+  let geste: {
+    /** La case de départ, et l'identifiant de sa photo. */
+    i: number;
+    id: number;
+    x0: number;
+    y0: number;
+    /** Le cadrage à l'appui : rendu tel quel si la photo part dans un autre cadre. */
+    avant: CadrageMur | undefined;
+    /** La photo était déjà choisie : un simple appui la libère. */
+    dejaChoisie: boolean;
+    /**
+     * Recadrer et déplacer : à la souris partout, au doigt sur la photo
+     * choisie et à l'étape « Photos », là où le doigt ne fait pas défiler la
+     * fenêtre (`touch-action`). Ailleurs, un doigt sur une photo ne fait que
+     * la choisir au lâcher : il voulait peut-être faire défiler.
+     */
+    libre: boolean;
+    bouge: boolean;
+    deplace: boolean;
+    /** Deux doigts ont touché : un zoom, jamais un déplacement. */
+    pince: boolean;
+  } | null = null;
+  /** La surface des gestes de la case choisie, pour lui rendre le focus (Suppr, Alt + flèches). */
+  let surfaceGestes: HTMLDivElement | undefined;
+
+  /** La feuille à l'écran : sa boîte, et l'échelle de la page vers l'écran. */
+  function feuilleALEcran() {
+    const g = geo();
+    const b = boiteApercu?.getBoundingClientRect();
+    if (!g || !b || b.width <= 0 || b.height <= 0) return null;
+    return { g, b, kx: b.width / g.largeur, ky: b.height / g.hauteur };
+  }
+  /** La case sous un point de l'écran, par la géométrie de la page : la copie qui suit le pointeur ne gêne pas. */
+  function caseSous(x: number, y: number): number | null {
+    const f = feuilleALEcran();
+    if (!f) return null;
+    const px = (x - f.b.left) / f.kx;
+    const py = (y - f.b.top) / f.ky;
+    const i = f.g.cases.findIndex((r) => px >= r.x && px <= r.x + r.l && py >= r.y && py <= r.y + r.h);
+    return i < 0 ? null : i;
+  }
+  /** De combien de pixels d'écran un point est sorti de la case `i` (0 : dedans). */
+  function horsDeLaCase(i: number, x: number, y: number): number {
+    const f = feuilleALEcran();
+    const r = f?.g.cases[i];
+    if (!f || !r) return 0;
+    const gauche = f.b.left + r.x * f.kx;
+    const haut = f.b.top + r.y * f.ky;
+    const dx = Math.max(gauche - x, 0, x - (gauche + r.l * f.kx));
+    const dy = Math.max(haut - y, 0, y - (haut + r.h * f.ky));
+    return Math.hypot(dx, dy);
+  }
+
+  /** Le pointeur reste à l'élément touché, même sorti de l'aperçu. */
+  function tenir(e: PointerEvent) {
+    try {
+      (e.currentTarget as Element | null)?.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointeur déjà levé : les écouteurs de la fenêtre suffisent.
     }
   }
-  function caseMouvement(e: PointerEvent) {
-    const i = caseActive();
+  /** Un appui sur l'aperçu : le SVG, ou la surface de la photo choisie posée dessus. */
+  function appuiApercu(e: PointerEvent, surLaPhotoChoisie: boolean) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Le même pointeur appuie de nouveau sans avoir été vu lâcher (fenêtre
+    // quittée en plein geste) : l'ancien geste s'arrête là.
+    if (geste && pointeurs.has(e.pointerId)) arreterGeste();
+    if (geste) {
+      // Un deuxième doigt : la photo choisie se zoome, jamais pendant un déplacement.
+      if (!geste.libre || geste.deplace || pointeurs.size !== 1) return;
+      tenir(e);
+      pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      geste.pince = true;
+      geste.bouge = true;
+      return;
+    }
+    const i = surLaPhotoChoisie ? caseActive() : caseSous(e.clientX, e.clientY);
+    const p = i == null ? undefined : photos()[i];
+    if (i == null || !p) return;
+    const libre = surLaPhotoChoisie || e.pointerType === "mouse" || volet() === "photos";
+    geste = {
+      i,
+      id: p.id,
+      x0: e.clientX,
+      y0: e.clientY,
+      avant: p.cadrage,
+      dejaChoisie: choisie() === i,
+      libre,
+      bouge: false,
+      deplace: false,
+      pince: false,
+    };
+    tenir(e);
+    pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Choisie dès l'appui : le geste qui suit la recadre, ou l'emmène.
+    if (libre) setChoisie(i);
+    window.addEventListener("pointermove", gesteMouvement, { passive: false });
+    window.addEventListener("pointerup", gesteFin);
+    window.addEventListener("pointercancel", gesteFin);
+  }
+  function suivreLeDeplacement(x: number, y: number) {
+    if (!geste) return;
+    // Seul un cadre qui a une photo s'allume et la reçoit (01/12 au soir) :
+    // les photos se suivent sans trou, une case vide vaut « ailleurs ».
+    const k = caseSous(x, y);
+    setGlisse({ de: geste.i, x, y, vers: k != null && photos()[k] ? k : null });
+  }
+  function gesteMouvement(e: PointerEvent) {
     const avant = pointeurs.get(e.pointerId);
-    if (i == null || !avant) return;
+    if (!geste || !avant) return;
     const anciens = [...pointeurs.values()];
     pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!geste.bouge && Math.hypot(e.clientX - geste.x0, e.clientY - geste.y0) < 4) return;
+    geste.bouge = true;
+    if (!geste.libre) return;
+    e.preventDefault();
+    if (geste.deplace) {
+      suivreLeDeplacement(e.clientX, e.clientY);
+      return;
+    }
+    const i = caseActive();
+    if (i == null || i !== geste.i) return;
     const k = echelleEcran();
     if (pointeurs.size === 1) {
-      if (!gesteBouge && Math.hypot(e.clientX - gesteDepart.x, e.clientY - gesteDepart.y) < 4) return;
-      gesteBouge = true;
+      if (!geste.pince && horsDeLaCase(i, e.clientX, e.clientY) > SORTIE_DU_CADRE) {
+        // Elle part dans un autre cadre : son cadrage revient tel qu'il était à l'appui.
+        const { id, avant: cadrage } = geste;
+        geste.deplace = true;
+        majPhoto(id, (x) => ({ ...x, cadrage }));
+        suivreLeDeplacement(e.clientX, e.clientY);
+        return;
+      }
       modifierCadrage(i, (e.clientX - avant.x) * k, (e.clientY - avant.y) * k, 1);
       return;
     }
@@ -520,18 +641,58 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const [a1, b1] = nouveaux as [{ x: number; y: number }, { x: number; y: number }];
     const d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y);
     const d1 = Math.hypot(a1.x - b1.x, a1.y - b1.y);
-    gesteBouge = true;
     modifierCadrage(i, ((a1.x + b1.x - a0.x - b0.x) / 2) * k, ((a1.y + b1.y - a0.y - b0.y) / 2) * k, d0 > 0 ? d1 / d0 : 1);
   }
-  function caseLacher(e: PointerEvent) {
-    if (!pointeurs.delete(e.pointerId)) return;
-    // Un simple appui sur la case choisie la libère, comme avant.
-    if (pointeurs.size === 0 && !gesteBouge && e.type === "pointerup") setChoisie(null);
+  function gesteFin(e: PointerEvent) {
+    if (!geste || !pointeurs.delete(e.pointerId)) return;
+    // Un doigt levé d'un pincement : l'autre continue de recadrer.
+    if (pointeurs.size > 0) return;
+    const g = geste;
+    const vers = glisse()?.vers ?? null;
+    arreterGeste();
+    if (e.type === "pointercancel") return;
+    if (g.deplace) {
+      // Lâchée sur un autre cadre, elle y va ; ailleurs, rien ne change.
+      if (vers != null && vers !== g.i) echanger(g.i, vers);
+    } else if (!g.bouge) {
+      // Un simple appui : la photo est choisie, ou libérée si elle l'était déjà.
+      setChoisie(g.dejaChoisie ? null : g.i);
+    }
+    // Le focus revient à la photo choisie (Suppr, Alt + flèches) : l'appui
+    // sur le SVG le lui avait pris.
+    if (caseActive() != null) surfaceGestes?.focus({ preventScroll: true });
   }
+  function arreterGeste() {
+    geste = null;
+    pointeurs.clear();
+    setGlisse(null);
+    window.removeEventListener("pointermove", gesteMouvement);
+    window.removeEventListener("pointerup", gesteFin);
+    window.removeEventListener("pointercancel", gesteFin);
+  }
+  onCleanup(arreterGeste);
+
   function caseTouche(e: KeyboardEvent) {
     const i = caseActive();
     const r = i == null ? null : geo()?.cases[i];
     if (i == null || !r) return;
+    // 01/12 : au clavier aussi, tout se fait sur la photo choisie. Suppr la
+    // retire — Retour arrière aussi, à l'étape « Photos » seulement (01/12
+    // au soir) : ailleurs, une touche tapée pour le texte ne doit pas faire
+    // disparaître une photo. Alt + ← → la met dans le cadre d'avant ou
+    // d'après (les anciens boutons ← → du panneau « Photo N »). Alt + ← ne
+    // revient jamais à la page d'avant, même au premier cadre.
+    if (e.key === "Delete" || (e.key === "Backspace" && volet() === "photos")) {
+      e.preventDefault();
+      retirer(i);
+      return;
+    }
+    if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      const j = e.key === "ArrowLeft" ? i - 1 : i + 1;
+      if (j >= 0 && j < photos().length) echanger(i, j);
+      return;
+    }
     const pas = Math.min(r.l, r.h) * 0.03;
     const t: Record<string, [number, number, number]> = {
       ArrowLeft: [-pas, 0, 1],
@@ -692,6 +853,13 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const r = rendu();
     return r && r.signature === signature() ? r : null;
   };
+  /**
+   * Le rendu final montré à la place de l'aperçu en direct, sauf à l'étape
+   * « Photos » (01/12) : tout s'y fait sur l'aperçu, qui doit rester là même
+   * en revenant du format (la rangée des vignettes, elle, restait utilisable
+   * sous le rendu final).
+   */
+  const renduMontre = () => (volet() === "photos" ? null : renduValable());
   const [compose, setCompose] = createSignal(false);
   const [ajout, setAjout] = createSignal(false);
   const [echecFinal, setEchecFinal] = createSignal<string | null>(null);
@@ -827,18 +995,31 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * Venu de l'affiche photo (01/12, AffichePhoto.tsx) : la fenêtre s'ouvre
    * aussitôt, avec les photos choisies là-bas. Plusieurs : on regarde le
    * modèle qu'elles remplissent ; aucune ou une : on en ajoute d'abord.
+   * Toutes passent par ajouterFichiers (01/12) : au-delà de 7, les suivantes
+   * ne s'ajoutent pas, et l'étape « Photos », ouverte alors, le dit
+   * aussitôt (mur.photos.max).
+   *
+   * 01/12 au soir : venues du téléphone (relaisDeDepart), l'étape « Photos »
+   * d'emblée, où le relais repris attend la suivante ; et un refus (format,
+   * photo illisible, plus de 7) y ramène aussi, là où son message se lit.
    */
   onMount(() => {
-    const depart = (props.photosDeDepart ?? []).slice(0, PHOTOS_MAX);
+    const depart = props.photosDeDepart ?? [];
     if (!props.ouvrirDEmblee && !depart.length) return;
     ouvrir();
-    setVolet(depart.length > 1 ? "modele" : "photos");
-    if (depart.length) void ajouterFichiers(depart);
+    setVolet(!props.relaisDeDepart && depart.length > 1 && depart.length <= PHOTOS_MAX ? "modele" : "photos");
+    if (depart.length)
+      void ajouterFichiers(depart).then(() => {
+        if (message()) setVolet("photos");
+      });
   });
   function surTouche(e: KeyboardEvent) {
     if (e.key !== "Escape" || !ouverte()) return;
-    if (recadree() != null) {
-      setRecadree(null);
+    // La photo choisie se libère d'abord (01/12) ; une photo en route vers
+    // un autre cadre reste où elle était.
+    if (geste || choisie() != null) {
+      arreterGeste();
+      setChoisie(null);
       return;
     }
     fermer();
@@ -851,6 +1032,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
   // Relais du téléphone : au stand toujours, au site sur un grand écran
   // (même règle qu'AfficheIA.tsx).
+  /** Le relais de l'affiche photo, repris une seule fois (01/12 au soir) : remonté plus tard, il repart fermé. */
+  let relaisAReprendre = props.relaisDeDepart ?? null;
   const grandEcranLu = () =>
     window.matchMedia("(min-width: 768px)").matches &&
     !(window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 600);
@@ -872,7 +1055,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       POLICES_AFFICHE.forEach((p) => void document.fonts?.load(`20px '${p.famille}'`).catch(() => {}));
     setVolet(o);
     setChoisie(null);
-    setRecadree(null);
     queueMicrotask(() => {
       if (!corps || !rangee) return;
       const ecart = rangee.getBoundingClientRect().top - corps.getBoundingClientRect().top;
@@ -912,6 +1094,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
         // ses <g>) : à l'étape « Photos », le doigt fait glisser une photo au
         // lieu de faire défiler la fenêtre ; ailleurs, il fait défiler.
         style={{ "touch-action": volet() === "photos" && photos().length > 0 ? "none" : "auto" }}
+        // Le geste d'une photo (01/12) : la choisir, la recadrer, l'emmener dans un autre cadre.
+        onPointerDown={(e) => appuiApercu(e, false)}
         role="img"
         aria-label={tr("mur.apercu_alt")}
       >
@@ -924,7 +1108,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             )}
           </For>
         </defs>
-        <rect width={g.largeur} height={g.hauteur} fill={fond().couleur} />
+        {/* Un appui à côté des photos libère la photo choisie (01/12). */}
+        <rect width={g.largeur} height={g.hauteur} fill={fond().couleur} onClick={() => setChoisie(null)} />
         <For each={g.cases}>
           {(r, i) => {
             const p = () => photos()[i()];
@@ -932,8 +1117,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             const placement = () => placementDe(i());
             return (
               <g
-                data-mur-indice={i()}
-                onPointerDown={(e) => auContact(e, i())}
                 onClick={() => {
                   if (!p()) {
                     allerA("photos");
@@ -1009,8 +1192,10 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             autres cases, comme le recadrage de Canva (30/11, Alexandra :
             « derrière ça doit afficher la photo en grand en opacité quand on a
             le focus pour montrer qu'on peut déplacer ») ; elle suit le geste,
-            ne capte rien, et n'existe que dans cet aperçu (jamais au serveur). */}
-        <Show when={caseActive() !== null && placementDe(caseActive()!)}>
+            ne capte rien, et n'existe que dans cet aperçu (jamais au serveur).
+            Pendant que la photo part dans un autre cadre, seule sa copie
+            légère suit le pointeur (01/12). */}
+        <Show when={caseActive() !== null && !glisse() && placementDe(caseActive()!)}>
           <g opacity="0.35" style={{ "pointer-events": "none" }} transform={placementDe(caseActive()!) ?? ""} data-mur-fantome>
             <image
               href={photos()[caseActive()!]?.vignette}
@@ -1060,13 +1245,17 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /**
    * La surface des gestes de la case choisie (30/11) : posée sur la case,
    * `touch-action: none` (le pincement ne zoome pas la page), focalisable
-   * pour les flèches et +/−, et ses trois boutons − + ⟳.
+   * pour les flèches et +/−, et ses boutons − + ⟳, plus × (01/12) qui
+   * retire la photo, la première comme la dernière. Les boutons sont à côté
+   * de la surface, pas dedans : un appui sur eux ne commence aucun geste.
+   * Ils s'effacent pendant que la photo part dans un autre cadre.
    */
   const gestesDeLaCase = () => (
     <Show when={caseActive() !== null}>
       {(() => {
         const g = () => geo()!;
         const r = () => g().cases[caseActive() ?? 0]!;
+        const retirerLaPhoto = () => tr("mur.photos.retirer_n").replace("{n}", String((caseActive() ?? 0) + 1));
         return (
           <div
             class="pointer-events-none absolute z-[5]"
@@ -1078,16 +1267,20 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             }}
           >
             <div
-              ref={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
+              // Pas de focus pris ici (01/12 au soir) : la surface renaît aussi
+              // quand l'aperçu en direct revient (le texte retapé tel qu'au
+              // rendu final), et prenait alors le focus du champ du texte —
+              // les lettres suivantes zoomaient, Retour arrière retirait la
+              // photo. Choisir une photo le lui donne (gesteFin, calqueDesPhotos).
+              ref={(el) => (surfaceGestes = el)}
               tabindex="0"
               role="group"
               aria-label={tr("mur.case.gestes").replace("{n}", String((caseActive() ?? 0) + 1))}
+              // Ce que le nom n'annonce pas (01/12 au soir) : changer de cadre, retirer.
+              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Delete"
               class="pointer-events-auto absolute inset-0 cursor-move select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
               style={{ "touch-action": "none" }}
-              onPointerDown={caseAppui}
-              onPointerMove={caseMouvement}
-              onPointerUp={caseLacher}
-              onPointerCancel={caseLacher}
+              onPointerDown={(e) => appuiApercu(e, true)}
               onWheel={(e) => {
                 const i = caseActive();
                 if (i == null) return;
@@ -1095,39 +1288,104 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                 modifierCadrage(i, 0, 0, e.deltaY < 0 ? 1.08 : 1 / 1.08);
               }}
               onKeyDown={caseTouche}
-              // Une autre photo glissée sur la case choisie l'échange toujours.
-              data-mur-indice={caseActive() ?? undefined}
               data-mur-gestes
             />
-            <div class="pointer-events-auto absolute bottom-1.5 left-1/2 flex -translate-x-1/2 gap-1.5">
+            <Show when={!glisse()}>
+              <div class="pointer-events-auto absolute bottom-1.5 left-1/2 flex -translate-x-1/2 gap-1.5">
+                <button
+                  type="button"
+                  class={BOUTON_CASE}
+                  aria-label={tr("mur.case.moins")}
+                  onClick={() => caseActive() != null && modifierCadrage(caseActive()!, 0, 0, 1 / 1.2)}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  class={BOUTON_CASE}
+                  aria-label={tr("mur.case.plus")}
+                  onClick={() => caseActive() != null && modifierCadrage(caseActive()!, 0, 0, 1.2)}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  class={BOUTON_CASE}
+                  aria-label={tr("mur.case.tourner")}
+                  onClick={() => caseActive() != null && tournerCase(caseActive()!)}
+                >
+                  ⟳
+                </button>
+              </div>
               <button
                 type="button"
-                class={BOUTON_CASE}
-                aria-label={tr("mur.case.moins")}
-                onClick={() => caseActive() != null && modifierCadrage(caseActive()!, 0, 0, 1 / 1.2)}
+                class={`${BOUTON_CASE} pointer-events-auto absolute right-1.5 top-1.5`}
+                aria-label={retirerLaPhoto()}
+                title={retirerLaPhoto()}
+                onClick={() => caseActive() != null && retirer(caseActive()!)}
+                data-mur-retirer
               >
-                −
+                ×
               </button>
-              <button
-                type="button"
-                class={BOUTON_CASE}
-                aria-label={tr("mur.case.plus")}
-                onClick={() => caseActive() != null && modifierCadrage(caseActive()!, 0, 0, 1.2)}
-              >
-                +
-              </button>
-              <button
-                type="button"
-                class={BOUTON_CASE}
-                aria-label={tr("mur.case.tourner")}
-                onClick={() => caseActive() != null && tournerCase(caseActive()!)}
-              >
-                ⟳
-              </button>
-            </div>
+            </Show>
           </div>
         );
       })()}
+    </Show>
+  );
+
+  /**
+   * Par-dessus chaque photo de l'aperçu (01/12), ce que montrait la rangée
+   * des vignettes : son envoi (le rond qui tourne, ou « Réessayer » s'il a
+   * échoué), et un bouton invisible pour la choisir au clavier (Tab, puis
+   * Entrée : ses gestes prennent le focus). Le pointeur passe au travers,
+   * jusqu'au SVG, sauf sur « Réessayer ».
+   */
+  const calqueDesPhotos = () => (
+    <Show when={!renduMontre() ? geo() : null}>
+      {(g) => (
+        <For each={g().cases}>
+          {(r, i) => (
+            <Show when={photos()[i()]}>
+              {(p) => (
+                <div
+                  class="pointer-events-none absolute z-[6] flex items-center justify-center"
+                  style={{
+                    left: pc(r.x, g().largeur),
+                    top: pc(r.y, g().hauteur),
+                    width: pc(r.l, g().largeur),
+                    height: pc(r.h, g().hauteur),
+                  }}
+                >
+                  <button
+                    type="button"
+                    class="absolute inset-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+                    aria-label={tr("mur.photos.case").replace("{n}", String(i() + 1))}
+                    aria-pressed={choisie() === i()}
+                    onClick={() => {
+                      setChoisie(choisie() === i() ? null : i());
+                      queueMicrotask(() => caseActive() != null && surfaceGestes?.focus({ preventScroll: true }));
+                    }}
+                    data-mur-case={i()}
+                  />
+                  <Show when={p().etat === "envoi"}>
+                    <span class="ml-spinner" aria-hidden="true" />
+                  </Show>
+                  <Show when={p().etat === "echec"}>
+                    <button
+                      type="button"
+                      onClick={() => renvoyer(p().id)}
+                      class="pointer-events-auto relative rounded-full bg-paper px-3 py-1.5 text-xs font-medium text-terracotta-deep shadow ring-1 ring-ink/20 hover:bg-paper-deep"
+                    >
+                      {tr("mur.photos.reessayer")}
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </Show>
+          )}
+        </For>
+      )}
     </Show>
   );
 
@@ -1136,7 +1394,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * souris ou au doigt, à toutes les étapes, avec les repères « Canva ».
    */
   const poigneeDuTexte = () => (
-    <Show when={!renduValable() && geo()?.texte && texteNet() ? placeTexte() : null}>
+    <Show when={!renduMontre() && geo()?.texte && texteNet() ? placeTexte() : null}>
       {(p) => (
         <div
           title={tr("mur.texte.glisser")}
@@ -1168,7 +1426,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    */
   createIndiceGlisser({
     cle: "mur",
-    actif: () => !renduValable() && !!geo()?.texte && !!texteNet(),
+    actif: () => !renduMontre() && !!geo()?.texte && !!texteNet(),
     trouver: () => {
       const ligne = boiteApercu?.querySelector<HTMLElement>("[data-mur-poignee-texte]");
       const g = geo();
@@ -1179,106 +1437,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     },
     texte: () => tr("texte.glisser_indice"),
   });
-
-  /** La photo touchée : ses gestes. */
-  const blocChoisie = () => (
-    <Show when={choisie() != null && photos()[choisie()!] ? choisie() : null}>
-      {(i) => (
-        <div class="mt-4 border border-ink/15 p-3">
-          <p class="text-sm font-medium">{tr("mur.photos.case").replace("{n}", String(i() + 1))}</p>
-          <div class="mt-2 flex flex-wrap gap-2">
-            <Show when={i() < nombre()}>
-              <button
-                type="button"
-                class={SECONDAIRE}
-                onClick={() => {
-                  setRecadree(photos()[i()]!.id);
-                  setChoisie(null);
-                }}
-              >
-                {tr("mur.photos.recadrer")}
-              </button>
-            </Show>
-            <button type="button" class={SECONDAIRE} disabled={i() === 0} onClick={() => echanger(i(), i() - 1)} aria-label={tr("mur.photos.avant")}>
-              ←
-            </button>
-            <button
-              type="button"
-              class={SECONDAIRE}
-              disabled={i() >= photos().length - 1}
-              onClick={() => echanger(i(), i() + 1)}
-              aria-label={tr("mur.photos.apres")}
-            >
-              →
-            </button>
-            <button type="button" class={SECONDAIRE} onClick={() => retirer(i())}>
-              {tr("mur.photos.retirer")}
-            </button>
-          </div>
-        </div>
-      )}
-    </Show>
-  );
-
-  /** La rangée des photos déposées, dans l'ordre des cases. */
-  const rangeeDesPhotos = () => (
-    <Show when={photos().length > 0}>
-      <ol class="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5" aria-label={tr("mur.etape.photos")}>
-        <For each={photos()}>
-          {(p, i) => {
-            const horsModele = () => i() >= nombre();
-            return (
-              <li class="relative">
-                <button
-                  type="button"
-                  data-mur-indice={i()}
-                  onPointerDown={(e) => auContact(e, i())}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setChoisie(choisie() === i() ? null : i());
-                    }
-                  }}
-                  aria-pressed={choisie() === i()}
-                  aria-label={tr("mur.photos.case").replace("{n}", String(i() + 1))}
-                  class={`relative block aspect-square w-full overflow-hidden border touch-none ${
-                    choisie() === i() ? "border-ink ring-2 ring-ink" : glisse()?.vers === i() ? "border-terracotta ring-2 ring-terracotta" : "border-ink/15"
-                  } ${horsModele() ? "opacity-40" : ""}`}
-                >
-                  <img src={p.vignette} alt="" class="pointer-events-none h-full w-full object-cover" draggable={false} />
-                  <span class="absolute left-1 top-1 rounded-full bg-paper/90 px-1.5 text-[11px] font-semibold tabular-nums text-ink">
-                    {i() + 1}
-                  </span>
-                  <Show when={p.etat === "envoi"}>
-                    <span class="absolute inset-0 flex items-center justify-center bg-paper/50">
-                      <span class="ml-spinner" aria-hidden="true" />
-                    </span>
-                  </Show>
-                  <Show when={flous().includes(i())}>
-                    <span class="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-terracotta text-[11px] font-bold text-paper">
-                      !
-                    </span>
-                  </Show>
-                </button>
-                <Show when={p.etat === "echec"}>
-                  <button
-                    type="button"
-                    onClick={() => renvoyer(p.id)}
-                    class="mt-1 w-full text-[11px] text-terracotta-deep underline underline-offset-2"
-                  >
-                    {tr("mur.photos.reessayer")}
-                  </button>
-                </Show>
-              </li>
-            );
-          }}
-        </For>
-      </ol>
-      <Show when={photos().length > nombre()}>
-        <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.surplus")}</p>
-      </Show>
-    </Show>
-  );
 
   /** Les avertissements de netteté, sous l'aperçu. */
   const avertissements = () => (
@@ -1364,13 +1522,14 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
         }}
       />
 
+      {/* La copie légère de la photo qui part dans un autre cadre (01/12). */}
       <Show when={glisse()}>
         {(g) => (
           <img
             src={photos()[g().de]?.vignette}
             alt=""
             aria-hidden="true"
-            class="pointer-events-none fixed z-[1000] h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-md object-cover shadow-lg ring-2 ring-paper"
+            class="pointer-events-none fixed z-[1000] h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-md object-cover opacity-80 shadow-lg ring-2 ring-paper"
             style={{ left: `${g().x}px`, top: `${g().y}px` }}
           />
         )}
@@ -1423,7 +1582,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       data-mur-apercu
                       ref={boiteApercu}
                     >
-                      <Show when={renduValable()} fallback={apercuDirect()}>
+                      <Show when={renduMontre()} fallback={apercuDirect()}>
                         {(r) => (
                           <img
                             src={apercuAbsolu(r().apercu)}
@@ -1433,6 +1592,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           />
                         )}
                       </Show>
+                      {calqueDesPhotos()}
                       {gestesDeLaCase()}
                       {poigneeDuTexte()}
                       <Show when={compose()}>
@@ -1444,13 +1604,17 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         </div>
                       </Show>
                     </div>
-                    <Show when={renduValable()}>
+                    <Show when={renduMontre()}>
                       <p class="mt-2 text-xs text-ink-soft">{tr("mur.apercu_serveur")}</p>
                     </Show>
+                    {/* Ce qui se fait sur l'aperçu (01/12) : choisir une photo, puis,
+                        choisie, la recadrer ou l'emmener dans un autre cadre —
+                        dès deux photos (01/12 au soir) : seule, elle n'a pas
+                        d'autre cadre où aller. */}
                     <Show
                       when={caseActive() !== null}
                       fallback={
-                        <Show when={!renduValable() && volet() === "photos" && photos().length > 1}>
+                        <Show when={volet() === "photos" && photos().length > 1}>
                           <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.aide")}</p>
                         </Show>
                       }
@@ -1483,41 +1647,38 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </For>
                     </div>
 
-                    {/* « Une seule photo ? » (01/12) : retour à l'affiche photo, sur
-                        les deux premières étapes, là où l'on choisit ses photos. */}
-                    <Show when={props.onUnePhoto && (volet() === "modele" || volet() === "photos")}>
-                      <button
-                        type="button"
-                        class="mt-3 text-sm font-medium underline underline-offset-4 hover:text-ink-soft"
-                        onClick={() => props.onUnePhoto?.()}
-                      >
-                        {tr("mur.une_photo")}
-                      </button>
-                    </Show>
-
                     {/* 1. Le modèle et le fond. */}
                     <div id={idEtape("modele")} hidden={volet() !== "modele"}>
                       <p class="mt-5 text-sm font-medium">{tr("mur.modele.titre")}</p>
                       <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
                         <For each={catalogue()!.modeles}>
-                          {(m) => (
-                            <button
-                              type="button"
-                              role="radio"
-                              aria-checked={modele()?.id === m.id}
-                              onClick={() => {
-                                modeleALaMain = true;
-                                setModeleId(m.id);
-                              }}
-                              data-mur-modele={m.id}
-                              class="ml-choix border border-ink/20 p-2 text-center text-xs hover:border-ink/45"
-                            >
-                              {vignetteModele(m)}
-                              <span class="mt-1.5 block font-semibold">
-                                {tr("mur.modele.n").replace("{n}", String(m.nombre))}
-                              </span>
-                            </button>
-                          )}
+                          {(m) => {
+                            // Moins de cadres que de photos : il en cacherait (01/12, plus de
+                            // rangée des vignettes pour les garder), il ne se choisit donc pas.
+                            const tropPetit = () => m.nombre < photos().length;
+                            return (
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={modele()?.id === m.id}
+                                aria-disabled={tropPetit() || undefined}
+                                onClick={() => {
+                                  if (tropPetit()) return;
+                                  modeleALaMain = true;
+                                  setModeleId(m.id);
+                                }}
+                                data-mur-modele={m.id}
+                                class={`ml-choix border border-ink/20 p-2 text-center text-xs ${
+                                  tropPetit() ? "cursor-not-allowed opacity-40" : "hover:border-ink/45"
+                                }`}
+                              >
+                                {vignetteModele(m)}
+                                <span class="mt-1.5 block font-semibold">
+                                  {tr("mur.modele.n").replace("{n}", String(m.nombre))}
+                                </span>
+                              </button>
+                            );
+                          }}
                         </For>
                       </div>
                       {/* Fond blanc seulement (30/11, Alexandra : « que fond blanc sur
@@ -1548,86 +1709,81 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </Show>
                     </div>
 
-                    {/* 2. Les photos. */}
+                    {/* 2. Les photos. La rangée des vignettes et le panneau
+                        « Photo N » (Recadrer, ←, →, Retirer) ne sont plus là
+                        (01/12, Alexandra : « enlève ça ») : tout se fait sur
+                        l'aperçu, sur la photo choisie. */}
                     <div id={idEtape("photos")} hidden={volet() !== "photos"}>
-                      <Show
-                        when={recadree() != null ? photos().find((p) => p.id === recadree()) : null}
-                        keyed
-                        fallback={
-                          <>
-                            <div
-                              onDragOver={(e) => {
-                                e.preventDefault();
-                                setSurvolDepot(true);
-                              }}
-                              onDragLeave={() => setSurvolDepot(false)}
-                              onDrop={(e) => {
-                                e.preventDefault();
-                                setSurvolDepot(false);
-                                const l = [...(e.dataTransfer?.files ?? [])];
-                                if (l.length) void ajouterFichiers(l);
-                              }}
-                              class={`mt-5 border-2 border-dashed px-4 py-5 text-center transition-colors ${
-                                survolDepot() ? "border-ink bg-ink/5" : "border-ink/25"
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => choisirFichiers()}
-                                disabled={photos().length >= maxPhotos()}
-                                class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                                data-mur-ajouter
-                              >
-                                {tr("mur.photos.bouton")}
-                              </button>
-                              <p class="mt-2 hidden text-sm text-ink-soft md:block">{tr("mur.photos.depot")}</p>
-                              <p class="mt-2 text-sm text-ink-soft">
-                                {tr("mur.photos.compte")
-                                  .replace("{n}", String(Math.min(photos().length, nombre())))
-                                  .replace("{total}", String(nombre()))}
-                              </p>
-                            </div>
-                            <Show when={message()}>
-                              <p role="status" class="mt-3 text-sm text-terracotta-deep">
-                                {message()}
-                              </p>
-                            </Show>
-                            {rangeeDesPhotos()}
-                            {blocChoisie()}
-                            <Show when={props.stand || grandEcran()}>
-                              <RelaisPhoto
-                                langue={props.langue}
-                                stand={!!props.stand}
-                                disponible={photos().length < maxPhotos()}
-                                occupe={false}
-                                interrompre={false}
-                                onPhoto={(f) => void ajouterFichiers([f])}
-                              />
-                            </Show>
-                          </>
-                        }
-                      >
-                        {(p) => {
-                          const i = untrack(() => photos().findIndex((x) => x.id === p.id));
-                          const r = untrack(() => geo()!.cases[i]);
-                          return (
-                            <div data-mur-recadrage>
-                              <p class="mt-5 text-sm font-medium">{tr("mur.photos.case").replace("{n}", String(i + 1))}</p>
-                              <RecadragePhoto
-                                fichier={p.fichier}
-                                sens="portrait"
-                                langue={props.langue}
-                                rapport={r ? r.l / r.h : undefined}
-                                initial={p.cadrage ? untrack(() => cadrageCase(i)) : null}
-                                onCadrage={(c) => {
-                                  majPhoto(p.id, (x) => ({ ...x, cadrage: c }));
-                                  setRecadree(null);
-                                }}
-                                onAnnuler={() => setRecadree(null)}
-                              />
-                            </div>
-                          );
+                      <div
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setSurvolDepot(true);
                         }}
+                        onDragLeave={() => setSurvolDepot(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setSurvolDepot(false);
+                          const l = [...(e.dataTransfer?.files ?? [])];
+                          if (l.length) void ajouterFichiers(l);
+                        }}
+                        class={`mt-5 border-2 border-dashed px-4 py-5 text-center transition-colors ${
+                          survolDepot() ? "border-ink bg-ink/5" : "border-ink/25"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => choisirFichiers()}
+                          disabled={photos().length >= maxPhotos()}
+                          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+                          data-mur-ajouter
+                        >
+                          {tr("mur.photos.bouton")}
+                        </button>
+                        <p class="mt-2 hidden text-sm text-ink-soft md:block">{tr("mur.photos.depot")}</p>
+                        <p class="mt-2 text-sm text-ink-soft">
+                          {tr("mur.photos.compte")
+                            .replace("{n}", String(Math.min(photos().length, nombre())))
+                            .replace("{total}", String(nombre()))}
+                        </p>
+                      </div>
+                      <Show when={message()}>
+                        <p role="status" class="mt-3 text-sm text-terracotta-deep">
+                          {message()}
+                        </p>
+                      </Show>
+                      {/* Une seule photo dans le montage (01/12) : l'affiche se fait avec
+                          elle seule, dans la fenêtre de l'affiche photo (AffichePhoto.tsx). */}
+                      <Show when={props.onUnePhoto && photos().length === 1 ? photos()[0] : null}>
+                        {(p) => (
+                          <button
+                            type="button"
+                            class={`${SECONDAIRE} mt-4`}
+                            onClick={() => props.onUnePhoto?.(p().fichier)}
+                            data-mur-une-photo
+                          >
+                            {tr("mur.une_photo")}
+                          </button>
+                        )}
+                      </Show>
+                      {/* La photo du téléphone s'ajoute (`ajoute`, 01/12 au
+                          soir : plus de « Pas la bonne ? … », qui parlait de
+                          la remplacer) ; le relais de l'affiche photo, s'il a
+                          fait passer au montage, continue ici (`reprise`). */}
+                      <Show when={props.stand || grandEcran()}>
+                        <RelaisPhoto
+                          langue={props.langue}
+                          stand={!!props.stand}
+                          disponible={photos().length < maxPhotos()}
+                          occupe={false}
+                          interrompre={false}
+                          ajoute
+                          reprise={() => {
+                            const r = relaisAReprendre;
+                            relaisAReprendre = null;
+                            return r;
+                          }}
+                          onPhoto={(f) => void ajouterFichiers([f])}
+                        />
                       </Show>
                     </div>
 

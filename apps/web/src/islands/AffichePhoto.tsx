@@ -5,9 +5,7 @@ import { PUBLIC_API_URL, getCartId } from "../lib/api.ts";
 import { lirePanier } from "../lib/api-navigateur.ts";
 import AfficheIA, { type AfficheIAProps } from "./AfficheIA.tsx";
 import MurDePhotos from "./MurDePhotos.tsx";
-
-/** Au plus 7 photos dans un montage, comme le plus grand modèle (mur-photos-modeles.ts). */
-const PHOTOS_MONTAGE_MAX = 7;
+import type { RelaisTransmis } from "./RelaisPhoto.tsx";
 
 /**
  * L'affiche « à partir de votre photo », avec son MONTAGE (01/12).
@@ -16,13 +14,17 @@ const PHOTOS_MONTAGE_MAX = 7;
  * image à partir de votre photo (si la personne ajoute plusieurs photos ça
  * fait un montage en gros) et max 7 jcrois comme dans mur ».
  *
- * Une photo : l'affiche IA de toujours (AfficheIA.tsx). Plusieurs photos
- * choisies d'un coup, ou le lien « Plusieurs photos ? » : la fenêtre du
- * montage (MurDePhotos.tsx, l'ancien mur de photos), ouverte d'emblée avec
- * ces photos ; son lien « Une seule photo ? » ramène à l'affiche IA. Une seule
- * des deux fenêtres est montée à la fois. Le panier et la caisse ne changent
- * pas : un montage part comme le mur de photos partait (aiPublicId), sur la
- * ligne de cette affiche.
+ * Une photo : l'affiche IA de toujours (AfficheIA.tsx). Plus d'une en tout —
+ * choisies d'un coup, ou ajoutées à celle déjà choisie (01/12 au soir : plus
+ * de lien « Plusieurs photos ? », « permet juste d'en envoyer plus qu'une ») :
+ * la fenêtre du montage (MurDePhotos.tsx, l'ancien mur de photos), ouverte
+ * d'emblée avec TOUTES ces photos — au-delà de 7, c'est le montage qui dit
+ * que les suivantes n'ont pas été ajoutées. Quand il n'en reste qu'une,
+ * « Créer l'affiche avec cette seule photo » la rapporte à l'affiche IA, qui
+ * la reçoit comme si le client venait de la choisir. Une seule des deux
+ * fenêtres est montée à la fois. Le panier et la caisse ne changent pas : un
+ * montage part comme le mur de photos partait (aiPublicId), sur la ligne de
+ * cette affiche.
  *
  * Rouverte depuis le panier (`?edit=`), la fiche demande d'abord au serveur si
  * la ligne est un montage (GET /ia/generations/:id, `mur`), puis monte la
@@ -32,6 +34,13 @@ export default function AffichePhoto(props: AfficheIAProps): JSX.Element {
   const editId = new URLSearchParams(window.location.search).get("edit");
   const [mode, setMode] = createSignal<"ia" | "montage" | null>(editId ? null : "ia");
   const [depart, setDepart] = createSignal<File[]>([]);
+  /** La seule photo qui reste d'un montage, rendue à l'affiche IA (01/12 au soir). */
+  const [photoDeDepart, setPhotoDeDepart] = createSignal<File | null>(null);
+  /**
+   * Le relais du téléphone dont la photo a fait passer au montage (01/12 au
+   * soir) : le montage le reprend sur le même code au lieu d'en ouvrir un.
+   */
+  const [relaisDeDepart, setRelaisDeDepart] = createSignal<RelaisTransmis | null>(null);
   const [ouvrirDEmblee, setOuvrirDEmblee] = createSignal(false);
 
   onMount(async () => {
@@ -70,9 +79,12 @@ export default function AffichePhoto(props: AfficheIAProps): JSX.Element {
           {...props}
           montage
           ouvrirDEmblee={ouvrirDEmblee()}
-          onMontage={(fichiers) => {
+          photoDeDepart={photoDeDepart()}
+          onMontage={(fichiers, relais) => {
             oublierLaLigne();
-            setDepart(fichiers.slice(0, PHOTOS_MONTAGE_MAX));
+            setPhotoDeDepart(null);
+            setRelaisDeDepart(relais ?? null);
+            setDepart(fichiers);
             setOuvrirDEmblee(true);
             setMode("montage");
           }}
@@ -86,10 +98,13 @@ export default function AffichePhoto(props: AfficheIAProps): JSX.Element {
           sansPrix={props.sansPrix}
           stand={props.stand}
           photosDeDepart={depart()}
+          relaisDeDepart={relaisDeDepart()}
           ouvrirDEmblee={ouvrirDEmblee()}
-          onUnePhoto={() => {
+          onUnePhoto={(fichier: File) => {
             oublierLaLigne();
             setDepart([]);
+            setRelaisDeDepart(null);
+            setPhotoDeDepart(fichier);
             setOuvrirDEmblee(true);
             setMode("ia");
           }}
