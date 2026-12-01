@@ -24,7 +24,7 @@
  *    le navigateur prend alors sa police emoji, en couleur, comme pour 🎄, et à
  *    la même largeur que celle que le papier compte (AVANCE_EMOJI). Les 176
  *    symboles concernés ont tous leur image dans le jeu de l'API (vérifié le
- *    28/11 : travaux/finir-a-faire/configurateur).
+ *    28/11 ; générateur : packages/configurator/scripts).
  *
  * Le découpage en grappes (@memoryline/types/emojis) crée un `Intl.Segmenter`
  * dès son chargement, que les navigateurs anciens n'ont pas : il n'est chargé

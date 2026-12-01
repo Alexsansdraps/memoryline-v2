@@ -5,7 +5,7 @@
 //
 // À relancer (Git Bash, racine du dépôt) si apps/api change de version de
 // @twemoji/svg :
-//   node travaux/finir-a-faire/configurateur/generer-emojis-twemoji.mjs
+//   node packages/configurator/scripts/generer-emojis-twemoji.mjs
 // puis l'essai qui compare la liste au jeu installé (30/11) :
 //   MSYS_NO_PATHCONV=1 docker exec -w /app/apps/api memoryline-api npx tsx --test tests/emojis-twemoji-liste.test.ts
 //
@@ -38,7 +38,7 @@ writeFileSync(
   sortie,
   `/*
  * FICHIER GÉNÉRÉ — ne pas le modifier à la main.
- *   node travaux/finir-a-faire/configurateur/generer-emojis-twemoji.mjs
+ *   node packages/configurator/scripts/generer-emojis-twemoji.mjs
  *
  * Les emojis que le fichier d'impression sait poser : les noms des images du
  * jeu Twemoji de l'API (paquet @twemoji/svg ${version}, apps/api/package.json),

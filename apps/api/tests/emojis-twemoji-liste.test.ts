@@ -13,7 +13,7 @@
  * des emojis que le papier sait poser, ou se tairait pour d'autres. Cet essai
  * relit le jeu installé EXACTEMENT comme pdf.ts et compare.
  *
- * En cas d'échec : `node travaux/finir-a-faire/configurateur/generer-emojis-twemoji.mjs`
+ * En cas d'échec : `node packages/configurator/scripts/generer-emojis-twemoji.mjs`
  * (Git Bash, racine du dépôt, avec les node_modules de l'API), puis relancer.
  */
 import { test } from "node:test";

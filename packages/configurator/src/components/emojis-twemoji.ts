@@ -1,6 +1,6 @@
 /*
  * FICHIER GÉNÉRÉ — ne pas le modifier à la main.
- *   node travaux/finir-a-faire/configurateur/generer-emojis-twemoji.mjs
+ *   node packages/configurator/scripts/generer-emojis-twemoji.mjs
  *
  * Les emojis que le fichier d'impression sait poser : les noms des images du
  * jeu Twemoji de l'API (paquet @twemoji/svg 15.0.0, apps/api/package.json),
