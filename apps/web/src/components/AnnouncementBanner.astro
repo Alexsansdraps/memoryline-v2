@@ -65,39 +65,6 @@ function adresse(href: string): string {
   return lien(langue, chemin || "/") + (requete ? `?${requete}` : "");
 }
 
-/**
- * 01/12 (direction « papeterie », validée par Alexandra) : le bandeau se lit
- * en casse normale, sans étincelles. Le texte vient du back-office, souvent
- * tapé en capitales avec des ✨ autour (« ✨ 3 AFFICHES ACHETÉES = 1 AFFICHE
- * A4 OFFERTE ✨ ») : on ne touche pas à ce qui est enregistré, on le met en
- * forme ici, à l'affichage. Les mots entièrement en capitales repassent en
- * minuscules, sauf ceux qui portent un chiffre (A4, A3) et les noms propres
- * connus ; la phrase garde sa capitale initiale. Un message déjà en casse
- * normale ne change pas.
- */
-const NOMS_PROPRES: Record<string, string> = {
-  MEMORY: "Memory",
-  LINE: "Line",
-  "NOËL": "Noël",
-  PARIS: "Paris",
-};
-function casseNormale(texte: string): string {
-  const sansEmoji = texte
-    .replace(/[✨⭐\u{1F31F}\u{1F380}\u{1F381}\u{1F384}\u{1F389}\u{1F38A}]️?/gu, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-  let premier = true;
-  return sansEmoji.replace(/[\p{L}\p{N}]+/gu, (mot) => {
-    const estPremier = premier;
-    premier = false;
-    const capitales = /\p{Lu}.*\p{Lu}/u.test(mot) && mot === mot.toLocaleUpperCase("fr");
-    if (!capitales || /\d/.test(mot)) return mot;
-    if (NOMS_PROPRES[mot]) return NOMS_PROPRES[mot];
-    const bas = mot.toLocaleLowerCase("fr");
-    return estPremier ? bas.charAt(0).toLocaleUpperCase("fr") + bas.slice(1) : bas;
-  });
-}
-
 const bouton =
   "ml-annonce-bouton flex h-7 w-7 items-center justify-center rounded-full opacity-80 hover:opacity-100 focus-visible:opacity-100";
 ---
@@ -105,7 +72,7 @@ const bouton =
 {
   messages.length > 0 && (
     <section
-      class={`ml-annonce relative py-2.5 text-center text-[13px] font-medium ${plusieurs ? "px-[4.75rem]" : "px-4"}`}
+      class={`ml-annonce relative py-2.5 text-center text-[13px] font-semibold tracking-[0.04em] ${plusieurs ? "px-[4.75rem]" : "px-4"}`}
       style={`background:${fond};color:${texte}`}
       aria-label={tr("bandeau.region")}
       aria-roledescription={plusieurs ? tr("bandeau.carrousel") : undefined}
@@ -121,7 +88,7 @@ const bouton =
             aria-label={plusieurs ? position(i + 1) : undefined}
             data-message
           >
-            <span>{casseNormale(m.message)}</span>
+            <span>{m.message}</span>
             {m.linkUrl && m.linkLabel && (
               <a href={adresse(m.linkUrl)} class="ml-2 underline underline-offset-2">
                 {m.linkLabel}
