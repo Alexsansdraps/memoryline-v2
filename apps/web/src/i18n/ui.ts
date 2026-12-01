@@ -1046,6 +1046,10 @@ export const ui = {
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Retourner",
     "ciel.silh.taille": "Taille des personnages",
+    // 01/12 : les ombres glissées sur l'aperçu, et un curseur de taille sous chacune.
+    "ciel.silh.taille_une": "Taille",
+    "ciel.silh.deplacer": "Déplacer",
+    "ciel.silh.astuce": "Faites glisser chaque personnage de gauche à droite sur l'aperçu.",
     "ciel.groupe.seul": "Seul·e",
     "ciel.groupe.couple": "En couple",
     "ciel.groupe.famille": "En famille",
@@ -2109,6 +2113,9 @@ export const ui = {
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Flip",
     "ciel.silh.taille": "Size of the figures",
+    "ciel.silh.taille_une": "Size",
+    "ciel.silh.deplacer": "Move",
+    "ciel.silh.astuce": "Drag each figure left or right on the preview.",
     "ciel.groupe.seul": "On my own",
     "ciel.groupe.couple": "As a couple",
     "ciel.groupe.famille": "As a family",
@@ -3187,6 +3194,9 @@ export const ui = {
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Umdrehen",
     "ciel.silh.taille": "Größe der Figuren",
+    "ciel.silh.taille_une": "Größe",
+    "ciel.silh.deplacer": "Verschieben",
+    "ciel.silh.astuce": "Ziehen Sie jede Figur in der Vorschau nach links oder rechts.",
     "ciel.groupe.seul": "Allein",
     "ciel.groupe.couple": "Zu zweit",
     "ciel.groupe.famille": "Als Familie",
@@ -4246,6 +4256,9 @@ export const ui = {
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Capovolgere",
     "ciel.silh.taille": "Dimensione dei personaggi",
+    "ciel.silh.taille_une": "Dimensione",
+    "ciel.silh.deplacer": "Sposta",
+    "ciel.silh.astuce": "Trascina ogni personaggio a sinistra o a destra nell'anteprima.",
     "ciel.groupe.seul": "Da solo",
     "ciel.groupe.couple": "In coppia",
     "ciel.groupe.famille": "In famiglia",
@@ -5304,6 +5317,9 @@ export const ui = {
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Voltear",
     "ciel.silh.taille": "Tamaño de los personajes",
+    "ciel.silh.taille_une": "Tamaño",
+    "ciel.silh.deplacer": "Mover",
+    "ciel.silh.astuce": "Arrastra cada personaje a la izquierda o a la derecha en la vista previa.",
     "ciel.groupe.seul": "Solo",
     "ciel.groupe.couple": "En pareja",
     "ciel.groupe.famille": "En familia",
@@ -6255,6 +6271,9 @@ export const ui = {
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "向きを反転",
     "ciel.silh.taille": "人物の大きさ",
+    "ciel.silh.taille_une": "大きさ",
+    "ciel.silh.deplacer": "移動",
+    "ciel.silh.astuce": "プレビュー上で人物を左右にドラッグできます。",
     "ciel.groupe.seul": "ひとり",
     "ciel.groupe.couple": "ふたり",
     "ciel.groupe.famille": "家族",
@@ -7206,6 +7225,9 @@ export const ui = {
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "翻转",
     "ciel.silh.taille": "人物大小",
+    "ciel.silh.taille_une": "大小",
+    "ciel.silh.deplacer": "移动",
+    "ciel.silh.astuce": "在预览上左右拖动每个人物。",
     "ciel.groupe.seul": "一个人",
     "ciel.groupe.couple": "情侣",
     "ciel.groupe.famille": "一家人",

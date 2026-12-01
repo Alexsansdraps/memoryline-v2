@@ -8,6 +8,7 @@ import {
   type Langue,
 } from "../i18n/utils.ts";
 import {
+  batch,
   createSignal,
   createMemo,
   createEffect,
@@ -49,6 +50,7 @@ import {
   type TextBlock,
 } from "@memoryline/types";
 import {
+  calerPersonnage,
   calerSurLesReperes,
   creerReperes,
   xAligne,
@@ -87,12 +89,15 @@ import RelaisPhoto from "./RelaisPhoto.tsx";
 import RecadragePhoto from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
+  boitesLues,
   geometrieDuDessin,
+  parOmbre,
   zoneDuDessin,
   basDuTexte,
   basDeLaPlace,
   MARGE_HAUT_CIEL,
   ECART_TEXTE_CIEL,
+  type BoiteOmbre,
   type IdSigne,
   type MiseDuCiel,
   type PlaceTexte,
@@ -1070,11 +1075,18 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     (!a && !b) || (!!a && !!b && Math.abs(a.x - b.x) < 1e-4 && Math.abs(a.y - b.y) < 1e-4);
   /** Le ciel montré n'est pas encore à la place demandée : le fantôme reste visible. */
   const dessinEnAttente = () => !!gesteDessin() || !memePlace(positionDessin(), miseMontree().positionDessin);
-  /** Garde le dessin dans la feuille (lettres, ville et coordonnées comprises). */
+  /**
+   * Garde le dessin dans la feuille (lettres, ville et coordonnées comprises),
+   * et son bas AU-DESSUS de la bande des personnages (01/12, relecture :
+   * « glissé tout en bas, le cercle peut passer sous les collines, ce qui
+   * cache la ville et les coordonnées, et sous les têtes des personnages ») :
+   * `yMax` (geometrieDuDessin), le même bornage que l'API. Le bas passe avant
+   * le haut quand tout ne tient pas.
+   */
   function bornerDessin(g: ReturnType<typeof geometrieDuDessin>, x: number, y: number) {
     const m = 0.01;
     const entre = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
-    return { x: entre(x, g.demiLargeur + m, 1 - g.demiLargeur - m), y: entre(y, g.dessus + m, 1 - g.dessous - m) };
+    return { x: entre(x, g.demiLargeur + m, 1 - g.demiLargeur - m), y: Math.min(g.yMax, 1 - g.dessous - m, Math.max(g.dessus + m, y)) };
   }
   /** Retient la place (arrondie) ; revenue à la place calculée, plus rien n'est retenu. */
   function poserDessin(p: { x: number; y: number }) {
@@ -1197,8 +1209,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * Les ombres chinoises du ciel (27/11, Alexandra : « les personnages tu
    * mets uniquement les ombres chinoises hein ! ») : de 0 à 4, de gauche à
    * droite, posées par l'API dans l'image même. `choixSilhouettes` : ce qui
-   * est coché ; `silhouettesCiel` : ce qui est sur le ciel (« Mettre sur mon
-   * ciel » le redessine).
+   * est coché ; `ombresCiel` : ce qui est sur le ciel, avec la place et la
+   * taille de chacune depuis le 01/12 (son changement le redessine).
    */
   /*
    * Les scènes proposées, rangées par groupe (27/11 au soir, Alexandra :
@@ -1372,20 +1384,176 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     tailleGroupeAideSouris: tr("cfg.taille_groupe_aide_souris"),
   });
   const [choixSilhouettes, setChoixSilhouettes] = createSignal<string[]>([]);
-  const [silhouettesCiel, setSilhouettesCiel] = createSignal<string[]>([]);
+  /*
+   * La place et la taille de chaque ombre (01/12, Alexandra : « glisser chaque
+   * ombre SUR SA LIGNE », « un curseur de taille SOUS CHAQUE ombre de la
+   * liste ») : alignées sur `choixSilhouettes`, le milieu de l'ombre en
+   * fraction de la largeur (null : sa place dans le groupe) et son facteur
+   * (null : 1). Une ombre ajoutée ou retirée ajoute ou retire sa case au même
+   * rang (ajouterScene, retirerScene).
+   */
+  const [placesOmbres, setPlacesOmbres] = createSignal<(number | null)[]>([]);
+  const [echellesOmbres, setEchellesOmbres] = createSignal<(number | null)[]>([]);
+  /** Ce qui est sur le ciel, ou part le redessiner : les ombres, leurs places, leurs tailles. */
+  type OmbresDuCiel = { silhouettes: string[]; places: (number | null)[]; echelles: (number | null)[] };
+  const [ombresCiel, setOmbresCiel] = createSignal<OmbresDuCiel>({ silhouettes: [], places: [], echelles: [] });
+  const cleOmbres = (o: OmbresDuCiel) => `${o.silhouettes.join(",")}|${o.places.join(",")}|${o.echelles.join(",")}`;
   /*
    * Plus de bouton « Mettre sur mon ciel » (27/11, Alexandra : « pas de
-   * bouton mettre sur mon ciel ça doit agir direct ») : chaque ajout, retrait
-   * ou déplacement redessine, après 400 ms pour regrouper les clics.
+   * bouton mettre sur mon ciel ça doit agir direct ») : chaque ajout, retrait,
+   * déplacement ou changement de taille redessine, après 400 ms pour
+   * regrouper les clics ; et pas tant qu'un doigt (ou la souris) tient encore
+   * un curseur (01/12) : un redessin par geste.
    */
   let minuteurSilhouettes: ReturnType<typeof setTimeout> | undefined;
   createEffect(() => {
-    const choix = [...choixSilhouettes()];
+    const n = choixSilhouettes().length;
+    const voulu: OmbresDuCiel = {
+      silhouettes: [...choixSilhouettes()],
+      places: parOmbre(placesOmbres(), n),
+      echelles: parOmbre(echellesOmbres(), n),
+    };
     clearTimeout(minuteurSilhouettes);
-    if (choix.join(",") === untrack(silhouettesCiel).join(",")) return;
-    minuteurSilhouettes = setTimeout(() => setSilhouettesCiel(choix), 400);
+    if (cleOmbres(voulu) === cleOmbres(untrack(ombresCiel))) return;
+    const poser = () => {
+      if (doigtPose) minuteurSilhouettes = setTimeout(poser, 250);
+      else if (cleOmbres(voulu) !== cleOmbres(untrack(ombresCiel))) setOmbresCiel(voulu);
+    };
+    minuteurSilhouettes = setTimeout(poser, 400);
   });
   onCleanup(() => clearTimeout(minuteurSilhouettes));
+
+  /*
+   * Les ombres se glissent sur l'aperçu, de gauche à droite seulement (01/12,
+   * Alexandra : « glisser chaque ombre SUR SA LIGNE seulement : souris et
+   * doigt, pas de haut ni de bas, chevauchement permis », « des repères
+   * comme Canva », « au premier glisser, les autres ombres figées à leur
+   * place »). Elles sont cuites dans l'image par le serveur : une poignée
+   * invisible se pose sur la boîte de chacune, rendue par l'API avec le ciel
+   * (boitesSilhouettes) ; pendant le geste, un fantôme la suit avec les
+   * repères roses des autres affiches (calerPersonnage, packages/configurator :
+   * centre de l'affiche, écarts égaux, milieu de deux voisines) ; au lâcher,
+   * sa place part au serveur et le ciel se redessine. Les autres prennent
+   * alors leur place du moment : plus rien ne bouge sous les yeux du client.
+   */
+  /** Les boîtes du ciel montré, si elles disent bien les ombres de la liste ; sinon un redessin arrive. */
+  const boitesMontrees = (): BoiteOmbre[] | null => {
+    const m = miseMontree();
+    const b = m.boitesSilhouettes;
+    if (!b?.length || !m.silhouettes || b.length !== m.silhouettes.length) return null;
+    return m.silhouettes.join(",") === choixSilhouettes().join(",") ? b : null;
+  };
+  /**
+   * L'ombre attend son redessin : sa place demandée n'est pas encore partie
+   * pour le ciel montré, et se voit ailleurs que sur l'image (une ombre
+   * seulement figée à sa place ne montre pas de fantôme).
+   */
+  const ombreEnAttente = (rang: number, b: BoiteOmbre): boolean => {
+    const voulu = placesOmbres()[rang];
+    if (typeof voulu !== "number") return false;
+    const envoye = miseMontree().placesSilhouettes?.[rang];
+    if (typeof envoye === "number" && Math.abs(voulu - envoye) < 1e-4) return false;
+    return Math.abs(voulu - (b.x0 + b.x1) / 2) > 0.002;
+  };
+  /** Le milieu de chaque ombre tel qu'on le voit : sa place demandée, sinon celle de l'image. */
+  const milieuxDesOmbres = (boites: readonly BoiteOmbre[]) =>
+    boites.map((b, k) => placesOmbres()[k] ?? (b.x0 + b.x1) / 2);
+  /** L'ombre prise et la place de son fantôme pendant le geste ; null hors du geste. */
+  const [gesteOmbre, setGesteOmbre] = createSignal<{ rang: number; x: number } | null>(null);
+  /**
+   * Au lâcher : la place de l'ombre, et les AUTRES figées là où on les voit
+   * (« au premier glisser, les autres ombres figées à leur place ») — sans
+   * quoi le groupe se recentrerait sans elle et elles bougeraient toutes.
+   */
+  function poserOmbre(rang: number, x: number, milieux: readonly number[]) {
+    const r4 = (v: number) => Math.round(v * 10000) / 10000;
+    const n = choixSilhouettes().length;
+    if (milieux.length !== n) return;
+    setPlacesOmbres((l) => parOmbre(l, n).map((p, k) => (k === rang ? r4(x) : (p ?? r4(milieux[k]!)))));
+  }
+  function attraperOmbre(e: PointerEvent, rang: number) {
+    const boites = boitesMontrees();
+    const b = boites?.[rang];
+    if (!boiteAffiche || !boites || !b || e.button > 0) return;
+    const conteneur = boiteAffiche;
+    const cadre = conteneur.getBoundingClientRect();
+    if (cadre.width <= 0) return;
+    e.preventDefault();
+    const milieux = milieuxDesOmbres(boites);
+    const demi = boites.map((x) => (x.x1 - x.x0) / 2);
+    // Les autres ne bougent pas pendant le geste : leurs bords, mesurés une fois.
+    const autres = boites.flatMap((_, k) => (k === rang ? [] : [[milieux[k]! - demi[k]!, milieux[k]! + demi[k]!] as const]));
+    const moi = { versGauche: demi[rang]!, versDroite: demi[rang]! };
+    // Gardée dans la feuille, comme l'API la pose.
+    const garder = (x: number) => Math.min(1 - demi[rang]!, Math.max(demi[rang]!, x));
+    // Les traits d'écart à mi-corps de l'ombre prise, comme sur les autres affiches.
+    const yEcarts = b.y0 + (b.y1 - b.y0) * 0.62;
+    const reperes = creerReperes(conteneur);
+    const id = e.pointerId;
+    const departX = e.clientX;
+    let cible: number | null = null;
+    let bouge = false;
+    const poser = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      // Seul x suit le geste : les pieds restent sur la colline.
+      const cale = calerPersonnage(garder(milieux[rang]! + (ev.clientX - departX) / cadre.width), moi, autres, cadre.width, cible);
+      cible = cale.cible;
+      reperes.montrer({ x: cale.centre ? 0.5 : null, y: null });
+      reperes.montrerEcarts(cale.ecarts, yEcarts);
+      bouge = true;
+      setGesteOmbre({ rang, x: garder(cale.x) });
+    };
+    const selectionAvant = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    const nettoyer = () => {
+      window.removeEventListener("pointermove", poser);
+      window.removeEventListener("pointerup", finir);
+      window.removeEventListener("pointercancel", annuler);
+      window.removeEventListener("pointerdown", secondDoigt);
+      document.body.style.userSelect = selectionAvant;
+      reperes.effacer();
+    };
+    const finir = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      nettoyer();
+      const g = gesteOmbre();
+      setGesteOmbre(null);
+      if (bouge && g) poserOmbre(rang, g.x, milieux);
+    };
+    const annuler = () => {
+      nettoyer();
+      setGesteOmbre(null);
+    };
+    // Un second doigt : c'est un pincement (taille des personnages), pas un glisser.
+    const secondDoigt = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) annuler();
+    };
+    window.addEventListener("pointermove", poser);
+    window.addEventListener("pointerup", finir);
+    window.addEventListener("pointercancel", annuler);
+    window.addEventListener("pointerdown", secondDoigt);
+  }
+  /** Au clavier : ← et → déplacent l'ombre (Maj : plus vite), redessinée un instant après. */
+  let minuteurClavierOmbre: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(minuteurClavierOmbre));
+  function clavierOmbre(e: KeyboardEvent, rang: number) {
+    const pas = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    const boites = boitesMontrees();
+    const b = boites?.[rang];
+    if (!pas || !boites || !b) return;
+    e.preventDefault();
+    const milieux = milieuxDesOmbres(boites);
+    const demi = (b.x1 - b.x0) / 2;
+    const g = gesteOmbre();
+    const depart = g?.rang === rang ? g.x : milieux[rang]!;
+    setGesteOmbre({ rang, x: Math.min(1 - demi, Math.max(demi, depart + pas * (e.shiftKey ? 0.05 : 0.01))) });
+    clearTimeout(minuteurClavierOmbre);
+    minuteurClavierOmbre = setTimeout(() => {
+      const fin = gesteOmbre();
+      setGesteOmbre(null);
+      if (fin) poserOmbre(fin.rang, fin.x, milieux);
+    }, 600);
+  }
   function basculerAjout(id: string) {
     setAAjouter((liste) =>
       liste.includes(id) ? liste.filter((x) => x !== id) : [...liste, id],
@@ -2161,14 +2329,25 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       if (modeCiel()) {
         const r = await fetch(`${PUBLIC_API_URL}/ia/ciel/reglages/${encodeURIComponent(id)}`);
         if (r.ok) {
-          const lu = ((await r.json()) as { reglages?: ReglagesCielLus }).reglages ?? {};
+          const repondu = (await r.json()) as { reglages?: ReglagesCielLus; boitesSilhouettes?: unknown };
+          const lu = repondu.reglages ?? {};
           const style = lu.style ?? "nuit";
           const texte = lu.texte ?? (style === "nuit" ? "haut" : "bas");
           styleCielVu = style;
           setStyleCiel(style);
           setTexteCiel(texte);
-          setChoixSilhouettes(lu.silhouettes ?? []);
-          setSilhouettesCiel(lu.silhouettes ?? []);
+          // Les ombres, et la place et la taille de chacune (01/12) : telles
+          // qu'elles sont sur le ciel, avec leurs boîtes pour les glisser.
+          const ombres = lu.silhouettes ?? [];
+          const placesLues = parOmbre(lu.placesSilhouettes, ombres.length);
+          const echellesLues = parOmbre(lu.echellesSilhouettes, ombres.length);
+          const boitesOmbres = boitesLues(repondu.boitesSilhouettes);
+          batch(() => {
+            setChoixSilhouettes(ombres);
+            setPlacesOmbres(placesLues);
+            setEchellesOmbres(echellesLues);
+            setOmbresCiel({ silhouettes: [...ombres], places: placesLues, echelles: echellesLues });
+          });
           // La taille des ombres : en continu depuis le 01/12 ; une des trois
           // tailles d'avant devient son facteur (petite 0,8, grande 1,25, comme l'API).
           const echelle =
@@ -2195,6 +2374,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             ...(style === "couple" && sens === "paysage" ? { paysage: true } : {}),
             ...(typeof lu.hauteurTexte === "number" ? { hauteurTexte: lu.hauteurTexte } : {}),
             ...(place ? { positionDessin: place } : {}),
+            silhouettes: [...ombres],
+            ...(placesLues.some((p) => p !== null) ? { placesSilhouettes: placesLues } : {}),
+            ...(echellesLues.some((k) => k !== null) ? { echellesSilhouettes: echellesLues } : {}),
+            ...(boitesOmbres.length ? { boitesSilhouettes: boitesOmbres } : {}),
           };
         }
       }
@@ -2662,7 +2845,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     Record<string, { d: string; gauche: number; droite: number; haut: number }>
   >({});
   createEffect(() => {
-    if (!modeCiel() || volet() !== "personnages" || Object.keys(formesSilhouettes()).length) return;
+    // Aussi dès qu'une ombre est posée (01/12) : son fantôme, quand on la
+    // glisse sur l'aperçu, en prend la forme.
+    if (!modeCiel() || (volet() !== "personnages" && !choixSilhouettes().length) || Object.keys(formesSilhouettes()).length)
+      return;
     // `?v=…` changée à chaque nouveau catalogue (27/11 au soir, Alexandra : « y a
     // plus de prévisu ??? » — le navigateur gardait la liste sans les
     // nouvelles ombres). Avant, `?v=assises` (les vignettes montraient encore les
@@ -2715,8 +2901,35 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * niveau de la croix ») : la même scène peut revenir plusieurs fois ; seule
    * la croix de la scène posée la retire.
    */
-  const ajouterScene = (id: SceneSilhouette) =>
-    setChoixSilhouettes((l) => (l.length < SCENES_MAX ? [...l, id] : l));
+  /**
+   * Une scène de plus, au bout de la liste, avec sa case de place (vide :
+   * l'API la pose à la place libre la plus proche, jamais sur une ombre déjà
+   * placée, 01/12) et de taille (vide : 1).
+   */
+  function ajouterScene(id: SceneSilhouette) {
+    const n = choixSilhouettes().length;
+    if (n >= SCENES_MAX) return;
+    batch(() => {
+      setPlacesOmbres((l) => [...parOmbre(l, n), null]);
+      setEchellesOmbres((l) => [...parOmbre(l, n), null]);
+      setChoixSilhouettes((l) => [...l, id]);
+    });
+  }
+  /** Retire la scène de ce rang, avec sa place et sa taille : les autres gardent les leurs. */
+  function retirerScene(rang: number) {
+    const n = choixSilhouettes().length;
+    batch(() => {
+      setPlacesOmbres((l) => parOmbre(l, n).filter((_, k) => k !== rang));
+      setEchellesOmbres((l) => parOmbre(l, n).filter((_, k) => k !== rang));
+      setChoixSilhouettes((l) => l.filter((_, k) => k !== rang));
+    });
+  }
+  /** Le curseur sous une scène (01/12) : sa taille, de 0,7 à 1,3 ; 1 ne retient rien. */
+  function reglerEchelleOmbre(rang: number, k: number) {
+    const n = choixSilhouettes().length;
+    const v = Math.round(Math.min(TAILLE_GROUPE_MAX, Math.max(TAILLE_GROUPE_MIN, k)) * 100) / 100;
+    setEchellesOmbres((l) => parOmbre(l, n).map((e, j) => (j === rang ? (v === 1 ? null : v) : e)));
+  }
   /** Combien de fois la scène est posée : le chiffre sur sa vignette. */
   const foisPosee = (id: SceneSilhouette) => choixSilhouettes().filter((x) => sansMiroir(x) === id).length;
   const blocSilhouettes = () => (
@@ -2772,18 +2985,34 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           {/* Par position (Index) : la même scène peut être posée deux fois, la croix retire celle-ci. */}
           <Index each={choixSilhouettes()}>
             {(x, i) => (
-              <div class="relative flex h-16 w-16 items-end justify-center text-ink">
-                <span class="flex h-full w-full" style={x().endsWith(":m") ? { transform: "scaleX(-1)" } : undefined}>
-                  {dessinSilhouette(sansMiroir(x()), "h-full w-full")}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`${tr("ciel.silh.retirer")} : ${nomSilhouette(sansMiroir(x()) as SceneSilhouette)}`}
-                  onClick={() => setChoixSilhouettes((l) => l.filter((_, k) => k !== i))}
-                  class="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-[11px] leading-none text-paper hover:bg-terracotta"
-                >
-                  ✕
-                </button>
+              <div class="flex w-20 flex-col items-center gap-1">
+                <div class="relative flex h-16 w-16 items-end justify-center text-ink">
+                  <span class="flex h-full w-full" style={x().endsWith(":m") ? { transform: "scaleX(-1)" } : undefined}>
+                    {dessinSilhouette(sansMiroir(x()), "h-full w-full")}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`${tr("ciel.silh.retirer")} : ${nomSilhouette(sansMiroir(x()) as SceneSilhouette)}`}
+                    onClick={() => retirerScene(i)}
+                    class="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-[11px] leading-none text-paper hover:bg-terracotta"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {/* Sa taille à elle (01/12, Alexandra : « un curseur de taille
+                    SOUS CHAQUE ombre de la liste ») : de 0,7 à 1,3, en plus
+                    de celle de toutes les ombres (sous l'aperçu). Le ciel se
+                    redessine au lâcher. */}
+                <input
+                  type="range"
+                  min={TAILLE_GROUPE_MIN}
+                  max={TAILLE_GROUPE_MAX}
+                  step="0.05"
+                  value={echellesOmbres()[i] ?? 1}
+                  aria-label={`${tr("ciel.silh.taille_une")} : ${nomSilhouette(sansMiroir(x()) as SceneSilhouette)}`}
+                  onInput={(e) => reglerEchelleOmbre(i, Number(e.currentTarget.value))}
+                  class="w-full accent-ink"
+                />
               </div>
             )}
           </Index>
@@ -2791,15 +3020,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             {choixSilhouettes().length}/{SCENES_MAX}
           </span>
         </div>
-        {/* La taille de toutes les ombres (01/12) : le curseur − / + des
-            affiches normales ; le pincement et Ctrl + molette sur l'aperçu. */}
-        <CurseurTailleGroupe
-          valeur={echelleVue()}
-          min={TAILLE_GROUPE_MIN}
-          max={TAILLE_GROUPE_MAX}
-          onChange={tailleOmbres.regler}
-          messages={messagesTaille()}
-        />
       </Show>
       {/* Le ciel ne peut pas se redessiner (un couple à une seule date) :
           on le dit ici aussi (27/11, relecture). */}
@@ -3243,6 +3463,66 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 })()}
               />
             </Show>
+            {/* Les ombres du ciel, qu'on glisse de gauche à droite (01/12, voir
+                attraperOmbre) : une poignée invisible sur la boîte de chacune,
+                au-dessus du dessin, sous les lignes de texte (le contour
+                pointillé au survol de la souris). Pendant le geste et jusqu'au
+                nouveau dessin, un fantôme de sa forme montre où elle ira. */}
+            <Show when={modeCiel() && apercu() && !occupe() ? boitesMontrees() : null}>
+              {(boites) => (
+                <Index each={boites()}>
+                  {(b, rang) => {
+                    const id = () => choixSilhouettes()[rang] ?? "";
+                    const nom = () => `${tr("ciel.silh.deplacer")} : ${nomSilhouette(sansMiroir(id()) as SceneSilhouette)}`;
+                    const pris = () => gesteOmbre()?.rang === rang;
+                    const fantome = () => pris() || ombreEnAttente(rang, b());
+                    return (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-label={nom()}
+                        title={nom()}
+                        class={CLASSE_LIGNE_GLISSABLE}
+                        onPointerDown={(e) => attraperOmbre(e, rang)}
+                        onKeyDown={(e) => clavierOmbre(e, rang)}
+                        style={(() => {
+                          const demi = (b().x1 - b().x0) / 2;
+                          const x = pris()
+                            ? gesteOmbre()!.x
+                            : fantome()
+                              ? (placesOmbres()[rang] ?? (b().x0 + b().x1) / 2)
+                              : (b().x0 + b().x1) / 2;
+                          return {
+                            position: "absolute",
+                            left: `${(x - demi) * 100}%`,
+                            top: `${b().y0 * 100}%`,
+                            width: `${demi * 200}%`,
+                            height: `${(b().y1 - b().y0) * 100}%`,
+                            "z-index": "150",
+                            // De gauche à droite seulement : la page défile encore au doigt.
+                            "touch-action": "pan-y",
+                            "user-select": "none",
+                            color: couleur(),
+                            ...(fantome()
+                              ? { background: "rgba(255, 255, 255, 0.16)", outline: "1px dashed currentColor", "outline-offset": "0" }
+                              : {}),
+                          };
+                        })()}
+                      >
+                        <Show when={fantome()}>
+                          <span
+                            class="pointer-events-none flex h-full w-full opacity-60"
+                            style={id().endsWith(":m") ? { transform: "scaleX(-1)" } : undefined}
+                          >
+                            {dessinSilhouette(sansMiroir(id()), "h-full w-full")}
+                          </span>
+                        </Show>
+                      </div>
+                    );
+                  }}
+                </Index>
+              )}
+            </Show>
             <Show when={tailleOmbres.aide()}>
               <AideTailleGroupe messages={messagesTaille()} />
             </Show>
@@ -3263,12 +3543,29 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             </Show>
           </div>
 
+          {/* La taille de toutes les ombres (01/12, Alexandra : « le curseur
+              Taille des personnages à GAUCHE, sous l'aperçu, comme sur
+              l'affiche personnalisée ») : le curseur − / + des affiches
+              normales ; le pincement et Ctrl + molette sur l'aperçu. */}
+          <Show when={modeCiel() && apercu() && choixSilhouettes().length > 0 && (volet() === "personnages" || volet() === "format")}>
+            <CurseurTailleGroupe
+              valeur={echelleVue()}
+              min={TAILLE_GROUPE_MIN}
+              max={TAILLE_GROUPE_MAX}
+              onChange={tailleOmbres.regler}
+              messages={messagesTaille()}
+            />
+          </Show>
           <Show when={apercu()}>
             <p class="mt-2 text-xs text-ink-soft">{tr("ia.filigrane_note")}</p>
           </Show>
           {/* 01/12 : dire, une fois pour toutes, que le ciel se déplace. */}
           <Show when={modeCiel() && apercu()}>
             <p class="mt-1 text-xs text-ink-soft">{tr("ciel.dessin_astuce")}</p>
+          </Show>
+          {/* 01/12 : et que les ombres se glissent, sur leur ligne. */}
+          <Show when={modeCiel() && apercu() && choixSilhouettes().length > 0}>
+            <p class="mt-1 text-xs text-ink-soft">{tr("ciel.silh.astuce")}</p>
           </Show>
 
           {/* Les affiches de la séance, dès qu'il y en a deux : un toucher
@@ -3408,7 +3705,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   occupe={occupe() || !!composer()}
                   onCree={cielCree}
                   texte={texteCiel()}
-                  silhouettes={silhouettesCiel()}
+                  silhouettes={ombresCiel().silhouettes}
+                  placesSilhouettes={ombresCiel().places}
+                  echellesSilhouettes={ombresCiel().echelles}
                   echelleSilhouettes={echelleCiel()}
                   positionDessin={positionDessin()}
                   initial={reglagesCielInitiaux()}

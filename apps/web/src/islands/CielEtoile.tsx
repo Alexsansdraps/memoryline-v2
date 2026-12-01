@@ -107,6 +107,48 @@ export interface MiseDuCiel {
    * son centre, en fractions de la feuille. Absent : la place calculée.
    */
   positionDessin?: { x: number; y: number };
+  /**
+   * Les ombres posées sur CE dessin (01/12), dans l'ordre, avec la place
+   * (milieu) et la taille envoyées pour chacune : la fenêtre sait ainsi si
+   * ses boîtes disent bien les ombres de la liste, et si une ombre attend
+   * encore son redessin.
+   */
+  silhouettes?: string[];
+  placesSilhouettes?: (number | null)[];
+  echellesSilhouettes?: (number | null)[];
+  /** Où l'API a posé chaque ombre (01/12) : les poignées de l'aperçu s'y posent. */
+  boitesSilhouettes?: BoiteOmbre[];
+}
+
+/**
+ * Où se tient une ombre posée sur le ciel (01/12), telle que l'API la rend
+ * (BoiteSilhouette, apps/api/src/ciel-silhouettes.ts) : en fractions de la
+ * feuille, x0 son bord gauche, x1 son bord droit, y0 le haut de la tête, y1
+ * le bas des pieds.
+ */
+export interface BoiteOmbre {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** Les boîtes lues dans une réponse de l'API : toutes justes, ou aucune (01/12). */
+export function boitesLues(v: unknown): BoiteOmbre[] {
+  if (!Array.isArray(v)) return [];
+  const justes = v.every(
+    (b) =>
+      !!b &&
+      typeof b === "object" &&
+      (["x0", "x1", "y0", "y1"] as const).every((k) => Number.isFinite((b as Record<string, unknown>)[k])),
+  );
+  return justes ? (v as BoiteOmbre[]).map(({ x0, x1, y0, y1 }) => ({ x0, x1, y0, y1 })) : [];
+}
+
+/** Un réglage par ombre (place, taille) aligné sur `n` ombres : un nombre, sinon null (01/12). */
+export function parOmbre(v: unknown, n: number): (number | null)[] {
+  const l = Array.isArray(v) ? v : [];
+  return Array.from({ length: n }, (_, i) => (typeof l[i] === "number" && Number.isFinite(l[i]) ? (l[i] as number) : null));
 }
 
 /*
@@ -214,6 +256,13 @@ export interface GeometrieDuDessin {
   /** Demi-largeur et demi-hauteur du fantôme. */
   rx: number;
   ry: number;
+  /**
+   * Le plus bas où va le centre (01/12, relecture : « glissé tout en bas, le
+   * cercle peut passer sous les collines ») : le bas du dessin, légende
+   * comprise, reste au-dessus de la bande des personnages (basDeLaPlace).
+   * Le même bornage que l'API (positionDessinBornee, apps/api/src/ciel.ts).
+   */
+  yMax: number;
 }
 export function geometrieDuDessin(
   m: Pick<MiseDuCiel, "style" | "texte" | "ville" | "personnages" | "paysage" | "hauteurTexte" | "positionDessin">,
@@ -245,16 +294,20 @@ export function geometrieDuDessin(
   const ry = m.style === "signe" ? R + 22 : R;
   const xDefaut = 0.5;
   const yDefaut = cy / H;
+  const dessous = ((e.a - e.c) * R + (e.b - e.d)) / H;
+  const yMax = basDeLaPlace() - dessous;
   return {
     x: m.positionDessin?.x ?? xDefaut,
-    y: m.positionDessin?.y ?? yDefaut,
+    // Posé trop bas (un ciel d'avant le 01/12 au soir) : là où l'API le redessine.
+    y: m.positionDessin ? Math.min(m.positionDessin.y, yMax) : yDefaut,
     xDefaut,
     yDefaut,
     demiLargeur: demi / W,
     dessus: (e.c * R + e.d) / H,
-    dessous: ((e.a - e.c) * R + (e.b - e.d)) / H,
+    dessous,
     rx: (m.style === "couple" ? 2 * R : ry) / W,
     ry: ry / H,
+    yMax,
   };
 }
 
@@ -384,6 +437,9 @@ export interface ReglagesCielLus {
   echelleSilhouettes?: number;
   /** Le centre du dessin posé au doigt ou à la souris (01/12). */
   positionDessin?: { x: number; y: number };
+  /** La place (milieu) et la taille de chaque ombre (01/12), alignées sur `silhouettes`. */
+  placesSilhouettes?: (number | null)[];
+  echellesSilhouettes?: (number | null)[];
   theme?: string;
 }
 
@@ -420,6 +476,14 @@ export interface CielEtoileProps {
    * null ou absent : la place calculée. Le changer redessine le ciel.
    */
   positionDessin?: { x: number; y: number } | null;
+  /**
+   * La place de chaque ombre glissée sur l'aperçu (son milieu, en fraction
+   * de la largeur ; null : sa place dans le groupe) et la taille de chacune
+   * (son curseur ; null : 1), alignées sur `silhouettes` (01/12). Les changer
+   * redessine le ciel.
+   */
+  placesSilhouettes?: readonly (number | null)[];
+  echellesSilhouettes?: readonly (number | null)[];
   /**
    * La hauteur du bloc de texte, en fraction de la hauteur de l'affiche
    * (27/11 au soir) : le dessin se place autour d'elle ; quand elle change
@@ -691,6 +755,8 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
         () => (props.silhouettes ?? []).join(","),
         () => props.echelleSilhouettes ?? 1,
         () => (props.positionDessin ? `${props.positionDessin.x},${props.positionDessin.y}` : ""),
+        () => (props.placesSilhouettes ?? []).join(","),
+        () => (props.echellesSilhouettes ?? []).join(","),
         () => signesEffectifs().join(","),
         () => naissances().join(","),
       ],
@@ -718,6 +784,26 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
       { defer: true },
     ),
   );
+
+  /**
+   * Les ombres à poser (01/12) : la liste et, s'il y en a, la place et la
+   * taille de chacune, alignées sur elle et dans les bornes de l'API
+   * (lireReglagesCiel : une place entre 0 et 1, une taille entre 0,7 et 1,3).
+   */
+  function ombresEnvoyees(): Pick<MiseDuCiel, "silhouettes" | "placesSilhouettes" | "echellesSilhouettes"> {
+    const silhouettes = [...(props.silhouettes ?? [])];
+    const places = parOmbre(props.placesSilhouettes, silhouettes.length).map((p) =>
+      p === null ? null : Math.min(1, Math.max(0, p)),
+    );
+    const echelles = parOmbre(props.echellesSilhouettes, silhouettes.length).map((k) =>
+      k === null ? null : Math.min(1.3, Math.max(0.7, k)),
+    );
+    return {
+      silhouettes,
+      ...(places.some((p) => p !== null) ? { placesSilhouettes: places } : {}),
+      ...(echelles.some((k) => k !== null) ? { echellesSilhouettes: echelles } : {}),
+    };
+  }
 
   async function dessiner(e?: Event, auto = false) {
     e?.preventDefault();
@@ -747,6 +833,9 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
       ...(s === "couple" ? { paysage: true } : {}),
       hauteurTexte: Math.round((props.hauteurTexte ?? 0) * 10000) / 10000,
       ...(props.positionDessin ? { positionDessin: { ...props.positionDessin } } : {}),
+      // Les ombres de ce dessin, leurs places et leurs tailles (01/12) : jamais
+      // plus de cases que d'ombres (l'API refuserait).
+      ...ombresEnvoyees(),
     };
     hauteurDessinee = mise.hauteurTexte ?? 0;
     setOccupe(true);
@@ -761,12 +850,15 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
         // La mise en page centrée (27/11 au soir) : l'API place le dessin
         // autour du bloc de texte.
         hauteurTexte: mise.hauteurTexte,
-        silhouettes: [...(props.silhouettes ?? [])],
+        silhouettes: mise.silhouettes ?? [],
         // 01/12 : la taille des ombres en continu, et le dessin posé au doigt.
         ...(typeof props.echelleSilhouettes === "number" && props.echelleSilhouettes !== 1
           ? { echelleSilhouettes: props.echelleSilhouettes }
           : {}),
         ...(mise.positionDessin ? { positionDessin: mise.positionDessin } : {}),
+        // 01/12 : la place et la taille de chaque ombre.
+        ...(mise.placesSilhouettes ? { placesSilhouettes: mise.placesSilhouettes } : {}),
+        ...(mise.echellesSilhouettes ? { echellesSilhouettes: mise.echellesSilhouettes } : {}),
         langue: props.langue,
       };
       const r = await fetch(`${PUBLIC_API_URL}/ia/ciel`, {
@@ -792,13 +884,20 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
               },
         ),
       });
-      const data = (await r.json().catch(() => null)) as { publicId?: string; apercu?: string } | null;
+      const data = (await r.json().catch(() => null)) as { publicId?: string; apercu?: string; boitesSilhouettes?: unknown } | null;
       if (r.status === 429) {
         setErreur("ia.err.rafale");
         return;
       }
       if (!r.ok || !data?.publicId || !data.apercu) throw new Error(String(r.status));
-      const cree = { publicId: data.publicId, apercuChemin: data.apercu, apercu: apercuAbsolu(data.apercu), mise };
+      // Où l'API a posé chaque ombre (01/12) : les poignées de l'aperçu s'y posent.
+      const boites = boitesLues(data.boitesSilhouettes);
+      const cree = {
+        publicId: data.publicId,
+        apercuChemin: data.apercu,
+        apercu: apercuAbsolu(data.apercu),
+        mise: { ...mise, ...(boites.length ? { boitesSilhouettes: boites } : {}) },
+      };
       if (props.onCree) props.onCree(cree);
       else setCreation(cree);
       setDejaDessine(true);
