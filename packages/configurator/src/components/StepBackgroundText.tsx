@@ -534,6 +534,20 @@ export function StepBackgroundText(props: {
         }}
       </For>
 
+      {/* 01/12, Alexandra : « montrer qu'on peut bouger les textes » — une
+          phrase qui reste, sous les champs : le texte se place au doigt ou à
+          la souris sur l'aperçu. */}
+      <p
+        style={{
+          margin: "2px 0 10px",
+          "font-size": "13px",
+          "line-height": "1.4",
+          color: "rgba(27, 26, 24, 0.68)",
+        }}
+      >
+        {m().astuceGlisserTexte}
+      </p>
+
       {/* Couleur PARTAGÉE par les trois lignes. Deux teintes seulement : un
           nuancier libre laissait choisir un texte illisible sur le fond, et
           l'affiche ratée ne se voit qu'une fois imprimée. */}

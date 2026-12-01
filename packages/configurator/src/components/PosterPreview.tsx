@@ -35,6 +35,7 @@ import { CharacterStack } from "./CharacterLayer";
 import { enFormeEmoji } from "./emojis-imprimables";
 import { Filigrane } from "./Filigrane";
 import { createReductionDesLignes } from "./ReductionTexte";
+import { CLASSE_LIGNE_GLISSABLE, createIndiceGlisser } from "./IndiceGlisser";
 import {
   calerSurLesReperes,
   creerReperes,
@@ -526,6 +527,23 @@ export function PosterPreview(props: {
    */
   const textesActifs = () => !!props.textesDeplacables && !texteVide();
 
+  /**
+   * 01/12, Alexandra : « montrer qu'on peut bouger les textes » (et « en v
+   * tablette aussi ») : contour pointillé sur les lignes (CLASSE_LIGNE_GLISSABLE,
+   * posée plus bas) et, la première fois sur cet appareil, la ligne qui
+   * glisse un peu avec son étiquette. L'aperçu seulement : le panier et
+   * l'impression n'en savent rien.
+   */
+  createIndiceGlisser({
+    cle: "configurateur",
+    actif: textesActifs,
+    trouver: () => {
+      const ligne = bloc?.querySelector<HTMLElement>("[data-rang-texte]");
+      return ligne && bloc ? { ligne, conteneur: bloc } : null;
+    },
+    texte: () => m().indiceGlisserTexte,
+  });
+
   /** L'intérieur du cadre à l'écran (la baguette mange sur l'affiche). */
   function zoneEcran(): { left: number; top: number; width: number; height: number } | null {
     if (!bloc) return null;
@@ -981,6 +999,7 @@ export function PosterPreview(props: {
                   {...poigneeLigne(rang)}
                   tabindex={textesActifs() ? 0 : undefined}
                   title={textesActifs() ? m().deplacerLigneAide : undefined}
+                  class={textesActifs() ? CLASSE_LIGNE_GLISSABLE : undefined}
                   style={{
                     ...stylePoignee(),
                     "font-family": familleCss(police()),
@@ -1058,6 +1077,7 @@ export function PosterPreview(props: {
                       {...poigneeLigne(rang)}
                       tabindex={textesActifs() ? 0 : undefined}
                       title={textesActifs() ? m().deplacerLigneAide : undefined}
+                      class={textesActifs() ? CLASSE_LIGNE_GLISSABLE : undefined}
                       style={{
                         ...stylePoignee(),
                         position: "absolute",

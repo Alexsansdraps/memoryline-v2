@@ -1518,6 +1518,13 @@ export { ZoneDefilante } from "./components/Defilement";
  */
 export { calerSurLesReperes, creerReperes, xAligne, type Calage, type CentreLigne } from "./components/reperes-alignement";
 /**
+ * 01/12, Alexandra : « montrer qu'on peut bouger les textes » (« en v tablette
+ * aussi ») — contour pointillé des lignes et indice de la première fois,
+ * partagés avec l'affiche photo, le ciel étoilé (AfficheIA) et le mur de
+ * photos (MurDePhotos). L'écran seulement.
+ */
+export { CLASSE_LIGNE_GLISSABLE, createIndiceGlisser } from "./components/IndiceGlisser";
+/**
  * 30/11 : les emojis à l'écran comme sur le papier — l'avertissement « cet
  * emoji ne sera pas imprimé » et ♥ ☀ ❄ en couleur. L'affiche tirée d'une
  * photo et le ciel étoilé (apps/web, AfficheIA, TexteAfficheIA) s'en servent

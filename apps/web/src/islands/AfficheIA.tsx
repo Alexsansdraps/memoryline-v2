@@ -55,6 +55,8 @@ import {
   type Calage,
   type CentreLigne,
   createReductionDesLignes,
+  CLASSE_LIGNE_GLISSABLE,
+  createIndiceGlisser,
   enFormeEmoji,
   peutContenirEmoji,
   regleDesEmojis,
@@ -1049,6 +1051,25 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           typeof l.x === "number" && typeof l.y === "number" ? l : { ...l, ...placesDuCiel().places.get(l.rang) },
         )
       : lignesRemplies();
+
+  /**
+   * 01/12, Alexandra : « montrer qu'on peut bouger les textes » : la première
+   * fois que l'aperçu montre du texte sur cet appareil (une fois pour la
+   * photo, une fois pour le ciel), la première ligne glisse un peu et une
+   * étiquette dit le geste (IndiceGlisser.ts, packages/configurator).
+   */
+  createIndiceGlisser({
+    cle: modeCiel() ? "ciel" : "ia",
+    actif: () => lignesAffichees().length > 0,
+    trouver: () => {
+      const ligne =
+        calqueEmpile?.querySelector<HTMLElement>("[data-rang-texte]") ??
+        calquePose?.querySelector<HTMLElement>("[data-rang-texte]");
+      const conteneur = boiteAffiche;
+      return ligne && conteneur ? { ligne, conteneur } : null;
+    },
+    texte: () => tr("texte.glisser_indice"),
+  });
 
   /*
    * Les ombres chinoises du ciel (27/11, Alexandra : « les personnages tu
@@ -2293,6 +2314,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
         )}
       </Index>
 
+      {/* 01/12, Alexandra : « montrer qu'on peut bouger les textes » — une
+          phrase qui reste, sous les champs. */}
+      <p class="text-xs text-ink-soft">{tr("texte.glisser_astuce")}</p>
+
       <div>
         <p class="text-sm font-medium">{tr("cfg.couleur_texte")}</p>
         <div class="mt-2.5 flex gap-3">
@@ -2940,6 +2965,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                       <div
                         data-rang-texte={rang}
                         title={tr("ia.deplacer_ligne")}
+                        // 01/12 : contour pointillé (survol ; toujours sur tablette).
+                        class={CLASSE_LIGNE_GLISSABLE}
                         onPointerDown={(e) => attraperLigne(e, ligne().rang)}
                         style={{
                           "pointer-events": "auto",
@@ -2981,6 +3008,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                       <div
                         data-rang-texte={rang}
                         title={tr("ia.deplacer_ligne")}
+                        // 01/12 : contour pointillé (survol ; toujours sur tablette).
+                        class={CLASSE_LIGNE_GLISSABLE}
                         onPointerDown={(e) => attraperLigne(e, ligne().rang)}
                         style={{
                           position: "absolute",

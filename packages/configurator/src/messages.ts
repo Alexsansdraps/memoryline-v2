@@ -161,6 +161,13 @@ export interface MessagesConfigurateur {
   alignerCentre: string;
   alignerDroite: string;
   deplacerLigneAide: string;
+  /**
+   * 01/12, Alexandra : « montrer qu'on peut bouger les textes » — l'étiquette
+   * posée la première fois près de la ligne (IndiceGlisser.ts), et la phrase
+   * qui reste sous les champs de l'étape Texte.
+   */
+  indiceGlisserTexte: string;
+  astuceGlisserTexte: string;
   murVoir: string;
   murTitre: string;
   murFermer: string;
@@ -274,6 +281,8 @@ export const MESSAGES_DEFAUT: MessagesConfigurateur = {
   alignerCentre: "Centrer",
   alignerDroite: "Aligner à droite",
   deplacerLigneAide: "Glissez le texte pour le placer",
+  indiceGlisserTexte: "Faites glisser le texte pour le déplacer",
+  astuceGlisserTexte: "Astuce : faites glisser le texte sur l'affiche pour le placer où vous voulez.",
   murVoir: "Voir sur un mur",
   murTitre: "Votre affiche au mur",
   murFermer: "Fermer",

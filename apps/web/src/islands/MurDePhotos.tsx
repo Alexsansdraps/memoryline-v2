@@ -19,7 +19,14 @@ import {
   type EchecMur,
   type ModeleMur,
 } from "../lib/mur-photos.ts";
-import { calerSurLesReperes, creerReperes, xAligne, type Calage } from "@memoryline/configurator";
+import {
+  calerSurLesReperes,
+  creerReperes,
+  xAligne,
+  type Calage,
+  CLASSE_LIGNE_GLISSABLE,
+  createIndiceGlisser,
+} from "@memoryline/configurator";
 import RecadragePhoto from "./RecadragePhoto.tsx";
 import RelaisPhoto from "./RelaisPhoto.tsx";
 
@@ -1094,8 +1101,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
         <div
           title={tr("mur.texte.glisser")}
           aria-hidden="true"
-          class="absolute z-[6] cursor-move select-none"
+          // 01/12, Alexandra : « montrer qu'on peut bouger les textes » (« en v
+          // tablette aussi ») : contour pointillé, de la couleur du texte.
+          class={`absolute z-[6] cursor-move select-none ${CLASSE_LIGNE_GLISSABLE}`}
           style={{
+            color: fond().sombre ? "#ffffff" : "#121212",
             left: pc(p().cx, geo()!.largeur),
             top: `${p().fy * 100}%`,
             width: pc(Math.max(largeurTexte(), p().corps), geo()!.largeur),
@@ -1109,6 +1119,26 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       )}
     </Show>
   );
+
+  /**
+   * 01/12, Alexandra : « montrer qu'on peut bouger les textes » : la première
+   * fois sur cet appareil, la ligne du SVG glisse un peu et une étiquette dit
+   * le geste (IndiceGlisser.ts, packages/configurator). L'écran seulement :
+   * le rendu final et le panier n'en savent rien.
+   */
+  createIndiceGlisser({
+    cle: "mur",
+    actif: () => !renduValable() && !!geo()?.texte && !!texteNet(),
+    trouver: () => {
+      const ligne = boiteApercu?.querySelector<HTMLElement>("[data-mur-poignee-texte]");
+      const g = geo();
+      if (!ligne || !boiteApercu || !g || !ligneSvg) return null;
+      // 8 px à l'écran, dans les unités du SVG de la page.
+      const pas = (8 * g.largeur) / Math.max(1, boiteApercu.clientWidth);
+      return { ligne, conteneur: boiteApercu, animee: ligneSvg, pas };
+    },
+    texte: () => tr("texte.glisser_indice"),
+  });
 
   /** La photo touchée : ses gestes. */
   const blocChoisie = () => (
@@ -1607,7 +1637,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             )}
                           </For>
                         </div>
-                        <p class="mt-2 text-xs text-ink-soft">{tr("mur.texte.glisser")}</p>
+                        {/* 01/12, Alexandra : « montrer qu'on peut bouger les
+                            textes » : la même phrase que sur les autres affiches. */}
+                        <p class="mt-2 text-xs text-ink-soft">{tr("texte.glisser_astuce")}</p>
                       </Show>
                     </div>
 

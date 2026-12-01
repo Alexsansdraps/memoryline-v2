@@ -118,6 +118,9 @@ export function messagesDuConfigurateur(
     alignerCentre: tr("cfg.ligne.centre"),
     alignerDroite: tr("cfg.ligne.droite"),
     deplacerLigneAide: tr("cfg.ligne.deplacer"),
+    // 01/12, Alexandra : « montrer qu'on peut bouger les textes ».
+    indiceGlisserTexte: tr("texte.glisser_indice"),
+    astuceGlisserTexte: tr("texte.glisser_astuce"),
     murVoir: tr("cfg.mur.voir"),
     murTitre: tr("cfg.mur.titre"),
     murFermer: tr("cfg.mur.fermer"),
