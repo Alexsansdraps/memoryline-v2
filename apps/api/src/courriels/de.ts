@@ -172,6 +172,18 @@ export const de: Partial<Record<CleCourriel, string>> = {
   "retrait.merci": "Bestellung {numero}. Bis bald!",
   "retrait.texte": "Ihre Bestellung {numero} ist fertig: Sie können sie abholen.",
 
+  /* --- 01/12 : états du colis renvoyés par SendCloud (sendcloud-suivi.ts) --- */
+
+  "pointRelais.objet": "Ihre Bestellung {numero} wartet im Paketshop auf Sie",
+  "pointRelais.intro": "Ihr Paket ist im Paketshop angekommen und wartet dort auf Sie. Bitte bringen Sie einen Ausweis mit.",
+  "pointRelais.ou": "Wo Sie es abholen:",
+  "pointRelais.delai": "Der Paketshop bewahrt es nur wenige Tage auf: Holen Sie es bitte bald ab.",
+  "pointRelais.texte": "Ihre Bestellung {numero} wartet im Paketshop auf Sie.",
+  "livre.objet": "Ihre Bestellung {numero} ist angekommen",
+  "livre.intro": "Ihr Paket wurde zugestellt. Vielen Dank für Ihre Bestellung – viel Freude mit Ihrem Poster!",
+  "livre.souci": "Ein Problem mit dem Paket oder dem Poster? Antworten Sie einfach auf diese E-Mail, wir kümmern uns darum.",
+  "livre.texte": "Ihre Bestellung {numero} wurde zugestellt. Vielen Dank für Ihre Bestellung!",
+
   /* --- Bienvenue ---------------------------------------------------------- */
 
   "bienvenue.objet": "Willkommen bei Memory Line",

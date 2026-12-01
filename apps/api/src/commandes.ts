@@ -1028,7 +1028,38 @@ function conditionVentesDeTest(filtre: FiltreTest): SQL {
  */
 const LIGNES_LUES_AVANT_FILTRE = 10_000;
 
+/**
+ * Le passage d'étape de la fiche, prêté au webhook des états SendCloud
+ * (01/12, Alexandra : « c possible que sendcloud renvoie les états de la
+ * commande ? », puis « Oui, Expédiée puis Livrée ») : sendcloud-suivi.ts
+ * passe par la MÊME fonction que le bouton de Margaux — même verrou, même
+ * règle (jamais en arrière avec un vrai bordereau), même expédition
+ * enregistrée avec le transporteur et le suivi du bordereau, même avis
+ * d'expédition à la cliente. Posé par `mountOrderRoutes` ; null tant que les
+ * routes des commandes ne sont pas montées.
+ */
+export type ChangerEtapeAuto = (
+  id: number,
+  cible: (parcours: ParcoursTraitement, de: EtapeTraitement) => string | null,
+  opts?: { auteur?: string | null },
+) => Promise<
+  | { erreur: string; code: number }
+  | {
+      inchange: boolean;
+      parcours: ParcoursTraitement;
+      de: EtapeTraitement;
+      etape: EtapeTraitement;
+      courrier: { sujet: string; email: string; parti: boolean } | null;
+    }
+>;
+export const passageAutomatique: { changerEtape: ChangerEtapeAuto | null } = {
+  changerEtape: null,
+};
+
 export function mountOrderRoutes(app: Hono): void {
+  // 01/12 : le webhook des états SendCloud s'en sert (voir plus haut).
+  passageAutomatique.changerEtape = changerEtape;
+
   /**
    * Liste des commandes, filtrable.
    *

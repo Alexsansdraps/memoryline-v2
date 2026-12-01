@@ -2004,9 +2004,35 @@ export const bordereaux = pgTable(
       .notNull(),
     acheteAt: timestamp("achete_at", { withTimezone: true }),
     annuleAt: timestamp("annule_at", { withTimezone: true }),
+    /*
+     * 01/12 (Alexandra : « c possible que sendcloud renvoie les états de la
+     * commande ? », puis « oui ») : l'état du colis, tel que le webhook de
+     * SendCloud l'annonce (sendcloud-suivi.ts, migration 0129).
+     */
+    /** « annonce », « en_transit », « point_relais », « livre », « incident », « retour », « adresse », « annule », « inconnu ». */
+    suiviEtape: text("suivi_etape"),
+    /** La même chose en français, pour la fiche commande (« Disponible au point relais »). */
+    suiviLibelle: text("suivi_libelle"),
+    /** Le numéro d'état SendCloud du dernier avis appliqué. */
+    suiviStatutId: integer("suivi_statut_id"),
+    /** Son message chez SendCloud, tel quel (en anglais). */
+    suiviMessage: text("suivi_message"),
+    /** L'heure de cet avis chez SendCloud : un avis plus ancien n'écrase pas un plus récent. */
+    suiviAt: timestamp("suivi_at", { withTimezone: true }),
+    /** Les derniers états, le plus récent d'abord (20 au plus). */
+    suiviHistorique: jsonb("suivi_historique")
+      .$type<{ etape: string; libelle: string; statutId: number | null; le: string }[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Ce qui est déjà parti pour ce colis : un courrier par étape, jamais deux. */
+    suiviCourriers: jsonb("suivi_courriers")
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
   },
   (t) => [
     index("bordereau_order_idx").on(t.orderId),
+    index("bordereau_parcel_idx").on(t.parcelId),
     uniqueIndex("bordereau_cle_demande_uniq").on(t.cleDemande),
     // UN SEUL bordereau vivant par commande : la base elle-même refuse le
     // second achat, quoi qu'il arrive dans le code au-dessus.

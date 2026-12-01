@@ -190,6 +190,18 @@ export const fr = {
   "retrait.merci": "Commande {numero}. À très bientôt !",
   "retrait.texte": "Votre commande {numero} est prête : vous pouvez venir la chercher.",
 
+  /* --- 01/12 : états du colis renvoyés par SendCloud (sendcloud-suivi.ts) --- */
+
+  "pointRelais.objet": "Votre commande {numero} vous attend au point relais",
+  "pointRelais.intro": "Votre colis est arrivé au point relais : il vous y attend. Pensez à prendre une pièce d'identité.",
+  "pointRelais.ou": "Où le retirer :",
+  "pointRelais.delai": "Le point relais ne le garde que quelques jours : n'attendez pas trop pour passer le chercher.",
+  "pointRelais.texte": "Votre commande {numero} vous attend au point relais.",
+  "livre.objet": "Votre commande {numero} est arrivée",
+  "livre.intro": "Votre colis a été livré. Merci pour votre commande, et belle découverte de votre affiche !",
+  "livre.souci": "Un souci avec le colis ou l'affiche ? Répondez simplement à ce courriel, nous nous en occupons.",
+  "livre.texte": "Votre commande {numero} a été livrée. Merci pour votre commande !",
+
   /* --- Bienvenue ---------------------------------------------------------- */
 
   "bienvenue.objet": "Bienvenue chez Memory Line",

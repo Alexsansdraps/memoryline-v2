@@ -718,6 +718,8 @@ export interface EtatPaiements {
     configure: boolean;
     /** Ce que diraient les réglages du serveur (SENDCLOUD_ACHATS_REELS). */
     serveur: boolean;
+    /** 01/12 : le webhook des états du colis (sendcloud-suivi.ts). */
+    webhook?: { adresse: string; local: boolean; dernierAvis: string | null };
   };
   journal: {
     id: number;
@@ -4510,6 +4512,15 @@ export interface Bordereau {
   createdAt: string;
   acheteAt: string | null;
   annuleAt: string | null;
+  /*
+   * 01/12 (Alexandra : « c possible que sendcloud renvoie les états de la
+   * commande ? ») : l'état du colis annoncé par SendCloud (sendcloud-suivi.ts).
+   */
+  suiviEtape?: string | null;
+  suiviLibelle?: string | null;
+  suiviAt?: string | null;
+  suiviHistorique?: { etape: string; libelle: string; statutId: number | null; le: string }[];
+  suiviCourriers?: string[];
 }
 
 export interface EtatBordereau {

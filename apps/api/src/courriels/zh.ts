@@ -90,6 +90,18 @@ export const zh: Partial<Record<CleCourriel, string>> = {
   "retrait.ou": "取货地点：",
   "retrait.merci": "订单 {numero}。期待很快见到您！",
   "retrait.texte": "您的订单 {numero} 已准备好：欢迎前来取货。",
+
+  /* --- 01/12 : états du colis renvoyés par SendCloud (sendcloud-suivi.ts) --- */
+
+  "pointRelais.objet": "您的订单{numero}已到达自提点",
+  "pointRelais.intro": "您的包裹已到达自提点，正在等您领取。请携带身份证件。",
+  "pointRelais.ou": "领取地点：",
+  "pointRelais.delai": "自提点只保管几天，请尽快前往领取。",
+  "pointRelais.texte": "您的订单{numero}已到达自提点。",
+  "livre.objet": "您的订单{numero}已送达",
+  "livre.intro": "您的包裹已送达。感谢您的订购，祝您喜欢这张海报！",
+  "livre.souci": "包裹或海报有任何问题？直接回复此邮件，我们会为您处理。",
+  "livre.texte": "您的订单{numero}已送达。感谢您的订购！",
   "bienvenue.objet": "欢迎来到 Memory Line",
   "bienvenue.intro": "您的账户已创建。您可以在账户中查看订单及物流、您设计过的海报，以及一次保存、长期可用的收货地址。",
   "bienvenue.bouton": "打开我的账户",

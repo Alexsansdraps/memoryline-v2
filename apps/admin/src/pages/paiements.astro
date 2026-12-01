@@ -666,6 +666,39 @@ const boutonLong = "max-w-full rounded border border-bo-border px-3 py-1.5 text-
             réglé : vraies étiquettes en production, étiquettes d'essai en essai.
           </p>
         )}
+        {/* 01/12 (Alexandra : « c possible que sendcloud renvoie les états de
+            la commande ? », puis « oui ») : le webhook des états du colis. */}
+        {etat.etiquettes.webhook && (
+          <div class="mt-5 rounded-lg border border-bo-border p-4 text-sm">
+            <h3 class="font-medium">Le suivi des colis</h3>
+            <p class="mt-1 text-bo-muted">
+              SendCloud prévient la boutique à chaque étape d'un colis : la commande passe seule à
+              « Envoyée » puis « Livrée », et la cliente reçoit l'avis d'expédition, « Disponible au
+              point relais » et « Livré ». Adresse à coller dans SendCloud :
+            </p>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <code id="adresse-webhook-sendcloud" class="select-all break-all rounded bg-bo-bg px-2 py-1 text-xs">{etat.etiquettes.webhook.adresse}</code>
+              <button type="button" class={bouton} data-copier="adresse-webhook-sendcloud">Copier</button>
+            </div>
+            <ol class="mt-2 list-decimal space-y-1 pl-5 text-bo-muted">
+              <li>Dans SendCloud : Réglages › Intégrations, « Configurer » sur l'intégration API de la boutique.</li>
+              <li>Cochez « Webhook feedback enabled » (retour par webhook).</li>
+              <li>Collez l'adresse dans « Webhook url », puis Enregistrer.</li>
+              <li>« Test API webhook » pour l'essayer : la date ci-dessous doit changer.</li>
+            </ol>
+            <p class="mt-2 text-xs text-bo-muted">
+              Dernier avis reçu et vérifié :{" "}
+              {etat.etiquettes.webhook.dernierAvis ? `le ${quand(etat.etiquettes.webhook.dernierAvis)}` : "aucun"}
+              {" "}(depuis le dernier démarrage de l'API). Les avis sont signés avec la clé secrète de
+              l'intégration : rien n'est pris en compte sans elle.
+            </p>
+            {etat.etiquettes.webhook.local && (
+              <p class="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                En local, SendCloud ne joint pas localhost : le suivi ne marche qu'en ligne.
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* ------------------------------------------------------------ */}

@@ -697,7 +697,9 @@ interface EnvoiSendcloud {
  * créer. La clé est propre à chaque demande et ne change pas pour « Terminer
  * l'achat », qui doit rejouer la MÊME référence.
  */
-const referenceExterne = (b: Bordereau) =>
+// Exportée le 01/12 : le webhook des états (sendcloud-suivi.ts) retrouve un
+// bordereau par cette référence quand le numéro du colis manque.
+export const referenceExterne = (b: Pick<Bordereau, "id" | "cleDemande">) =>
   `memoryline-bordereau-${b.id}-${createHash("sha1").update(String(b.cleDemande ?? "")).digest("hex").slice(0, 10)}`;
 
 async function marquerAchete(b: Bordereau, envoi: EnvoiSendcloud): Promise<Bordereau> {

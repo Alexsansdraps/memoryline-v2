@@ -166,6 +166,18 @@ export const en: Partial<Record<CleCourriel, string>> = {
   "retrait.merci": "Order {numero}. See you soon!",
   "retrait.texte": "Your order {numero} is ready: you can come and collect it.",
 
+  /* --- 01/12 : états du colis renvoyés par SendCloud (sendcloud-suivi.ts) --- */
+
+  "pointRelais.objet": "Your order {numero} is waiting for you at the pickup point",
+  "pointRelais.intro": "Your parcel has arrived at the pickup point and is waiting for you. Remember to bring an ID.",
+  "pointRelais.ou": "Where to collect it:",
+  "pointRelais.delai": "The pickup point only keeps it for a few days, so don't wait too long to collect it.",
+  "pointRelais.texte": "Your order {numero} is waiting for you at the pickup point.",
+  "livre.objet": "Your order {numero} has arrived",
+  "livre.intro": "Your parcel has been delivered. Thank you for your order, and enjoy your poster!",
+  "livre.souci": "Any problem with the parcel or the poster? Just reply to this email and we'll take care of it.",
+  "livre.texte": "Your order {numero} has been delivered. Thank you for your order!",
+
   /* --- Bienvenue ---------------------------------------------------------- */
 
   "bienvenue.objet": "Welcome to Memory Line",

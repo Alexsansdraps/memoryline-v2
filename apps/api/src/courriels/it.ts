@@ -166,6 +166,18 @@ export const it: Partial<Record<CleCourriel, string>> = {
   "retrait.merci": "Ordine {numero}. A presto!",
   "retrait.texte": "Il tuo ordine {numero} è pronto: puoi venire a ritirarlo.",
 
+  /* --- 01/12 : états du colis renvoyés par SendCloud (sendcloud-suivi.ts) --- */
+
+  "pointRelais.objet": "Il tuo ordine {numero} ti aspetta al punto di ritiro",
+  "pointRelais.intro": "Il tuo pacco è arrivato al punto di ritiro e ti aspetta. Ricordati di portare un documento d'identità.",
+  "pointRelais.ou": "Dove ritirarlo:",
+  "pointRelais.delai": "Il punto di ritiro lo conserva solo per pochi giorni: non aspettare troppo a ritirarlo.",
+  "pointRelais.texte": "Il tuo ordine {numero} ti aspetta al punto di ritiro.",
+  "livre.objet": "Il tuo ordine {numero} è arrivato",
+  "livre.intro": "Il tuo pacco è stato consegnato. Grazie per l'ordine, e goditi il tuo poster!",
+  "livre.souci": "Un problema con il pacco o con il poster? Rispondi semplicemente a questa email, ce ne occupiamo noi.",
+  "livre.texte": "Il tuo ordine {numero} è stato consegnato. Grazie per l'ordine!",
+
   /* --- Bienvenue ---------------------------------------------------------- */
 
   /** « Benvenuto / Benvenuta » dirait un genre : la tournure verbale n'en dit pas. */

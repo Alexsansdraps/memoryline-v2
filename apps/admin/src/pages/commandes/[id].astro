@@ -1550,6 +1550,46 @@ const chezStripe = paiement?.provider === "stripe" ? paiement.externalRef : null
                         )}
                       </p>
                     )}
+                    {/* 01/12 (Alexandra : « c possible que sendcloud renvoie les
+                        états de la commande ? ») : l'état du colis, tel que
+                        SendCloud l'annonce (webhook, sendcloud-suivi.ts). */}
+                    {bordereauActif.suiviLibelle ? (
+                      <div>
+                        <p>
+                          État du colis :{" "}
+                          <span
+                            class={
+                              bordereauActif.suiviEtape === "livre"
+                                ? "font-medium text-green-700"
+                                : bordereauActif.suiviEtape === "retour" ||
+                                    bordereauActif.suiviEtape === "adresse" ||
+                                    bordereauActif.suiviEtape === "incident"
+                                  ? "font-medium text-red-700"
+                                  : "font-medium"
+                            }
+                          >
+                            {bordereauActif.suiviLibelle}
+                          </span>
+                          <span class="text-bo-muted"> · {quand(bordereauActif.suiviAt ?? null)}</span>
+                        </p>
+                        {(bordereauActif.suiviHistorique?.length ?? 0) > 1 && (
+                          <details class="mt-1 text-xs text-bo-muted">
+                            <summary class="cursor-pointer">Étapes précédentes</summary>
+                            <ul class="mt-1 space-y-0.5">
+                              {bordereauActif.suiviHistorique!.slice(1).map((e) => (
+                                <li>{e.libelle} · {quand(e.le)}</li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </div>
+                    ) : (
+                      !bordereauActif.essai && (
+                        <p class="text-xs text-bo-muted">
+                          État du colis : pas encore de nouvelle de SendCloud.
+                        </p>
+                      )
+                    )}
                     <div class="flex flex-wrap gap-2">
                       <a
                         href={apiUrl(`/admin/orders/${order.id}/bordereau/etiquette.pdf?format=a6`)}
@@ -1578,9 +1618,11 @@ const chezStripe = paiement?.provider === "stripe" ? paiement.externalRef : null
                     </div>
                     {!bordereauActif.essai && resteAExpedier > 0 && (
                       <p class="text-xs text-bo-muted">
-                        Une fois le colis déposé, enregistrez l'expédition ci-dessus : le
-                        transporteur et le numéro de suivi y sont déjà remplis, et le
-                        client reçoit son lien de suivi.
+                        Une fois le colis déposé, la commande passe seule à « Envoyée »
+                        quand le transporteur le prend en charge (suivi SendCloud, 01/12),
+                        et le client reçoit son lien de suivi. Vous pouvez aussi
+                        enregistrer l'expédition ci-dessus : le transporteur et le numéro
+                        de suivi y sont déjà remplis.
                       </p>
                     )}
                     <p class="text-xs text-bo-muted">

@@ -1340,6 +1340,72 @@ export function courrierExpediee(d: {
   };
 }
 
+/*
+ * 01/12 (Alexandra : « c possible que sendcloud renvoie les états de la
+ * commande ? », puis « oui », avec les courriers « Disponible au point
+ * relais » et « Livré ») : les deux avis que le webhook des états SendCloud
+ * envoie à la cliente (sendcloud-suivi.ts). L'avis « Colis expédié » reste
+ * `courrierExpediee`, le même que quand Margaux enregistre l'expédition.
+ * Aucun prix : la cliente a déjà sa confirmation.
+ */
+
+/** Le colis attend la cliente au point relais. */
+export function courrierPointRelais(d: {
+  prenomClient: string;
+  numero: string;
+  /** Le point relais (nom, adresse), quand la commande le connaît. */
+  point: LieuDuCourriel | null;
+  lienSuivi: string | null;
+  langue?: Langue;
+}): Courrier {
+  const langue = d.langue ?? "fr";
+  const t = tc(langue);
+  const suivi = d.lienSuivi
+    ? `<p style="margin:20px 0"><a href="${h(d.lienSuivi)}" style="display:inline-block;background:#121212;color:#ffffff;padding:14px 28px;text-decoration:none">${texteHtml(langue, "expediee.bouton")}</a></p>`
+    : "";
+  return {
+    to: "",
+    subject: t("pointRelais.objet", { numero: d.numero }),
+    html: gabarit(
+      t("commun.bonjour", { prenom: h(d.prenomClient) }),
+      `<p style="margin:0">${texteHtml(langue, "pointRelais.intro")}</p>
+       ${d.point ? blocLieuHtml(langue, "pointRelais.ou", d.point) : ""}
+       ${suivi}
+       <p style="margin:20px 0 0;color:#5b5b54;font-size:14px">${texteHtml(langue, "pointRelais.delai")}</p>`,
+      langue,
+    ),
+    text:
+      `${t("commun.bonjour", { prenom: d.prenomClient })}\n\n` +
+      `${t("pointRelais.texte", { numero: d.numero })}\n` +
+      (d.point ? `\n${blocLieuTexte(langue, "pointRelais.ou", d.point)}\n` : "") +
+      (d.lienSuivi ? `\n${t("expediee.texteSuivi", { lien: d.lienSuivi })}\n` : "") +
+      `\n${t("pointRelais.delai")}\n\nMemory Line`,
+  };
+}
+
+/** Le colis est livré (ou retiré au point relais) : un mot court, un merci. */
+export function courrierLivre(d: {
+  prenomClient: string;
+  numero: string;
+  langue?: Langue;
+}): Courrier {
+  const langue = d.langue ?? "fr";
+  const t = tc(langue);
+  return {
+    to: "",
+    subject: t("livre.objet", { numero: d.numero }),
+    html: gabarit(
+      t("commun.bonjour", { prenom: h(d.prenomClient) }),
+      `<p style="margin:0">${texteHtml(langue, "livre.intro")}</p>
+       <p style="margin:20px 0 0;color:#5b5b54;font-size:14px">${texteHtml(langue, "livre.souci")}</p>`,
+      langue,
+    ),
+    text:
+      `${t("commun.bonjour", { prenom: d.prenomClient })}\n\n` +
+      `${t("livre.texte", { numero: d.numero })}\n\n${t("livre.souci")}\n\nMemory Line`,
+  };
+}
+
 /**
  * L'affiche prise au stand est prête.
  *

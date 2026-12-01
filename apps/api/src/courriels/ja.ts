@@ -90,6 +90,18 @@ export const ja: Partial<Record<CleCourriel, string>> = {
   "retrait.ou": "受け取り場所：",
   "retrait.merci": "注文{numero}。お会いできるのを楽しみにしています！",
   "retrait.texte": "ご注文{numero}の準備ができました。受け取りにお越しください。",
+
+  /* --- 01/12 : états du colis renvoyés par SendCloud (sendcloud-suivi.ts) --- */
+
+  "pointRelais.objet": "ご注文{numero}が受け取り場所に届きました",
+  "pointRelais.intro": "お荷物が受け取り場所に到着しました。受け取りの際は身分証明書をお持ちください。",
+  "pointRelais.ou": "受け取り場所：",
+  "pointRelais.delai": "受け取り場所での保管期間は数日間のみです。お早めにお受け取りください。",
+  "pointRelais.texte": "ご注文{numero}が受け取り場所に届きました。",
+  "livre.objet": "ご注文{numero}が届きました",
+  "livre.intro": "お荷物をお届けしました。ご注文ありがとうございました。ポスターをお楽しみください！",
+  "livre.souci": "お荷物やポスターに問題がありましたら、このメールにそのままご返信ください。",
+  "livre.texte": "ご注文{numero}をお届けしました。ありがとうございました！",
   "bienvenue.objet": "Memory Lineへようこそ",
   "bienvenue.intro": "アカウントを作成しました。アカウントでは、注文履歴と追跡状況、作成したポスター、一度登録すればずっと使える配送先住所をご確認いただけます。",
   "bienvenue.bouton": "マイアカウントを開く",

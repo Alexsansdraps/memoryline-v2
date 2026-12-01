@@ -62,6 +62,8 @@ import {
   texteDansLaLangue,
 } from "./traductions.js";
 import { mountBordereaux } from "./sendcloud-colis.js";
+// 01/12 : les états du colis renvoyés par SendCloud (webhook public, signé).
+import { mountSuiviSendcloud } from "./sendcloud-suivi.js";
 import {
   gerePoints as sendcloudGerePoints,
   rechercherPoints as rechercherPointsSendcloud,
@@ -2564,6 +2566,12 @@ mountOrderRoutes(app);
 
 // Bordereaux transporteur achetés chez SendCloud (apps/api/src/sendcloud-colis.ts).
 mountBordereaux(app);
+
+// Les états du colis renvoyés par SendCloud (apps/api/src/sendcloud-suivi.ts,
+// 01/12, Alexandra : « c possible que sendcloud renvoie les états de la
+// commande ? ») : « POST /webhooks/sendcloud », public, refusé sans la
+// signature de SendCloud. Hors /admin : ni session ni rôle, la signature fait foi.
+mountSuiviSendcloud(app);
 
 // Proposition de traduction automatique pour le back-office (traductions.ts).
 mountTraduction(app);

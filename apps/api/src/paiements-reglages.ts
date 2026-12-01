@@ -104,6 +104,8 @@ import {
 // le cycle ne se referme pas pendant l'évaluation (même cas que commandes.ts
 // et configurator-routes.ts).
 import { colisConfigure } from "./sendcloud-colis.js";
+// 01/12 : l'adresse du webhook des états du colis, pour l'aide de l'écran.
+import { adresseDuWebhookSendcloud, dernierAvisSendcloud } from "./sendcloud-suivi.js";
 
 /* -------------------------------------------------------------------------- */
 /*  Les clés du serveur                                                       */
@@ -716,6 +718,13 @@ export function mountPaiementsReglages(app: Hono): void {
         configure: branche,
         // Ce que les réglages du serveur diraient, pour le lien « les laisser décider ».
         serveur: etiquettesDuEnv(process.env),
+        // 01/12 (Alexandra : « c possible que sendcloud renvoie les états de la
+        // commande ? ») : l'adresse à coller dans SendCloud, et le dernier avis
+        // signé reçu depuis le démarrage de l'API.
+        webhook: {
+          ...adresseDuWebhookSendcloud(),
+          dernierAvis: dernierAvisSendcloud()?.toISOString() ?? null,
+        },
       },
       journal: journal.map((l) => {
         const d = (l.detail ?? {}) as DetailVerification & DetailJournal;
