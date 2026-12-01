@@ -2763,8 +2763,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           )}
         </For>
       </div>
-      {/* Les scènes posées, de gauche à droite : ✕ en retire une, ⇄ la
-          retourne (27/11, « pouvoir inverser le sens des personnages »). */}
+      {/* Les scènes posées, de gauche à droite : ✕ en retire une. Plus de ⇄
+          pour la retourner (01/12, Alexandra : « supp ça du coup ») : les
+          personnages se placent maintenant en les glissant sur l'aperçu. Une
+          scène déjà retournée (« :m ») le reste. */}
       <Show when={choixSilhouettes().length > 0}>
         <div class="mt-3 flex flex-wrap items-end gap-3 border border-dashed border-ink/20 p-2">
           {/* Par position (Index) : la même scène peut être posée deux fois, la croix retire celle-ci. */}
@@ -2774,19 +2776,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 <span class="flex h-full w-full" style={x().endsWith(":m") ? { transform: "scaleX(-1)" } : undefined}>
                   {dessinSilhouette(sansMiroir(x()), "h-full w-full")}
                 </span>
-                <button
-                  type="button"
-                  aria-label={tr("ciel.silh.inverser")}
-                  title={tr("ciel.silh.inverser")}
-                  onClick={() =>
-                    setChoixSilhouettes((l) =>
-                      l.map((y, k) => (k !== i ? y : y.endsWith(":m") ? y.slice(0, -2) : `${y}:m`)),
-                    )
-                  }
-                  class="absolute -bottom-1 -left-1 flex h-6 w-6 items-center justify-center rounded-full border border-ink/30 bg-paper text-xs leading-none hover:border-ink"
-                >
-                  ⇄
-                </button>
                 <button
                   type="button"
                   aria-label={`${tr("ciel.silh.retirer")} : ${nomSilhouette(sansMiroir(x()) as SceneSilhouette)}`}

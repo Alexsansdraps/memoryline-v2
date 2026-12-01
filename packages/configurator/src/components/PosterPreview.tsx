@@ -37,6 +37,7 @@ import { Filigrane } from "./Filigrane";
 import { createReductionDesLignes } from "./ReductionTexte";
 import { CLASSE_LIGNE_GLISSABLE, createIndiceGlisser } from "./IndiceGlisser";
 import {
+  calerPersonnage,
   calerSurLesReperes,
   creerReperes,
   xAligne,
@@ -478,21 +479,46 @@ export function PosterPreview(props: {
     setGlisse(index);
     let aBouge = false;
 
+    // Les repères comme Canva (01/12, reperes-alignement.ts, calerPersonnage) :
+    // le centre de l'affiche, et les écarts égaux à ceux des autres
+    // personnages. Les autres ne bougent pas pendant le geste : mesurés une fois.
+    const bordsDessin = (i: number, p: PlacementPersonnage): [number, number] => {
+      const c = props.state.characters[i];
+      const base = c ? props.characterById(c.characterId) : undefined;
+      const l = CHAR_BASE_WIDTH * p.scale;
+      return [p.x + ((base?.emprise?.gauche ?? 0.1) - 0.5) * l, p.x + ((base?.emprise?.droite ?? 0.9) - 0.5) * l];
+    };
+    const autres = placements().flatMap((p, i) => (i === index ? [] : [bordsDessin(i, p)]));
+    const [g0, d0] = bordsDessin(index, depart);
+    const moi = { versGauche: depart.x - g0, versDroite: d0 - depart.x };
+    const reperes = bloc ? creerReperes(bloc) : null;
+    // La hauteur des traits d'écart : le milieu du corps du personnage pris.
+    const boiteBloc = bloc?.getBoundingClientRect();
+    const boitePerso = (evenement.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    const yEcarts =
+      boiteBloc && boitePerso && boiteBloc.height > 0
+        ? (boitePerso.top + boitePerso.height * 0.62 - boiteBloc.top) / boiteBloc.height
+        : 0.8;
+    let cible: number | null = null;
+
     // 01/12, Alexandra : « déplacer les personnages à la souris et au doigt
     // SUR LA MÊME LIGNE seulement, pas de haut et bas », « comme on veut, même
     // si ça se chevauche » : seul x suit le geste, les pieds restent au sol.
     const suivre = parImage((e: PointerEvent) => {
       aBouge = true;
+      const cale = calerPersonnage(
+        depart.x + (e.clientX - departX) / zone.largeur,
+        moi,
+        autres,
+        zone.largeur,
+        cible,
+      );
+      cible = cale.cible;
+      reperes?.montrer({ x: cale.centre ? 0.5 : null, y: null });
+      reperes?.montrerEcarts(cale.ecarts, yEcarts);
       props.onDeplace?.(
         index,
-        bornerPlacement(
-          {
-            x: depart.x + (e.clientX - departX) / zone.largeur,
-            y: depart.y,
-          },
-          depart.scale,
-          bas,
-        ),
+        bornerPlacement({ x: cale.x, y: depart.y }, depart.scale, bas),
       );
     });
     const terminer = () => {
@@ -501,6 +527,7 @@ export function PosterPreview(props: {
       window.removeEventListener("pointerup", terminer);
       window.removeEventListener("pointercancel", terminer);
       document.body.style.userSelect = selectionAvant;
+      reperes?.effacer();
       setGlisse(null);
       finDuGeste = null;
       if (aBouge) avalerLeProchainClic();

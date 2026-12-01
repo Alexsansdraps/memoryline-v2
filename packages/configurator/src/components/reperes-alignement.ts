@@ -125,6 +125,75 @@ export function xAligne(cote: "gauche" | "centre" | "droite", demiLargeur: numbe
 }
 
 /**
+ * Les repères du glisser d'un PERSONNAGE, sur sa ligne (01/12, Alexandra :
+ * « repérer les px entre 2 persos et aide pour le 3e pour être proche pareil
+ * tu vois le délire ? », « faut toutes les règles comme Canva », « c'est pour
+ * tous les personnages même les ombres »). Le personnage ne va que de gauche
+ * à droite ; il se cale :
+ *   - son centre sur le centre de l'affiche (trait vertical) ;
+ *   - à la même distance d'un voisin que celle qui sépare déjà deux autres
+ *     personnages, à gauche ou à droite de n'importe lequel (les deux écarts
+ *     égaux se montrent) ;
+ *   - au milieu exact de deux voisins (les deux écarts égaux se montrent).
+ * Les bords sont ceux du DESSIN, pas du cadre. Toutes les valeurs en
+ * fractions de la largeur de l'affiche (0..1). Pur calcul : le configurateur
+ * (PosterPreview) et le ciel étoilé (AfficheIA) l'utilisent tous les deux.
+ */
+export interface CalagePersonnage {
+  /** Le centre où poser le personnage (calé ou non). */
+  x: number;
+  /** La cible retenue, à repasser au mouvement suivant (null : rien de calé). */
+  cible: number | null;
+  /** Calé sur le centre de l'affiche : le trait vertical se montre. */
+  centre: boolean;
+  /** Les écarts égaux à montrer, chacun de son bord gauche à son bord droit. */
+  ecarts: [number, number][];
+}
+
+export function calerPersonnage(
+  brut: number,
+  /** Du centre du personnage glissé aux bords de son dessin. */
+  moi: { versGauche: number; versDroite: number },
+  /** Les bords [gauche, droite] du dessin des autres personnages. */
+  autres: readonly (readonly [number, number])[],
+  largeurPx: number,
+  precedent: number | null = null,
+): CalagePersonnage {
+  const tries = [...autres].sort((a, b) => a[0] - b[0]);
+  const MIN = 0.002;
+  const cibles: { x: number; ecarts: [number, number][] }[] = [];
+  // Les écarts qui existent déjà entre deux voisins.
+  const existants: { g: number; seg: [number, number] }[] = [];
+  for (let i = 0; i + 1 < tries.length; i++) {
+    const g = tries[i + 1]![0] - tries[i]![1];
+    if (g > MIN) existants.push({ g, seg: [tries[i]![1], tries[i + 1]![0]] });
+  }
+  // Le même écart, à droite ou à gauche de n'importe quel personnage.
+  for (const e of existants) {
+    for (const o of tries) {
+      cibles.push({ x: o[1] + e.g + moi.versGauche, ecarts: [e.seg, [o[1], o[1] + e.g]] });
+      cibles.push({ x: o[0] - e.g - moi.versDroite, ecarts: [e.seg, [o[0] - e.g, o[0]]] });
+    }
+  }
+  // Au milieu exact de deux voisins.
+  for (let i = 0; i + 1 < tries.length; i++) {
+    const a = tries[i]!;
+    const b = tries[i + 1]!;
+    const g = (b[0] - a[1] - moi.versGauche - moi.versDroite) / 2;
+    if (g > MIN)
+      cibles.push({ x: a[1] + g + moi.versGauche, ecarts: [[a[1], a[1] + g], [b[0] - g, b[0]]] });
+  }
+  const x = calerUnAxe(brut, [0.5, ...cibles.map((c) => c.x)], largeurPx, precedent);
+  if (x === null) return { x: brut, cible: null, centre: false, ecarts: [] };
+  return {
+    x,
+    cible: x,
+    centre: x === 0.5,
+    ecarts: x === 0.5 ? [] : (cibles.find((c) => c.x === x)?.ecarts ?? []),
+  };
+}
+
+/**
  * Les deux traits (vertical, horizontal) posés au-dessus de l'affiche, dans
  * `conteneur` (positionné, il porte déjà les calques du texte). De simples
  * éléments du DOM, ajoutés au premier glisser et retirés au lâcher : aucun
@@ -133,6 +202,12 @@ export function xAligne(cote: "gauche" | "centre" | "droite", demiLargeur: numbe
 export function creerReperes(conteneur: HTMLElement) {
   let vertical: HTMLDivElement | null = null;
   let horizontal: HTMLDivElement | null = null;
+  /** Les écarts égaux entre personnages (01/12) : des traits courts à bouts. */
+  let ecarts: HTMLDivElement[] = [];
+  const effacerEcarts = () => {
+    for (const e of ecarts) e.remove();
+    ecarts = [];
+  };
   const trait = (sens: "vertical" | "horizontal"): HTMLDivElement => {
     const t = document.createElement("div");
     t.setAttribute("aria-hidden", "true");
@@ -160,11 +235,41 @@ export function creerReperes(conteneur: HTMLElement) {
       horizontal.style.display = calage.y === null ? "none" : "block";
       if (calage.y !== null) horizontal.style.top = `calc(${calage.y * 100}% - 0.5px)`;
     },
+    /**
+     * Les écarts égaux (01/12), à la hauteur `y` (fraction de la hauteur) :
+     * un trait horizontal de chaque bord à l'autre, avec un petit butoir à
+     * chaque bout, comme Canva. Une liste vide les retire.
+     */
+    montrerEcarts(segments: readonly (readonly [number, number])[], y: number) {
+      effacerEcarts();
+      for (const [g, d] of segments) {
+        if (!(d > g)) continue;
+        const t = document.createElement("div");
+        t.setAttribute("aria-hidden", "true");
+        t.dataset.repereAlignement = "ecart";
+        Object.assign(t.style, {
+          position: "absolute",
+          left: `${g * 100}%`,
+          width: `${(d - g) * 100}%`,
+          top: `calc(${y * 100}% - 5px)`,
+          height: "10px",
+          "border-left": `1px solid ${COULEUR_REPERE}`,
+          "border-right": `1px solid ${COULEUR_REPERE}`,
+          background: `linear-gradient(${COULEUR_REPERE}, ${COULEUR_REPERE}) center / 100% 1px no-repeat`,
+          "pointer-events": "none",
+          "z-index": "400",
+          "box-sizing": "border-box",
+        });
+        conteneur.appendChild(t);
+        ecarts.push(t);
+      }
+    },
     /** Au lâcher : les traits s'en vont. */
     effacer() {
       vertical?.remove();
       horizontal?.remove();
       vertical = horizontal = null;
+      effacerEcarts();
     },
   };
 }

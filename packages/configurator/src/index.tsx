@@ -1022,12 +1022,25 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
     index: number,
     position: { x: number; y: number },
   ) {
+    // Les autres restent où ils sont (01/12, comme les lignes de texte) : à
+    // leur place à l'écran, posés eux aussi. Sans cela, sortir un personnage
+    // de la rangée faisait se resserrer les autres sous les yeux du client.
+    const actuelles = placementsAffiche(state, characterById, etalon());
     mutate((s) => {
-      const c = s.characters[index];
-      if (!c) return;
-      c.x = position.x;
-      c.y = position.y;
-      c.placementManuel = true;
+      s.characters.forEach((c, i) => {
+        if (i === index) {
+          c.x = position.x;
+          c.y = position.y;
+          c.placementManuel = true;
+          return;
+        }
+        const p = actuelles[i];
+        if (!c.placementManuel && p) {
+          c.x = p.x;
+          c.y = p.y;
+          c.placementManuel = true;
+        }
+      });
     });
   }
 
@@ -1511,7 +1524,7 @@ export { ZoneDefilante } from "./components/Defilement";
  * ligne comme sur canva pour le recentrer bien facilement tu vois ? » — les
  * repères d'alignement du glisser des lignes (AfficheIA). L'écran seulement.
  */
-export { calerSurLesReperes, creerReperes, xAligne, type Calage, type CentreLigne } from "./components/reperes-alignement";
+export { calerPersonnage, calerSurLesReperes, creerReperes, xAligne, type Calage, type CalagePersonnage, type CentreLigne } from "./components/reperes-alignement";
 /**
  * 01/12, Alexandra : « montrer qu'on peut bouger les textes » (« en v tablette
  * aussi ») — contour pointillé des lignes et indice de la première fois,

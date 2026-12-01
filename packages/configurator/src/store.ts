@@ -622,7 +622,65 @@ export function placementsAffiche(
 ): PlacementPersonnage[] {
   const places = placementsComposes(state, personnage, etalon);
   const k = tailleGroupeEffective(state, personnage, etalon);
-  return k === 1 ? places : agrandirAuSol(places, k, state.characters, personnage);
+  const agrandies = k === 1 ? places : agrandirAuSol(places, k, state.characters, personnage);
+  // Personne n'a été posé à la main : la composition seule, comme avant (les
+  // affiches déjà au panier se redessinent pareil).
+  if (!state.characters.some((c) => c.placementManuel)) return agrandies;
+  return eviterLesPersonnagesPoses(agrandies, state.characters, personnage);
+}
+
+/**
+ * 01/12, Alexandra : « si je mets un nouveau perso c'est pas censé le mettre
+ * au-dessus de l'autre ». Un personnage posé à la main garde la place x où on
+ * l'a lâché, telle qu'on la voit (taille du groupe comprise) ; les autres
+ * gardent la composition, SAUF s'ils tombaient sur un personnage posé : ils
+ * vont alors à la place libre la plus proche, à gauche ou à droite de lui.
+ * Le client peut ensuite les faire se chevaucher s'il le veut (en les
+ * glissant), mais un ajout ne recouvre jamais personne de lui-même.
+ */
+function eviterLesPersonnagesPoses(
+  places: readonly PlacementPersonnage[],
+  characters: readonly WorkingCharacter[],
+  personnage: (id: string | number) => CharacterDTO | undefined,
+): PlacementPersonnage[] {
+  const ECART = 0.01;
+  const out = places.map((p) => ({ ...p }));
+  /** Les bords du DESSIN (pas du cadre) à la place x. */
+  const bords = (i: number, x: number): [number, number] => {
+    const base = personnage(characters[i]!.characterId);
+    const largeur = CHAR_BASE_WIDTH * out[i]!.scale;
+    return [
+      x + ((base?.emprise?.gauche ?? 0.1) - 0.5) * largeur,
+      x + ((base?.emprise?.droite ?? 0.9) - 0.5) * largeur,
+    ];
+  };
+  const bas = (i: number) => personnage(characters[i]!.characterId)?.bottomPct ?? 1;
+  const occupes: [number, number][] = [];
+  characters.forEach((c, i) => {
+    if (!c.placementManuel) return;
+    const p = out[i]!;
+    p.x = bornerPlacement({ x: c.x, y: p.y }, p.scale, bas(i)).x;
+    occupes.push(bords(i, p.x));
+  });
+  characters.forEach((c, i) => {
+    if (c.placementManuel) return;
+    const p = out[i]!;
+    const [g, d] = bords(i, p.x);
+    const versGauche = p.x - g;
+    const versDroite = d - p.x;
+    const chevauche = (x: number) =>
+      occupes.some(([a, b]) => x - versGauche < b && x + versDroite > a);
+    if (chevauche(p.x)) {
+      const libres = occupes
+        .flatMap(([a, b]) => [a - ECART - versDroite, b + ECART + versGauche])
+        .map((x) => bornerPlacement({ x, y: p.y }, p.scale, bas(i)).x)
+        .filter((x) => !chevauche(x));
+      if (libres.length)
+        p.x = libres.reduce((m, x) => (Math.abs(x - p.x) < Math.abs(m - p.x) ? x : m));
+    }
+    occupes.push(bords(i, p.x));
+  });
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */
