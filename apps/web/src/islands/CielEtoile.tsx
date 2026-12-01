@@ -909,40 +909,30 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
             <input type="time" required value={heure()} onInput={(e) => setHeure(e.currentTarget.value)} class={champ} />
           </label>
         </div>
-        {/* L'étiquette de cadeau de la nuit de Noël (27/11, voir
-            `reglerNoel`) : accrochée au formulaire, penchée comme si elle
-            pendait, elle se redresse quand on l'effleure, et reste droite
-            tant que la date et l'heure sont celles de la nuit de Noël. La
-            forme est un dessin posé DERRIÈRE le texte : le bouton n'est pas
-            découpé, son contour de focus reste entier. */}
+        {/* La nuit de Noël (27/11, voir `reglerNoel`). Plus d'étiquette de
+            cadeau penchée (01/12, Alexandra : « j'aime pas, faudrait un truc
+            plus classique ») : un choix comme les autres, encadré, qui prend
+            le cadre rouge et la coche (.ml-choix) tant que la date et l'heure
+            sont celles de la nuit de Noël. */}
         <Show when={enSaison}>
           <div>
             <button
               type="button"
-              class="ml-etiquette-noel"
+              class="ml-choix inline-flex max-w-full items-center gap-2.5 border border-ink/20 bg-paper px-4 py-2.5 text-left hover:border-ink/45"
               aria-pressed={noelRegle()}
               onClick={reglerNoel}
             >
-              <svg aria-hidden="true" viewBox="0 0 240 64" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible">
-                <path d="M24 32 C 8 28, 6 10, 16 0" fill="none" stroke="#b08d57" stroke-width="2" stroke-linecap="round" />
-                <path d="M32 2 H234 a4 4 0 0 1 4 4 V58 a4 4 0 0 1 -4 4 H32 L8 32 Z" fill="#9c1616" />
-                <path d="M35 7 H231 V57 H35 L16 32 Z" fill="none" stroke="#e9c56b" stroke-width="1.2" stroke-dasharray="4 3" />
-                <circle cx="26" cy="32" r="4.5" fill="#fff" stroke="#e9c56b" stroke-width="1.5" />
-              </svg>
-              <svg aria-hidden="true" viewBox="0 0 24 24" class="relative h-5 w-5 shrink-0">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-terracotta">
                 <path
                   d="M12 2 13.8 10.2 22 12 13.8 13.8 12 22 10.2 13.8 2 12 10.2 10.2Z"
-                  fill={noelRegle() ? "#e9c56b" : "none"}
-                  stroke="#e9c56b"
-                  stroke-width="1.4"
-                  stroke-linejoin="round"
+                  fill="currentColor"
                 />
               </svg>
-              <span class="relative min-w-0 text-left leading-tight">
-                <span class="block truncate text-lg" style={{ "font-family": "'DM Serif Display', serif" }}>
+              <span class="min-w-0 leading-tight">
+                <span class="block truncate text-sm font-medium">
                   {tr("ciel.noel.bouton").replace("{annee}", String(anneeDeNoel))}
                 </span>
-                <span class="block text-xs opacity-90">{tr("ciel.noel.detail")}</span>
+                <span class="block text-xs text-ink-soft">{tr("ciel.noel.detail")}</span>
               </span>
             </button>
             <span class="sr-only" aria-live="polite">
