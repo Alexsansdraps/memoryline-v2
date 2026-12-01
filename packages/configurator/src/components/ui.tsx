@@ -9,7 +9,7 @@ export const ENCRE = "#1b1a18";
 export const ROUGE = "#9c1616";
 export const PAPIER = "#fbf9f5";
 /** Police des titres de l'habillage (01/12), servie par le site. */
-export const TITRE = '"DM Serif Display", Georgia, serif';
+export const TITRE = "inherit"; // 01/12 : retour à la police du site (Inter), à la demande d'Alexandra
 
 /** Bouton autonome (styles en ligne) : plein à l'encre, ou lien souligné. */
 export function Button(props: {

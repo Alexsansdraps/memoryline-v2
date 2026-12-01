@@ -36,36 +36,23 @@
   --color-sage: #6b7a5e;
 }
 
-/* Titres (01/12) : H1 et H2 en DM Serif Display, poids normal, sans
-   espacement de lettres ; H3 et H4 restent en Inter, non espacés. Les petits
-   H2 de rubrique (pied de page, intitulés en text-sm / text-base) gardent
-   l'Inter : un serif à 14 px ressemblerait à une faute. Avant : Inter 400
-   espacé de 0,6 px partout, la signature de memoryline.fr, jugée trop
-   « générique » le 01/12. */
+/* Titres : Inter, poids normal, très légèrement espacés — la signature
+   typographique de memoryline.fr, où rien n'est en gras sauf la navigation.
+   (01/12, Alexandra : « remet les polices comme elles étaient », « enfin tu
+   gardes celles des titres des pages » : seul le titre de la page (H1)
+   garde le DM Serif Display ; tout le reste revient à l'Inter.) */
 h1,
 h2,
 h3,
 h4 {
   font-weight: 400;
-  letter-spacing: 0;
-}
-h1,
-h2 {
-  font-family: var(--font-titre);
-}
-footer h2,
-h2.text-xs,
-h2.text-sm,
-h2.text-base {
-  font-family: var(--font-sans);
+  letter-spacing: 0.6px;
 }
 main h1 {
+  font-family: var(--font-titre);
+  letter-spacing: 0;
   font-size: clamp(30px, 4vw, 44px);
   line-height: 1.1;
-}
-main :is(h2.text-xl, h2.text-2xl, h2.text-3xl) {
-  font-size: clamp(24px, 2.6vw, 34px);
-  line-height: 1.15;
 }
 
 /* Exception : le nom d'une affiche sous sa vignette, en semi-gras et en
@@ -77,11 +64,6 @@ main :is(h2.text-xl, h2.text-2xl, h2.text-3xl) {
 .ml-vignette-nom,
 .ml-intertitre-fiche {
   font-weight: 600;
-}
-/* 01/12 : le nom sous la vignette, en casse normale, 15 px, poids moyen. */
-.ml-vignette-nom {
-  font-weight: 500;
-  font-size: 15px;
 }
 
 /* La description d'une affiche, sur sa fiche, dans la typographie du corps de
@@ -683,7 +665,7 @@ html {
   flex: 0 0 auto;
 }
 .ml-modal-head h2 {
-  font-family: var(--font-titre);
+  font-family: var(--font-sans);
   font-weight: 400;
   font-size: 24px;
   letter-spacing: 0;

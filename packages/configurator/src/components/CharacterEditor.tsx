@@ -1126,7 +1126,7 @@ export function CharacterEditor(props: {
       {/* 01/12 : titre en DM Serif Display, sans gras ni espacement. */}
       <h3
         style={{
-          "font-family": '"DM Serif Display", Georgia, serif',
+          "font-family": "inherit",
           "font-weight": "400",
           "font-size": "22px",
           margin: "0 0 12px",

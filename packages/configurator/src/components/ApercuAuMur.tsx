@@ -434,7 +434,7 @@ export function ApercuAuMur(props: {
           }}
         >
           <div style={{ display: "flex", "align-items": "center", gap: "12px", "margin-bottom": "12px" }}>
-            <h2 id="ml-mur-titre" style={{ "font-family": '"DM Serif Display", Georgia, serif', "font-size": "24px", "font-weight": "400", margin: "0", flex: "1" }}>
+            <h2 id="ml-mur-titre" style={{ "font-family": "inherit", "font-size": "24px", "font-weight": "400", margin: "0", flex: "1" }}>
               {/* Le titre reprend le bouton qui ouvre la fenêtre (28/11, Alexandra :
                   « change "voir sur mon mur" en "voir sur un mur" »). */}
               {m().murVoir}
