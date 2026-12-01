@@ -2111,3 +2111,13 @@ html[data-stand="1"] .ml-modal-panel {
     opacity: 1;
   }
 }
+
+/* Le nom d'une affiche sur sa fiche (01/12, Alexandra : « les titres par
+   contre genre Affiche personnalisée ALSACE c'est bien avec la nouvelle
+   police ») : DM Serif Display, sans espacement ; le reste du site garde
+   l'Inter d'avant. */
+.ml-titre-fiche {
+  font-family: var(--font-titre);
+  font-weight: 400;
+  letter-spacing: 0;
+}
