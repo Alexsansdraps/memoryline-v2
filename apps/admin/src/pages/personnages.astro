@@ -970,11 +970,13 @@ const compteur =
       maj();
     })();
 
-    // --- Catégories repliables + pagination interne + recherche ---
+    // --- Catégories repliables + défilement infini + recherche ---
     // 62 personnages en cartes, c'était deux écrans de défilement. Chaque
-    // catégorie se replie, et n'affiche qu'une page à la fois.
+    // catégorie se replie. Ouverte, elle montre ses six premières cartes,
+    // puis les six suivantes quand la dernière approche du bas de l'écran
+    // (01/12, comme l'écran du stand : plus de pages « Précédent / Suivant »).
     (() => {
-      const PAR_PAGE = 6;
+      const PAR_LOT = 6;
       const CLE = "ml-bo-categories-ouvertes";
       const champ = document.getElementById("recherche-perso");
       // « details » : le menu de gauche marque aussi ses groupes d'un
@@ -1001,7 +1003,9 @@ const compteur =
       };
 
       const ouvertes = lire();
-      const etat = new Map(); // groupe -> page courante
+      const etat = new Map(); // groupe -> nombre de cartes montrées
+      const guets = new Map(); // groupe -> observateur de sa dernière carte montrée
+      const defilement = "IntersectionObserver" in window;
 
       const cartesDe = (g) => Array.from(g.querySelectorAll("[data-char-id]"));
 
@@ -1026,45 +1030,44 @@ const compteur =
           compte.textContent = q === "" ? total : `${visibles.length} sur ${total}`;
         }
 
-        // Pendant une recherche, la pagination est court-circuitée : on montre
-        // tous les résultats, sinon ils se cacheraient derrière une page 2.
-        const pagine = q === "";
-        const pages = pagine ? Math.max(1, Math.ceil(visibles.length / PAR_PAGE)) : 1;
-        let page = etat.get(g) ?? 1;
-        if (page > pages) page = pages;
-        etat.set(g, page);
-
-        const debut = (page - 1) * PAR_PAGE;
-        const fin = debut + PAR_PAGE;
+        // Pendant une recherche, tous les résultats d'un coup ; sans
+        // recherche, les cartes déjà montrées, six de plus à chaque fois que
+        // la dernière approche du bas de l'écran.
+        const parLots = q === "" && defilement;
+        const n = parLots
+          ? Math.min(visibles.length, Math.max(PAR_LOT, etat.get(g) ?? PAR_LOT))
+          : visibles.length;
+        if (parLots) etat.set(g, n);
         for (const c of cartesDe(g)) c.style.display = "none";
-        const aMontrer = pagine ? visibles.slice(debut, fin) : visibles;
+        const aMontrer = visibles.slice(0, n);
         for (const c of aMontrer) c.style.display = "";
 
         // Le groupe entier disparaît s'il ne contient aucun résultat.
         g.style.display = q === "" || visibles.length ? "" : "none";
         if (q !== "" && visibles.length) g.open = true;
 
-        pager.innerHTML = "";
-        if (!pagine || pages <= 1) return;
-        const bouton = (texte, cible, actif) => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.textContent = texte;
-          b.className =
-            "rounded border border-bo-border px-2 py-1 disabled:opacity-30";
-          b.disabled = !actif;
-          b.addEventListener("click", () => {
-            etat.set(g, cible);
+        if (pager) {
+          pager.textContent =
+            n < visibles.length ? `${n} sur ${visibles.length} · la suite s'affiche en descendant` : "";
+          pager.classList.add("text-bo-muted");
+        }
+
+        // La dernière carte montrée, guettée : quand elle arrive à 800 px du
+        // bas de l'écran (catégorie ouverte), le lot suivant se montre.
+        guets.get(g)?.disconnect();
+        const derniere = aMontrer[aMontrer.length - 1];
+        if (!parLots || n >= visibles.length || !derniere) return;
+        const guet = new IntersectionObserver(
+          (entrees) => {
+            if (!entrees.some((e) => e.isIntersecting)) return;
+            guet.disconnect();
+            etat.set(g, (etat.get(g) ?? PAR_LOT) + PAR_LOT);
             rendre(g);
-          });
-          return b;
-        };
-        pager.appendChild(bouton("‹ Précédent", page - 1, page > 1));
-        const info = document.createElement("span");
-        info.className = "text-bo-muted";
-        info.textContent = `Page ${page} / ${pages} · ${visibles.length} personnage(s)`;
-        pager.appendChild(info);
-        pager.appendChild(bouton("Suivant ›", page + 1, page < pages));
+          },
+          { rootMargin: "0px 0px 800px 0px" },
+        );
+        guet.observe(derniere);
+        guets.set(g, guet);
       }
 
       for (const g of groupes) {
@@ -1093,7 +1096,8 @@ const compteur =
         champ.addEventListener("input", () => {
           let n = 0;
           for (const g of groupes) {
-            etat.set(g, 1);
+            // Une recherche effacée repart des six premières cartes.
+            etat.delete(g);
             rendre(g);
             n += filtrees(g, aplati(champ.value.trim())).length;
           }
@@ -1109,15 +1113,15 @@ const compteur =
       }
 
       // Arrivée sur une carte (#personnage-12, après un déplacement) : son
-      // groupe s'ouvre à la bonne page, et elle vient au milieu de l'écran,
-      // entourée un instant — on voit où elle est arrivée.
+      // groupe s'ouvre, montré au moins jusqu'à elle, et elle vient au milieu
+      // de l'écran, entourée un instant — on voit où elle est arrivée.
       const m = /^#personnage-(\d+)$/.exec(location.hash);
       const carte = m && document.getElementById(`personnage-${m[1]}`);
       const groupe = carte && carte.closest("details[data-groupe]");
       if (carte && groupe) {
         groupe.open = true;
         const rang = cartesDe(groupe).indexOf(carte);
-        etat.set(groupe, Math.floor(rang / PAR_PAGE) + 1);
+        etat.set(groupe, rang + 1);
         rendre(groupe);
         // Après le défilement du navigateur vers le fragment (le groupe était
         // fermé quand il l'a tenté).

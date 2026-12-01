@@ -6,7 +6,9 @@
  * « Importer » en haut, une recherche, puis un tableau qu'on coche ligne par
  * ligne — le nom (ou l'adresse quand il n'y a pas de nom), l'abonnement aux
  * e-mails, l'emplacement, les commandes et le montant dépensé —, cinquante
- * par page.
+ * par page. Depuis le 01/12, les pages suivantes s'ajoutent toutes seules en
+ * descendant (défilement infini, lib/defilement-infini.ts) ; les liens de
+ * page restent pour qui n'a pas JavaScript.
  *
  * Ce que l'écran savait déjà faire reste : les ONGLETS pour les questions
  * courantes (« qui achète encore ? »), les étiquettes, la fiche au clic, et
@@ -339,8 +341,8 @@ const bouton =
                 <input
                   type="checkbox"
                   id="tout-cocher"
-                  aria-label="Cocher toutes les lignes de la page"
-                  title="Toutes les lignes de cette page"
+                  aria-label="Cocher toutes les lignes affichées"
+                  title="Toutes les lignes affichées"
                 />
               </th>
               <th class="px-4 py-2 font-medium">
@@ -387,14 +389,18 @@ const bouton =
               <th class="px-4 py-2 font-medium">Étiquettes</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-infini="clients">
             {lignes.map((c) => {
               // Le nom, ou l'adresse quand il n'y en a pas — comme Shopify.
               const nom = c.name?.trim() || c.email?.trim() || "Sans nom";
               const details = [c.name?.trim() ? c.email : null, c.phone].filter(Boolean);
               const emplacement = [c.ville, c.paysNom].filter(Boolean).join(", ");
               return (
-                <tr class="cursor-pointer border-t border-bo-border hover:bg-bo-bg/50" data-ligne-cochable>
+                <tr
+                  class="cursor-pointer border-t border-bo-border hover:bg-bo-bg/50"
+                  data-ligne-cochable
+                  data-cle={c.id}
+                >
                   <td class="px-4 py-2 align-top">
                     <input
                       type="checkbox"
@@ -493,16 +499,18 @@ const bouton =
     </form>
 
     {/* La pagination, comme dans Shopify : « 1-50 », et deux flèches. De
-        vrais liens : on peut les ouvrir dans un onglet. */}
+        vrais liens : on peut les ouvrir dans un onglet. Avec JavaScript, les
+        flèches s'effacent : la suite arrive en descendant (01/12), et
+        « 1-150 sur 523 » dit ce qui est déjà là. */}
     {liste && liste.total > 0 && (
       <nav
         class="flex items-center justify-between gap-3 border-t border-bo-border px-4 py-3 text-sm"
         aria-label="Pages de la liste"
       >
-        <span class="text-bo-muted">
+        <span id="clients-plage" class="text-bo-muted" data-debut={debut} data-total={liste.total}>
           {debut}-{fin} sur {liste.total}
         </span>
-        <span class="flex items-center gap-1">
+        <span class="flex items-center gap-1" data-infini-masque="clients">
           {liste.page > 1 ? (
             <a
               href={lienAvec({ page: liste.page - 1 > 1 ? String(liste.page - 1) : null })}
@@ -522,6 +530,7 @@ const bouton =
               href={lienAvec({ page: String(liste.page + 1) })}
               class={bouton}
               aria-label="Page suivante"
+              data-infini-suite="clients"
             >
               ›
             </a>
@@ -540,21 +549,29 @@ const bouton =
     </p>
   )}
 
+  <script>
+    import "../lib/defilement-infini.ts";
+  </script>
   <script is:inline>
-    // Les cases à cocher : « tout cocher » coche la PAGE, et la barre dit
-    // combien de lignes sont prises. Les boutons de la barre restent éteints
-    // tant que rien n'est coché : un export « de la sélection » vide, ou une
-    // étiquette posée sur personne, ne serait qu'un clic pour rien.
+    // Les cases à cocher : « tout cocher » coche les lignes AFFICHÉES, et la
+    // barre dit combien de lignes sont prises. Les boutons de la barre restent
+    // éteints tant que rien n'est coché : un export « de la sélection » vide,
+    // ou une étiquette posée sur personne, ne serait qu'un clic pour rien.
+    // Les lignes arrivées en descendant (défilement infini, 01/12) comptent
+    // aussi : les cases sont relues à chaque fois.
     (function () {
       var form = document.getElementById("form-selection");
       var tout = document.getElementById("tout-cocher");
       var compte = document.getElementById("compte-selection");
       if (!form || !tout || !compte) return;
-      var cases = Array.prototype.slice.call(form.querySelectorAll("input[data-ligne]"));
+      function lesCases() {
+        return Array.prototype.slice.call(form.querySelectorAll("input[data-ligne]"));
+      }
       var boutons = Array.prototype.slice.call(form.querySelectorAll("[data-selection]"));
       var phraseVide = compte.textContent;
 
       function mettreAJour() {
+        var cases = lesCases();
         var n = cases.filter(function (c) { return c.checked; }).length;
         compte.textContent =
           n === 0 ? phraseVide : n + " sélectionnée" + (n > 1 ? "s" : "");
@@ -566,10 +583,25 @@ const bouton =
       }
 
       tout.addEventListener("change", function () {
-        cases.forEach(function (c) { c.checked = tout.checked; });
+        lesCases().forEach(function (c) { c.checked = tout.checked; });
         mettreAJour();
       });
-      cases.forEach(function (c) { c.addEventListener("change", mettreAJour); });
+      form.addEventListener("change", function (e) {
+        if (e.target && e.target.matches && e.target.matches("input[data-ligne]")) mettreAJour();
+      });
+
+      // La page suivante vient d'arriver : « 1-100 sur 523 », et la case
+      // « tout cocher » ne l'est plus tout à fait.
+      var plage = document.getElementById("clients-plage");
+      document.addEventListener("bo:suite", function (e) {
+        if (!e.detail || e.detail.cle !== "clients") return;
+        if (plage) {
+          var debut = Number(plage.getAttribute("data-debut")) || 1;
+          var total = plage.getAttribute("data-total") || "";
+          plage.textContent = debut + "-" + (debut + lesCases().length - 1) + " sur " + total;
+        }
+        mettreAJour();
+      });
 
       // Toute la ligne coche sa case (01/12, Alexandra : « permet qu'on puisse
       // cliquer sur la ligne entière pour cocher »). Un lien, un bouton ou la
@@ -598,7 +630,7 @@ const bouton =
         if (!b || b.value !== "retirer") return;
         var champ = form.querySelector("input[name=etiquette]");
         var mot = champ ? champ.value.trim() : "";
-        var n = cases.filter(function (c) { return c.checked; }).length;
+        var n = lesCases().filter(function (c) { return c.checked; }).length;
         if (mot && !confirm("Retirer l'étiquette « " + mot + " » des " + n + " fiche(s) cochée(s) ?"))
           e.preventDefault();
       });

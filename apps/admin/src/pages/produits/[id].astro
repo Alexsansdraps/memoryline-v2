@@ -886,7 +886,9 @@ let suivante: { id: number; name: string } | null = null;
 let rangDansListe = 0;
 let totalListe = 0;
 try {
-  const tout = await api.produitsAdmin({ statut: "tous", limit: 1000 });
+  // La liste entière, comme l'écran Produits (01/12 : lue par morceaux, plus
+  // d'arrêt au millième).
+  const tout = await api.produitsAdminTous({ statut: "tous" });
   const rang = tout.produits.findIndex((p) => p.id === idProduit);
   if (rang !== -1) {
     totalListe = tout.produits.length;

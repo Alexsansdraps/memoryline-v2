@@ -332,9 +332,10 @@ const [listeCollections, collectionsServies, listePages, listeAffiches] = await 
     .pages()
     .then((r) => r.pages)
     .catch(() => [] as ResumePage[]),
-  // Les affiches en vente, pour un lien direct vers une fiche (18/11).
+  // Les affiches en vente, pour un lien direct vers une fiche (18/11). Toutes,
+  // lues par morceaux (01/12) : plus d'arrêt à la millième.
   api
-    .produitsAdmin({ statut: "active", limit: 1000 })
+    .produitsAdminTous({ statut: "active" })
     .then((r) => r.produits)
     .catch(() => [] as { name: string; slug: string }[]),
 ]);

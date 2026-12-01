@@ -781,6 +781,11 @@ app.get("/admin/products/export.csv", async (c) => {
       Math.max(1, Math.round(Number(q.limit ?? 500) || 500)),
       1000,
     );
+    // Facultatif (01/12, défilement infini du back-office) : combien de
+    // produits sauter. Le back-office lit ainsi le catalogue entier par
+    // morceaux de mille, au lieu de s'arrêter au millième. Absent, illisible
+    // ou négatif : 0, la réponse d'avant.
+    const decalage = Math.max(0, Math.trunc(Number(q.offset ?? 0)) || 0);
 
     // Ces filtres-là comptent aussi pour les onglets : « Actifs 200 » doit
     // parler de la recherche en cours, sinon les compteurs contrediraient le
@@ -877,7 +882,8 @@ app.get("/admin/products/export.csv", async (c) => {
         // Par ordre alphabétique : on cherche ici un produit dont on connaît
         // le nom, pas une création récente.
         .orderBy(asc(schema.products.name), asc(schema.products.id))
-        .limit(limite),
+        .limit(limite)
+        .offset(decalage),
       // Les catégories où l'on peut ranger un lot : pas les archivées, pour
       // la même raison que les collections juste en dessous.
       db

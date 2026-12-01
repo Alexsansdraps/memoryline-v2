@@ -842,6 +842,36 @@ export interface ApercuMasse {
 }
 
 /** La liste des produits, et de quoi remplir les filtres et les onglets. */
+/** Ce qu'on peut demander à /admin/products. */
+export interface FiltresProduitsAdmin {
+  statut?: string;
+  q?: string;
+  categorie?: number;
+  collection?: number;
+  /** Demander précisément ces produits-là, sans charger tout le reste. */
+  ids?: number[];
+  limit?: number;
+  /** Combien de produits sauter (lecture par morceaux, 01/12). */
+  offset?: number;
+  /** Joindre la description de chaque affiche (grille de masse seulement). */
+  avecDescription?: boolean;
+}
+
+/** L'adresse de /admin/products pour ces filtres. */
+function cheminProduitsAdmin(params?: FiltresProduitsAdmin): string {
+  const p = new URLSearchParams();
+  if (params?.ids?.length) p.set("ids", params.ids.join(","));
+  if (params?.statut && params.statut !== "tous") p.set("statut", params.statut);
+  if (params?.q) p.set("q", params.q);
+  if (params?.categorie) p.set("categorie", String(params.categorie));
+  if (params?.collection) p.set("collection", String(params.collection));
+  if (params?.limit) p.set("limit", String(params.limit));
+  if (params?.offset) p.set("offset", String(params.offset));
+  if (params?.avecDescription) p.set("avecDescription", "1");
+  const suite = p.toString();
+  return `/admin/products${suite ? `?${suite}` : ""}`;
+}
+
 export interface ListeProduitsAdmin {
   produits: ProduitAdmin[];
   categories: { id: number; name: string }[];
@@ -1517,6 +1547,8 @@ export interface FiltresClients {
   q?: string;
   segment?: SegmentClients | string;
   limit?: number;
+  /** Combien de fiches sauter (lecture par morceaux, 01/12). */
+  offset?: number;
 }
 
 /**
@@ -1710,6 +1742,11 @@ export interface Asset {
   archivedAt?: string | null;
   /** Catégorie de pièces (« Casquettes »…), qui porte le nuancier. */
   pieceCategoryId?: number | null;
+  /**
+   * Le nom de la pièce dans les autres langues (0133, 01/12), tel que le
+   * module l'affiche en bulle sur sa vignette. Absent = le nom français.
+   */
+  translations?: Partial<Record<string, { name?: string }>> | null;
 }
 
 /**
@@ -3356,6 +3393,27 @@ export function adminApi(request?: Request) {
         cookie,
       );
     },
+    /**
+     * TOUT le carnet du filtre (01/12) : la route rend mille fiches au plus à
+     * la fois, et les cartes cadeaux s'arrêtaient à la 500e. Lu par morceaux
+     * de mille, dans le même ordre, jusqu'à la dernière fiche.
+     */
+    customersTous: async (filtres?: Omit<FiltresClients, "limit" | "offset">) => {
+      const MORCEAU = 1000;
+      const tous: Client[] = [];
+      // Cent morceaux au plus : un garde-fou, pas une limite qu'on atteindra.
+      for (let tour = 0; tour < 100; tour++) {
+        const p = new URLSearchParams();
+        for (const [k, v] of Object.entries(filtres ?? {}))
+          if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
+        p.set("limit", String(MORCEAU));
+        if (tous.length) p.set("offset", String(tous.length));
+        const morceau = await req<Client[]>("GET", `/admin/customers?${p.toString()}`, undefined, cookie);
+        tous.push(...morceau);
+        if (morceau.length < MORCEAU) break;
+      }
+      return tous;
+    },
     customerDetail: (id: number) =>
       req<ClientDetail>("GET", `/admin/customers/${id}`, undefined, cookie),
     /**
@@ -3598,6 +3656,14 @@ export function adminApi(request?: Request) {
         data,
         cookie,
       ),
+    /** Le nom d'une pièce dans UNE langue (vide = le français s'affiche ; 0133, 01/12). */
+    setAssetTranslation: (id: number, data: { lang: string; name: string }) =>
+      req<TraductionsEnregistrees<"name">>(
+        "POST",
+        `/admin/assets/${id}/translations`,
+        data,
+        cookie,
+      ),
     upsertCharacter: (data: Partial<CharacterType>) =>
       req<CharacterType>("POST", "/admin/characters", data, cookie),
     setCharacterBase: (
@@ -3687,32 +3753,35 @@ export function adminApi(request?: Request) {
      * archives compris. La route publique /products ne sert plus ici : elle
      * ne montre que ce qui est en vente.
      */
-    produitsAdmin: (params?: {
-      statut?: string;
-      q?: string;
-      categorie?: number;
-      collection?: number;
-      /** Demander précisément ces produits-là, sans charger tout le reste. */
-      ids?: number[];
-      limit?: number;
-      /** Joindre la description de chaque affiche (grille de masse seulement). */
-      avecDescription?: boolean;
-    }) => {
-      const p = new URLSearchParams();
-      if (params?.ids?.length) p.set("ids", params.ids.join(","));
-      if (params?.statut && params.statut !== "tous") p.set("statut", params.statut);
-      if (params?.q) p.set("q", params.q);
-      if (params?.categorie) p.set("categorie", String(params.categorie));
-      if (params?.collection) p.set("collection", String(params.collection));
-      if (params?.limit) p.set("limit", String(params.limit));
-      if (params?.avecDescription) p.set("avecDescription", "1");
-      const suite = p.toString();
-      return req<ListeProduitsAdmin>(
-        "GET",
-        `/admin/products${suite ? `?${suite}` : ""}`,
-        undefined,
-        cookie,
-      );
+    produitsAdmin: (params?: FiltresProduitsAdmin) =>
+      req<ListeProduitsAdmin>("GET", cheminProduitsAdmin(params), undefined, cookie),
+    /**
+     * TOUT le catalogue du filtre (01/12, défilement infini du back-office) :
+     * la route ne rend pas plus de mille produits à la fois, et les écrans qui
+     * demandaient « limit: 1000 » s'arrêtaient au millième sans rien dire. On
+     * lit donc par morceaux de mille, dans le même ordre, jusqu'au dernier.
+     * Les catégories, collections et compteurs sont ceux du premier morceau
+     * (ils ne dépendent pas du morceau) ; les formats, ceux de tous.
+     */
+    produitsAdminTous: async (params?: Omit<FiltresProduitsAdmin, "limit" | "offset">) => {
+      const MORCEAU = 1000;
+      let premier: ListeProduitsAdmin | null = null;
+      const produits: ProduitAdmin[] = [];
+      const formats = new Set<string>();
+      // Cent morceaux au plus : un garde-fou, pas une limite qu'on atteindra.
+      for (let tour = 0; tour < 100; tour++) {
+        const r = await req<ListeProduitsAdmin>(
+          "GET",
+          cheminProduitsAdmin({ ...params, limit: MORCEAU, offset: produits.length }),
+          undefined,
+          cookie,
+        );
+        premier ??= r;
+        produits.push(...r.produits);
+        for (const f of r.formats ?? []) formats.add(f);
+        if (r.produits.length < MORCEAU) break;
+      }
+      return { ...premier!, produits, formats: [...formats].sort() } as ListeProduitsAdmin;
     },
     /**
      * Lit un fichier d'import de fiches produit.
@@ -4349,9 +4418,27 @@ export function adminApi(request?: Request) {
      */
     affichesDemoCatalogue: () =>
       req<CatalogueAffichesDemo>("GET", "/admin/affiches-demo/catalogue", undefined, cookie),
-    /** Les lots déjà générés. */
-    lotsAffichesDemo: () =>
-      req<{ lots: ResumeLotDemo[] }>("GET", "/admin/affiches-demo/lots", undefined, cookie),
+    /**
+     * Les lots déjà générés, TOUS (01/12) : la route en rend deux cents à la
+     * fois (les plus récents d'abord) ; la suite se lit par morceaux, dans le
+     * même ordre, jusqu'au plus ancien.
+     */
+    lotsAffichesDemo: async () => {
+      const MORCEAU = 200;
+      const lots: ResumeLotDemo[] = [];
+      // Cent morceaux au plus : un garde-fou, pas une limite qu'on atteindra.
+      for (let tour = 0; tour < 100; tour++) {
+        const r = await req<{ lots: ResumeLotDemo[] }>(
+          "GET",
+          `/admin/affiches-demo/lots${lots.length ? `?offset=${lots.length}` : ""}`,
+          undefined,
+          cookie,
+        );
+        lots.push(...r.lots);
+        if (r.lots.length < MORCEAU) break;
+      }
+      return { lots };
+    },
     /** Un lot et ses affiches, chacune avec son état. */
     lotAffichesDemo: (id: number) =>
       req<LotAffichesDemo>("GET", `/admin/affiches-demo/lots/${id}`, undefined, cookie),

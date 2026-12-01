@@ -153,12 +153,13 @@ let liste: ListeProduitsAdmin = {
 };
 let erreur: string | null = null;
 try {
-  liste = await api.produitsAdmin({
+  // Tout le filtre, lu par morceaux de mille (01/12) : la liste s'arrêtait au
+  // millième produit. Elle se montre ensuite par lots, en descendant.
+  liste = await api.produitsAdminTous({
     statut,
     q,
     categorie: categorieFiltre,
     collection: collectionFiltre,
-    limit: 1000,
   });
 } catch (e) {
   erreur = String(e instanceof Error ? e.message : e);
@@ -221,11 +222,16 @@ function imageProduit(u: string | null): string {
   return u.startsWith("http") ? u : apiUrl(u);
 }
 
-const PAGE_SIZE = 25;
+/**
+ * Les lignes montrées d'un coup, puis à chaque fois que le bas de la liste
+ * approche (défilement infini, 01/12 : il remplace les pages de vingt-cinq,
+ * lib/defilement-infini.ts).
+ */
+const LOT = 50;
 
 /**
  * La grille de modification groupée sur TOUTES les affiches du filtre, pas
- * seulement les vingt-cinq lignes cochables de la page en cours : elle
+ * seulement les lignes cochables déjà affichées : elle
  * reprend les mêmes filtres (statut, recherche, catégorie, collection) plutôt
  * qu'une liste d'identifiants, qui ne tiendrait pas dans une adresse.
  */
@@ -532,7 +538,7 @@ const lienGrilleDuFiltre = (() => {
             <th class="px-4 py-2"></th>
           </tr>
         </thead>
-        <tbody id="pm-tbody">
+        <tbody id="pm-tbody" data-infini-lots={LOT}>
           {
             produits.map((p) => {
               const badge = ETIQUETTE_STATUT[p.status] ?? {
@@ -664,34 +670,22 @@ const lienGrilleDuFiltre = (() => {
     </p>
   </section>
 
-  <!-- Pagination -->
-  <nav
-    class="pm-pager mt-3 flex items-center justify-between gap-2 text-sm"
-    data-pager
-  >
-    <button
-      class="pm-prev rounded border border-bo-border px-3 py-1.5 disabled:opacity-40"
-    >
-      ← Précédent
-    </button>
-    <span class="pm-pageinfo text-bo-muted"></span>
-    <button
-      class="pm-next rounded border border-bo-border px-3 py-1.5 disabled:opacity-40"
-    >
-      Suivant →
-    </button>
-  </nav>
+  <!-- Ce qui est affiché : la suite arrive en descendant (01/12). -->
+  <p class="pm-pageinfo mt-3 text-center text-sm text-bo-muted" aria-live="polite"></p>
 
+  <script>
+    import "../lib/defilement-infini.ts";
+  </script>
   <script
     is:inline
-    define:vars={{ PAGE_SIZE, lienGrille: url("/produits/modifier-en-masse") }}
+    define:vars={{ lienGrille: url("/produits/modifier-en-masse") }}
   >
     const lignes = Array.from(document.querySelectorAll(".pm-row"));
     const vide = document.getElementById("pm-vide");
     const barre = document.getElementById("pm-masse");
     const compte = document.getElementById("pm-compte");
     const tout = document.getElementById("pm-tout");
-    let page = 0;
+    const info = document.querySelector(".pm-pageinfo");
 
     const cases = () => Array.from(document.querySelectorAll(".pm-coche"));
     const selection = () =>
@@ -703,39 +697,33 @@ const lienGrilleDuFiltre = (() => {
       const n = selection().length;
       barre.classList.toggle("hidden", n === 0);
       compte.textContent = `${n} produit${n > 1 ? "s" : ""} sélectionné${n > 1 ? "s" : ""}`;
-      // « Tout cocher » ne parle que des lignes visibles : cocher une case
-      // cachée par la pagination serait une action invisible.
+      // « Tout cocher » ne parle que des lignes affichées : cocher une case
+      // pas encore arrivée à l'écran serait une action invisible.
       const visibles = cases().filter((c) => c.closest("tr").style.display !== "none");
       if (tout)
         tout.checked = visibles.length > 0 && visibles.every((c) => c.checked);
     }
 
-    function afficher() {
+    /**
+     * Ce qui est affiché. Les lignes se montrent par lots en descendant
+     * (lib/defilement-infini.ts, 01/12 : plus de pages de vingt-cinq) ; la
+     * liste dit à chaque lot où l'on en est.
+     */
+    function afficher(montres) {
       const total = lignes.length;
-      const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-      if (page > pages - 1) page = pages - 1;
-      if (page < 0) page = 0;
-      const debut = page * PAGE_SIZE;
-      const fin = debut + PAGE_SIZE;
-
-      lignes.forEach((l) => (l.style.display = "none"));
-      lignes.slice(debut, fin).forEach((l) => (l.style.display = ""));
       if (vide) vide.classList.toggle("hidden", total !== 0);
-
-      document.querySelectorAll("[data-pager]").forEach((pager) => {
-        const info = pager.querySelector(".pm-pageinfo");
-        const prec = pager.querySelector(".pm-prev");
-        const suiv = pager.querySelector(".pm-next");
-        if (info)
-          info.textContent =
-            total === 0
-              ? "—"
-              : `Page ${page + 1} / ${pages} · ${debut + 1}–${Math.min(fin, total)} sur ${total}`;
-        if (prec) prec.disabled = page === 0;
-        if (suiv) suiv.disabled = page >= pages - 1;
-      });
+      if (info)
+        info.textContent =
+          total === 0
+            ? "—"
+            : montres < total
+              ? `${montres} sur ${total} · la suite s'affiche en descendant`
+              : `${total} produit${total > 1 ? "s" : ""}`;
       rafraichirSelection();
     }
+    document.getElementById("pm-tbody")?.addEventListener("bo:suite", (e) => {
+      afficher(e.detail?.montres ?? lignes.length);
+    });
 
     tout?.addEventListener("change", () => {
       cases()
@@ -744,19 +732,6 @@ const lienGrilleDuFiltre = (() => {
       rafraichirSelection();
     });
     cases().forEach((c) => c.addEventListener("change", rafraichirSelection));
-
-    document.querySelectorAll(".pm-prev").forEach((b) =>
-      b.addEventListener("click", () => {
-        page--;
-        afficher();
-      }),
-    );
-    document.querySelectorAll(".pm-next").forEach((b) =>
-      b.addEventListener("click", () => {
-        page++;
-        afficher();
-      }),
-    );
 
     document.querySelectorAll("[data-bulk]").forEach((b) => {
       b.addEventListener("click", () => {
@@ -776,7 +751,9 @@ const lienGrilleDuFiltre = (() => {
       window.location.href = `${lienGrille}?ids=${ids.join(",")}`;
     });
 
-    afficher();
+    // Tout est visible tant que le défilement par lots n'a pas pris la main
+    // (sans lui, rien n'est caché).
+    afficher(lignes.length);
   </script>
   <ApercuFlottant />
 </Admin>

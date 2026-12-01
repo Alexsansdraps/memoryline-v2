@@ -2402,7 +2402,10 @@ export function mountConfiguratorRoutes(app: Hono) {
       (slots[view]![a.slot] ??= []).push({
         id: a.id,
         slot: a.slot,
-        name: a.name,
+        // Le nom de la pièce dans la langue du visiteur (?lang=), le français
+        // à défaut (0133, 01/12) : il ne sert qu'à la bulle de la vignette,
+        // jamais d'identifiant — les commandes citent la pièce par son numéro.
+        name: texteDansLaLangue(a.translations, langue, "name", a.name),
         svgUrl: a.svgUrl,
         view,
         colorZones: a.colorZones,

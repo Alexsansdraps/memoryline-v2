@@ -105,6 +105,12 @@ const PLAFOND_PAR_AFFICHE = 10;
 const PLAFOND_PAR_LOT = 100;
 
 /**
+ * Les lots rendus par une lecture de l'historique : deux cents, comme avant.
+ * Le back-office lit la suite avec `offset` (01/12), jusqu'au dernier lot.
+ */
+const LOTS_PAR_MORCEAU = 200;
+
+/**
  * Les essais d'un même tirage. Un essai n'est refusé que si un fichier manque
  * ou si la bibliothèque a changé entre-temps : quelques essais suffisent à
  * passer outre un personnage dont le dessin a disparu du disque.
@@ -1253,6 +1259,10 @@ export function mountAffichesDemo(app: Hono): void {
    * d'un lot, elle, vérifie chaque fichier.
    */
   app.get("/admin/affiches-demo/lots", async (c) => {
+    // Facultatif (01/12, défilement infini du back-office) : combien de lots
+    // sauter. L'écran lit ainsi tout l'historique par morceaux de deux cents,
+    // au lieu de s'arrêter au deux-centième. Absent : 0, la réponse d'avant.
+    const decalage = Math.max(0, Math.trunc(Number(c.req.query("offset") ?? 0)) || 0);
     const lots = await db
       .select({
         id: schema.lotsAffichesDemo.id,
@@ -1273,7 +1283,8 @@ export function mountAffichesDemo(app: Hono): void {
       .leftJoin(schema.affichesDemo, eq(schema.affichesDemo.lotId, schema.lotsAffichesDemo.id))
       .groupBy(schema.lotsAffichesDemo.id)
       .orderBy(desc(schema.lotsAffichesDemo.id))
-      .limit(200);
+      .limit(LOTS_PAR_MORCEAU)
+      .offset(decalage);
     return c.json({
       lots: lots.map((l) => ({
         id: l.id,

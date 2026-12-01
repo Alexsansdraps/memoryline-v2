@@ -512,6 +512,11 @@ Réponds UNIQUEMENT avec le contenu du fichier CSV, dans un bloc de code.`;
             (catégories et noms des personnages).
           </li>
           <li>
+            <a href={url("/pieces")} class="text-bo-accent underline">Pièces</a> :
+            le nom de chaque coupe, vêtement, pantalon et accessoire, lu en
+            bulle sur sa vignette dans le module.
+          </li>
+          <li>
             <a href={url("/promotions")} class="text-bo-accent underline">Promotions</a> :
             le nom écrit sur la ligne de remise du panier. Le code ne se
             traduit pas.
@@ -1035,8 +1040,9 @@ Réponds UNIQUEMENT avec le contenu du fichier CSV, dans un bloc de code.`;
           case est cochée sur sa fiche ou s'il s'est inscrit à la lettre
           d'information —, l'<strong>emplacement</strong> (la ville de son
           carnet d'adresses, sinon de sa dernière livraison), ses commandes et
-          le montant dépensé. Cinquante par page ; un clic sur un titre de
-          colonne trie toute la liste, un second l'inverse.
+          le montant dépensé. Cinquante d'abord, puis les suivants
+          s'ajoutent en descendant ; un clic sur un titre de colonne trie
+          toute la liste, un second l'inverse.
         </p>
         <p>
           Cochez des lignes pour <strong>exporter la sélection</strong> ou

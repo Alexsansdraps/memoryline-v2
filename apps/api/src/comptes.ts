@@ -1834,17 +1834,25 @@ export function mountCompteRoutes(app: Hono): void {
   app.get("/admin/customers", async (c) => {
     const q = c.req.query();
     const limit = Math.min(Number(q.limit ?? 200), 1000);
+    // Facultatif (01/12, défilement infini du back-office) : combien de
+    // fiches sauter. Les cartes cadeaux lisent ainsi tout le carnet par
+    // morceaux, au lieu de s'arrêter à la 500e fiche. Absent : 0, comme avant.
+    const decalage = Math.max(0, Math.trunc(Number(q.offset ?? 0)) || 0);
     const liste = await lireClientsBo({ q: q.q, segment: q.segment });
 
     // Les plus récemment actifs d'abord : c'est ce qu'on cherche en ouvrant la
     // page. Les clients sans commande passent après, du plus récent inscrit.
+    // L'identifiant ne fait que départager deux fiches à égalité parfaite
+    // (fiches importées d'un coup) : sans lui, deux lectures par morceaux
+    // pouvaient les ranger autrement, et une fiche passer entre deux morceaux.
     liste.sort(
       (a, b) =>
         (b.derniereCommande ? Date.parse(b.derniereCommande) : 0) -
           (a.derniereCommande ? Date.parse(a.derniereCommande) : 0) ||
-        b.createdAt.getTime() - a.createdAt.getTime(),
+        b.createdAt.getTime() - a.createdAt.getTime() ||
+        b.id - a.id,
     );
-    return c.json(liste.slice(0, limit));
+    return c.json(liste.slice(decalage, decalage + limit));
   });
 
   app.get("/admin/customers/:id", async (c) => {

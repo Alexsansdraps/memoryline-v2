@@ -769,12 +769,14 @@ const libelleTri: Record<string, string> = {
     </ul>
 
     {/* La pagination : de VRAIS liens, pour qu'on puisse les ouvrir dans un
-        onglet, les copier, et qu'un moteur les suive. */}
+        onglet, les copier, et qu'un moteur les suive. Avec JavaScript, elle
+        s'efface : la page suivante s'ajoute en descendant (script plus bas). */}
     {
       pages > 1 && (
         <nav
           class="mt-14 flex items-center justify-center gap-6 text-sm"
           aria-label={tr("catalogue.page")}
+          data-pagination
         >
           {precedente ? (
             <a
@@ -811,6 +813,68 @@ const libelleTri: Record<string, string> = {
     }
   </section>
 
+  <script is:inline>
+    // Défilement infini (01/12, comme l'écran du stand, pages/[slug].astro) :
+    // la page suivante s'ajoute sous la grille quand la dernière vignette
+    // approche du bas de l'écran, jusqu'à la dernière page. Ce sont les
+    // vignettes de la page suivante, telles quelles et dans le même ordre.
+    // La pagination reste dans la page (de vrais liens, que Google suit) ;
+    // elle revient si la suite ne vient pas. Sans JavaScript : les pages.
+    (function () {
+      var grille = document.querySelector("ul.ml-grille-produits");
+      var nav = document.querySelector("nav[data-pagination]");
+      var lien = nav && nav.querySelector("a[rel=next]");
+      if (!grille || !lien || !("IntersectionObserver" in window) || !window.DOMParser || !window.fetch)
+        return;
+      var suite = lien.getAttribute("href");
+      var enCours = false;
+      nav.hidden = true;
+      var guet = new IntersectionObserver(
+        function (entrees) {
+          if (entrees.some(function (e) { return e.isIntersecting; })) charger();
+        },
+        { rootMargin: "0px 0px 1200px 0px" },
+      );
+      function guetter() {
+        guet.disconnect();
+        if (suite && grille.lastElementChild) guet.observe(grille.lastElementChild);
+      }
+      function charger() {
+        if (enCours || !suite) return;
+        enCours = true;
+        fetch(suite, { credentials: "same-origin" })
+          .then(function (r) {
+            if (!r.ok) throw new Error(String(r.status));
+            return r.text();
+          })
+          .then(function (html) {
+            var page = new DOMParser().parseFromString(html, "text/html");
+            var autre = page.querySelector("ul.ml-grille-produits");
+            if (!autre) throw new Error("grille absente");
+            Array.prototype.forEach.call(autre.children, function (li) {
+              var copie = document.importNode(li, true);
+              // Déjà sous les yeux en arrivant : pas d'apparition animée
+              // (l'observateur de Base.astro ne connaît pas ces vignettes).
+              copie.classList.add("est-visible");
+              grille.appendChild(copie);
+            });
+            var suivant = page.querySelector("nav[data-pagination] a[rel=next]");
+            suite = suivant ? suivant.getAttribute("href") : null;
+            if (suite) lien.setAttribute("href", suite);
+            enCours = false;
+            guetter();
+          })
+          .catch(function () {
+            // « Suivante » mène alors à la page qui n'est pas venue.
+            suite = null;
+            enCours = false;
+            guet.disconnect();
+            nav.hidden = false;
+          });
+      }
+      guetter();
+    })();
+  </script>
   <script is:inline>
     // La liste des lieux, en tapant pour chercher : on tape « col », il ne
     // reste que Colmar. Accents et majuscules ne comptent pas. Le menu

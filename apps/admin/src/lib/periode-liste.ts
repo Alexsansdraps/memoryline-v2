@@ -1,5 +1,5 @@
 /**
- * Les périodes des chiffres (Aujourd'hui, 7, 30, 90 derniers jours), et la
+ * Les périodes des chiffres (Aujourd'hui, 3, 7, 30, 90 derniers jours), et la
  * liste des commandes qui les suit.
  *
  * 26/11, Alexandra, sur Ventes stand : « si je mets aujourd'hui ça doit me
@@ -29,13 +29,21 @@ import { derniersJoursAParis } from "@memoryline/types/fuseau";
 
 export const PERIODES = [
   { jours: 1, label: "Aujourd'hui", compare: "hier" },
+  // 01/12, Alexandra, sur « Chiffres de Marché de Noël Mulhouse » : « il faut
+  // ajouter les 3 derniers jours ». L'API compte n'importe quel nombre de
+  // jours de 1 à 365 (/admin/stats/orders).
+  { jours: 3, label: "3 derniers jours", compare: "aux 3 jours précédents" },
   { jours: 7, label: "7 derniers jours", compare: "aux 7 jours précédents" },
   { jours: 30, label: "30 derniers jours", compare: "aux 30 jours précédents" },
   { jours: 90, label: "90 derniers jours", compare: "aux 90 jours précédents" },
 ] as const;
 
-/** La période des chiffres quand l'adresse n'en dit rien : 30 jours. */
-export const PERIODE_PAR_DEFAUT = PERIODES[2];
+/**
+ * La période des chiffres quand l'adresse n'en dit rien : 30 jours. Cherchée
+ * par son nombre de jours, pas par sa place : une période ajoutée devant
+ * (« 3 derniers jours ») ne la déplace pas.
+ */
+export const PERIODE_PAR_DEFAUT = PERIODES.find((p) => p.jours === 30)!;
 
 export interface PeriodeDeLaListe {
   jours: number;

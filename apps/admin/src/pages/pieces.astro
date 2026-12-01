@@ -30,7 +30,9 @@ import { url } from "../lib/url.ts";
 import Admin from "../layouts/Admin.astro";
 import ApercusZones from "../components/ApercusZones.astro";
 import GroupesCouleurs from "../components/GroupesCouleurs.astro";
-import { texteErreur } from "../lib/traductions.ts";
+import TraductionsNoms from "../components/TraductionsNoms.astro";
+import { texteErreur, type EtatTraductions } from "../lib/traductions.ts";
+import { traiterTraductionsNoms, type ElementNom } from "../lib/traductions-noms.ts";
 import {
   adminApi,
   type Asset,
@@ -88,10 +90,44 @@ const couleursOuvertes = Number(Astro.url.searchParams.get("couleurs") || 0);
 // celles d'une page restée ouverte. Puis redirection (PRG) : un rechargement
 // ne renomme pas deux fois. Le panneau des couleurs de la pièce, s'il était
 // ouvert, le reste.
+/**
+ * Les noms à traduire (01/12, migration 0133) : ceux des pièces que le module
+ * propose — communes à tous, non archivées, nommées —, par emplacement dans
+ * l'ordre de la page, puis dans l'ordre du module.
+ */
+function nomsATraduire(liste: Asset[]): ElementNom[] {
+  const rang = (slot: string) => {
+    const i = SLOTS.findIndex((s) => s.value === slot);
+    return i < 0 ? SLOTS.length : i;
+  };
+  return liste
+    .filter((a) => !a.archivedAt && a.characterTypeId == null && (a.name ?? "").trim())
+    .sort((a, b) => rang(a.slot) - rang(b.slot) || a.position - b.position || a.id - b.id)
+    .map((a) => ({ id: a.id, name: a.name, translations: a.translations }));
+}
+
 let erreur: string | null = null;
+/** Le bloc des traductions après « Enregistrer » ou « Proposer » : son message, ses propositions. */
+let tradPieces: EtatTraductions | null = null;
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
-  if (form.get("_action") === "renommer") {
+  const action = String(form.get("_action") ?? "");
+  if (action === "pieces-traductions" || action === "pieces-traduire") {
+    // Le nom de chaque pièce, tel que le client le lit en bulle sur sa
+    // vignette dans le module. Les commandes gardent le numéro de la pièce.
+    try {
+      tradPieces = await traiterTraductionsNoms(
+        action === "pieces-traductions" ? "enregistrer" : "proposer",
+        form,
+        nomsATraduire(await api.assets()),
+        (id, l, nom) => api.setAssetTranslation(id, { lang: l, name: nom }),
+        (l, champs) => api.proposerTraduction(l, champs),
+      );
+      if (tradPieces.erreur) erreur = tradPieces.message;
+    } catch (e) {
+      erreur = "Erreur : " + texteErreur(e);
+    }
+  } else if (action === "renommer") {
     const id = Number(form.get("id"));
     const nom = String(form.get("name") || "").trim().slice(0, 80);
     try {
@@ -186,6 +222,7 @@ if (creee) {
   const nom = Astro.url.searchParams.get("supprimee")?.trim();
   flash = nom ? `Pièce « ${nom} » supprimée définitivement.` : "Pièce supprimée définitivement.";
 }
+if (tradPieces && !tradPieces.erreur) flash = tradPieces.message;
 
 /**
  * La catégorie d'une pièce telle que le configurateur la verra, et son
@@ -316,6 +353,8 @@ const piecesArchivees = assets.filter((a) => a.archivedAt);
 const pieces = assets
   .filter((a) => !a.archivedAt)
   .sort((a, b) => a.position - b.position || a.id - b.id);
+/** Les noms du bloc des traductions (voir nomsATraduire). */
+const piecesATraduire = nomsATraduire(assets);
 const piecesBySlot = new Map<string, Asset[]>();
 for (const s of SLOTS) piecesBySlot.set(s.value, []);
 for (const a of pieces) {
@@ -468,6 +507,24 @@ const vuesFiltre = vues.filter((v) => !v.archivedAt);
     sont des ombres et choisir les couleurs proposées au client. Le client
     choisit la couleur de chaque partie de chaque pièce.
   </p>
+
+  {/* Les noms des pièces dans les autres langues (01/12, migration 0133),
+      comme ceux des personnages : le client les lit en bulle sur les
+      vignettes du module. */}
+  {piecesATraduire.length > 0 && (
+    <TraductionsNoms
+      ancre="traductions-pieces"
+      titre="Traductions des noms des pièces"
+      aide="Le nom de chaque pièce, tel que le client le lit en bulle sur sa vignette dans le module de personnalisation (« Chignon », « Casquette »…). Dans l'ordre de la page : vêtements, pantalons, coupes, puis accessoires. Une case vide affiche le nom français (l'anglais d'abord en japonais et en chinois). Les commandes et les fichiers d'impression ne citent pas ces noms."
+      elements={piecesATraduire}
+      propositions={tradPieces?.propositions}
+      saisies={tradPieces?.saisies}
+      actionEnregistrer="pieces-traductions"
+      actionProposer="pieces-traduire"
+      ouvert={!!tradPieces}
+      classe="mb-4"
+    />
+  )}
 
   {/* ---- Filtres : tout se fait dans le navigateur, sans rechargement ---- */}
   <div class="mb-4 flex flex-wrap items-center gap-2 text-sm" role="search">

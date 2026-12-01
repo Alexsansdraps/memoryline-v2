@@ -794,7 +794,8 @@ const choix = saisie?.choix ?? choixDeLaPage(page?.blocks);
  */
 let catalogue: ListeProduitsAdmin | null = null;
 try {
-  catalogue = await api.produitsAdmin({ limit: 1000 });
+  // Tout le catalogue, lu par morceaux (01/12) : plus d'arrêt au millième.
+  catalogue = await api.produitsAdminTous();
 } catch {
   catalogue = null;
 }

@@ -722,20 +722,32 @@ const derniere = premiere + lignes.length;
 
       {galerie && (
         <p class="mb-4 text-sm text-bo-muted">
-          {total === 0
-            ? "Aucune génération."
-            : `${premiere + 1}–${derniere} sur ${total} · ${formatPrice(galerie.coutCents)} pour ce qui est affiché`}
+          {total === 0 ? (
+            "Aucune génération."
+          ) : (
+            <>
+              {/* « 1–120 » suit les générations arrivées en descendant
+                  (défilement infini, 01/12). */}
+              <span id="ia-plage" data-premiere={premiere + 1}>
+                {premiere + 1}–{derniere}
+              </span>
+              {` sur ${total} · ${formatPrice(galerie.coutCents)} pour ce qui est affiché`}
+            </>
+          )}
         </p>
       )}
 
-      <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Les générations plus anciennes s'ajoutent en descendant (01/12,
+          lib/defilement-infini.ts) ; « Plus anciennes → » reste pour qui n'a
+          pas JavaScript. */}
+      <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-5" data-infini="ia">
         {lignes.map((g) => {
           const badge = STATUTS[g.status] ?? {
             texte: g.status,
             classe: "bg-bo-bg text-bo-muted",
           };
           return (
-            <figure class="overflow-hidden rounded border border-bo-border">
+            <figure class="overflow-hidden rounded border border-bo-border" data-cle={g.publicId}>
               <div class="flex aspect-[2/3] items-center justify-center bg-bo-bg">
                 {g.apercu ? (
                   <img
@@ -857,7 +869,7 @@ const derniere = premiere + lignes.length;
       )}
 
       {(page > 0 || derniere < total) && (
-        <nav class="mt-4 flex items-center justify-between gap-2 text-sm">
+        <nav class="mt-4 flex items-center justify-between gap-2 text-sm" data-infini-masque="ia">
           {page > 0 ? (
             <a
               href={lienAvec({ page: page > 1 ? String(page - 1) : null })}
@@ -872,6 +884,7 @@ const derniere = premiere + lignes.length;
             <a
               href={lienAvec({ page: String(page + 1) })}
               class="rounded border border-bo-border px-3 py-1.5"
+              data-infini-suite="ia"
             >
               Plus anciennes →
             </a>
@@ -1047,6 +1060,20 @@ const derniere = premiere + lignes.length;
     </div>
   </dialog>
 
+  <script>
+    import "../lib/defilement-infini.ts";
+  </script>
+  <script is:inline>
+    // Les générations arrivées en descendant (défilement infini, 01/12) :
+    // « 1–120 sur 523 » compte ce qui est à l'écran.
+    document.addEventListener("bo:suite", function (e) {
+      var plage = document.getElementById("ia-plage");
+      var grille = document.querySelector('[data-infini="ia"]');
+      if (!e.detail || e.detail.cle !== "ia" || !plage || !grille) return;
+      var premiere = Number(plage.getAttribute("data-premiere")) || 1;
+      plage.textContent = premiere + "–" + (premiere + grille.children.length - 1);
+    });
+  </script>
   <script is:inline>
     (function () {
       var dlgFiche = document.getElementById("dlg-fiche");
@@ -1060,18 +1087,26 @@ const derniere = premiere + lignes.length;
         });
       });
 
-      document.querySelectorAll(".js-creer-fiche").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var form = dlgFiche.querySelector("form");
-          form.reset();
-          form.querySelector('input[name="publicId"]').value = b.getAttribute("data-public-id") || "";
-          var img = dlgFiche.querySelector("[data-fiche-apercu]");
-          var src = b.getAttribute("data-apercu") || "";
-          img.src = src;
-          img.classList.toggle("hidden", !src);
-          dlgFiche.showModal();
-          form.querySelector('input[name="nom"]').focus();
+      // Les boutons des vignettes sont écoutés depuis le document : ceux des
+      // générations arrivées en descendant (défilement infini, 01/12)
+      // répondent comme les autres.
+      function auClic(selecteur, faire) {
+        document.addEventListener("click", function (e) {
+          var b = e.target && e.target.closest ? e.target.closest(selecteur) : null;
+          if (b) faire(b);
         });
+      }
+
+      auClic(".js-creer-fiche", function (b) {
+        var form = dlgFiche.querySelector("form");
+        form.reset();
+        form.querySelector('input[name="publicId"]').value = b.getAttribute("data-public-id") || "";
+        var img = dlgFiche.querySelector("[data-fiche-apercu]");
+        var src = b.getAttribute("data-apercu") || "";
+        img.src = src;
+        img.classList.toggle("hidden", !src);
+        dlgFiche.showModal();
+        form.querySelector('input[name="nom"]').focus();
       });
       // Un seul envoi : deux clics feraient deux fiches.
       dlgFiche.querySelector("form").addEventListener("submit", function (e) {
@@ -1086,14 +1121,12 @@ const derniere = premiere + lignes.length;
       var origineDuSite = site ? new URL(site, location.href).origin : location.origin;
       var cadre = dlgAffiche.querySelector("[data-affiche-cadre]");
       var onglet = dlgAffiche.querySelector("[data-affiche-onglet]");
-      document.querySelectorAll(".js-creer-affiche").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var adresse =
-            site + "/atelier-affiche?ia=" + encodeURIComponent(b.getAttribute("data-public-id") || "");
-          cadre.src = adresse;
-          onglet.href = adresse;
-          dlgAffiche.showModal();
-        });
+      auClic(".js-creer-affiche", function (b) {
+        var adresse =
+          site + "/atelier-affiche?ia=" + encodeURIComponent(b.getAttribute("data-public-id") || "");
+        cadre.src = adresse;
+        onglet.href = adresse;
+        dlgAffiche.showModal();
       });
       // Fermée, la fenêtre oublie l'affiche : la suivante repart de zéro.
       dlgAffiche.addEventListener("close", function () {

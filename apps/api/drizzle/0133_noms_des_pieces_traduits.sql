@@ -1,0 +1,17 @@
+-- 0133_noms_des_pieces_traduits — les noms des pièces dans les autres langues (01/12/2026), après 0132.
+--
+-- A-FAIRE, « Japonais et chinois, restes » : les noms des pièces du module
+-- (coupes, vêtements, pantalons, accessoires) n'avaient pas de traduction au
+-- back-office. Ils se traduisent désormais comme ceux des personnages
+-- (BO › Pièces, « Traductions des noms des pièces »), et le module les
+-- affiche dans la langue de la page, le français à défaut (l'anglais d'abord
+-- pour le japonais et le chinois).
+--
+-- NON DESTRUCTIF, rejouable : une colonne neuve sur `asset`, vide partout
+-- (chaque pièce garde son nom français, qui reste celui du back-office). Rien
+-- d'effacé, rien de modifié ailleurs. Le nom d'une pièce n'entre pas dans
+-- l'empreinte des fichiers d'impression (fichiers-impression.ts) : aucun
+-- fichier ne se refait.
+--
+--   translations : { en: { name }, de: { name }, … } — un nom absent affiche le français
+ALTER TABLE "asset" ADD COLUMN IF NOT EXISTS "translations" jsonb;

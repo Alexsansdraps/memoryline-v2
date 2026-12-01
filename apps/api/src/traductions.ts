@@ -386,6 +386,11 @@ export function mountTraduction(app: Hono): void {
   routeTraductions(app, "/admin/characters/:id/translations", schema.characterTypes, {
     name: 120,
   });
+  // Les pièces (coupes, vêtements, pantalons, accessoires) : leur nom s'affiche
+  // en bulle sur leur vignette, dans le module (0133, 01/12).
+  routeTraductions(app, "/admin/assets/:id/translations", schema.assets, {
+    name: 120,
+  });
   // Les modes de livraison : ce que la caisse montre, et ce que redisent les
   // courriels et la facture. La note de préparation n'en est pas : elle est
   // écrite pour la boutique. La description va jusqu'à 1000 caractères : pour

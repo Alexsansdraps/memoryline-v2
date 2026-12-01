@@ -14,9 +14,21 @@ const p = (qs) => new URLSearchParams(qs);
 // Le 26/11 à 14 h, heure de Paris (13 h en temps universel).
 const MIDI = new Date("2026-11-26T13:00:00Z");
 
-test("les quatre périodes des chiffres, 30 jours quand l'adresse n'en dit rien", () => {
-  assert.deepEqual(PERIODES.map((x) => x.jours), [1, 7, 30, 90]);
+test("les cinq périodes des chiffres, 30 jours quand l'adresse n'en dit rien", () => {
+  assert.deepEqual(PERIODES.map((x) => x.jours), [1, 3, 7, 30, 90]);
   assert.equal(PERIODE_PAR_DEFAUT.jours, 30);
+});
+
+test("« 3 derniers jours » (01/12) : aujourd'hui et les deux jours d'avant", () => {
+  const r = periodeDeLaListe(p("jours=3"), MIDI);
+  assert.deepEqual([r?.from, r?.to, r?.jours], ["2026-11-24", "2026-11-26", 3]);
+  assert.equal(r?.texte, "Commandes des 3 derniers jours (du 24 au 26 novembre)");
+  assert.equal(PERIODES.find((x) => x.jours === 3)?.label, "3 derniers jours");
+  assert.equal(PERIODES.find((x) => x.jours === 3)?.compare, "aux 3 jours précédents");
+  assert.equal(
+    periodeDeLaListe(p("jours=3"), new Date("2026-12-01T10:00:00Z"))?.texte,
+    "Commandes des 3 derniers jours (du 29 novembre au 1er décembre)",
+  );
 });
 
 test("« Aujourd'hui » : la liste montre le jour même, à Paris", () => {

@@ -925,6 +925,13 @@
       "when": 1795430000000,
       "tag": "0132_page_stand_mulhouse_affiches_remises_bis",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1795440000000,
+      "tag": "0133_noms_des_pieces_traduits",
+      "breakpoints": true
     }
   ]
 }

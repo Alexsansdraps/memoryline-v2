@@ -847,6 +847,15 @@ export const assets = pgTable(
     ),
     slot: text("slot").notNull(), // 'hair' | 'clothes' | 'pants' | 'head' …
     name: text("name"),
+    /**
+     * Le nom de la pièce dans les autres langues (« Chignon » → « Bun »), tel
+     * que le module l'affiche en bulle sur sa vignette (0133, 01/12/2026).
+     * { en: { name }, de: { … }, … } ; un nom absent affiche le français, qui
+     * reste celui du back-office. N'entre pas dans l'empreinte d'impression.
+     */
+    translations: jsonb("translations").$type<
+      Partial<Record<string, { name?: string }>>
+    >(),
     svgUrl: text("svg_url").notNull(),
     view: text("view"), // slug du type d'affiche
     /**

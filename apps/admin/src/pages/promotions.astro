@@ -429,9 +429,17 @@ function periode(p: PromoRule): string {
 const prixExemple: Record<string, number> = { A4: 2300, A3: 2900 };
 const cadreExemple: Record<string, number> = { A4: 1500, A3: 2000 };
 try {
-  const res = await fetch(`${apiInterne()}/products?limit=60`);
-  if (res.ok) {
-    const liste = (await res.json()) as { variants?: { format: string; priceCents: number }[] }[];
+  // Tout le catalogue en vente, lu par morceaux de mille (01/12) : la page ne
+  // lisait que les soixante premières affiches.
+  const liste: { variants?: { format: string; priceCents: number }[] }[] = [];
+  for (let tour = 0; tour < 100; tour++) {
+    const res = await fetch(`${apiInterne()}/products?limit=1000&offset=${liste.length}`);
+    if (!res.ok) break;
+    const morceau = (await res.json()) as typeof liste;
+    liste.push(...morceau);
+    if (morceau.length < 1000) break;
+  }
+  if (liste.length) {
     for (const format of FORMATS) {
       const compte = new Map<number, number>();
       for (const p of liste)

@@ -167,7 +167,9 @@ try {
   erreur = raisonLisible(e, "La liste des cartes n'a pas pu être chargée.");
 }
 try {
-  clients = await api.customers({ limit: 500 });
+  // Tout le carnet, lu par morceaux (01/12) : la liste s'arrêtait à la 500e
+  // fiche, et un client plus ancien ne pouvait pas recevoir de carte.
+  clients = await api.customersTous();
 } catch {
   // Le carnet d'adresses n'est pas indispensable pour vendre une carte : sans
   // lui, la case « client » reste vide et le reste de l'écran fonctionne.

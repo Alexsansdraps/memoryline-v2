@@ -238,7 +238,8 @@ let horsCollection: ProduitAdmin[] = [];
 if (collection) {
   try {
     const dedans = new Set(produits.map((p) => p.id));
-    const tout = await api.produitsAdmin({ statut: "tous", limit: 1000 });
+    // Tout le catalogue, lu par morceaux (01/12) : plus d'arrêt au millième.
+    const tout = await api.produitsAdminTous({ statut: "tous" });
     horsCollection = tout.produits.filter((p) => !dedans.has(p.id));
   } catch {
     // Le catalogue manque : on peut encore ranger et réordonner ce qui est là.
