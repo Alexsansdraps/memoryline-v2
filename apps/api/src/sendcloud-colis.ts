@@ -40,6 +40,7 @@
  * commande non payée restent fermés, parce qu'on n'expédie pas ce qui n'est
  * pas vendu.
  */
+import { createHash } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "./db/client.js";
@@ -688,7 +689,16 @@ interface EnvoiSendcloud {
   parcels?: { id?: number; tracking_number?: string; tracking_url?: string }[];
 }
 
-const referenceExterne = (b: Bordereau) => `memoryline-bordereau-${b.id}`;
+/*
+ * 01/12 : la référence porte aussi un morceau de la clé de la demande. Avec
+ * le seul numéro de la ligne, « memoryline-bordereau-1 » avait déjà servi le
+ * 29/09 (essai, base vidée depuis) : SendCloud a pris le premier vrai achat
+ * pour un doublon et renvoyé l'ancienne lettre d'essai annulée, sans rien
+ * créer. La clé est propre à chaque demande et ne change pas pour « Terminer
+ * l'achat », qui doit rejouer la MÊME référence.
+ */
+const referenceExterne = (b: Bordereau) =>
+  `memoryline-bordereau-${b.id}-${createHash("sha1").update(String(b.cleDemande ?? "")).digest("hex").slice(0, 10)}`;
 
 async function marquerAchete(b: Bordereau, envoi: EnvoiSendcloud): Promise<Bordereau> {
   const colis = envoi.parcels?.[0] ?? {};
@@ -1006,13 +1016,17 @@ export async function annulerBordereau(
     const r = await appel("POST", `${V3}/shipments/${encodeURIComponent(b.shipmentId)}/cancel`);
     const corps = r.json as { message?: string; data?: { message?: string } } | null;
     const dit = corps?.data?.message ?? corps?.message;
-    if (!r.ok && r.statut !== 404)
+    // 01/12 : un envoi DÉJÀ annulé chez SendCloud (la vieille lettre d'essai
+    // renvoyée à la place d'un vrai achat) s'annule ici aussi, sans erreur.
+    const dejaAnnule = !r.ok && /cancel|annul/i.test(messageSendcloud(r.json, r.statut));
+    if (!r.ok && r.statut !== 404 && !dejaAnnule)
       throw new RefusBordereau(`SendCloud refuse l'annulation : ${messageSendcloud(r.json, r.statut)}`, 502);
     // SendCloud répond en anglais ; ses deux réponses d'accord se traduisent.
     if (r.statut === 202 || /queued/i.test(dit ?? ""))
       message =
         "Annulation demandée à SendCloud : elle est en cours de traitement chez le transporteur. L'étiquette ne doit plus être utilisée.";
     else if (r.ok) message = "Bordereau annulé chez SendCloud : l'étiquette n'est plus valable.";
+    else if (dejaAnnule) message = "Bordereau annulé (il l'était déjà chez SendCloud).";
     else if (dit) message = `SendCloud : ${dit}`;
   }
   const [maj] = await db
