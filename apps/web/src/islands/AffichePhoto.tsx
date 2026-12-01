@@ -37,8 +37,11 @@ export default function AffichePhoto(props: AfficheIAProps): JSX.Element {
   /** La seule photo qui reste d'un montage, rendue à l'affiche IA (01/12 au soir). */
   const [photoDeDepart, setPhotoDeDepart] = createSignal<File | null>(null);
   /**
-   * Le relais du téléphone dont la photo a fait passer au montage (01/12 au
-   * soir) : le montage le reprend sur le même code au lieu d'en ouvrir un.
+   * Le relais du téléphone resté ouvert dans la fenêtre qu'on quitte (01/12
+   * au soir, de l'affiche photo au montage par une photo du téléphone ; le
+   * 01/12, par des photos du disque aussi, et dans l'autre sens par « Créer
+   * l'affiche avec cette seule photo ») : l'autre fenêtre le reprend sur le
+   * même code au lieu d'en ouvrir un, et le client ne rescanne rien.
    */
   const [relaisDeDepart, setRelaisDeDepart] = createSignal<RelaisTransmis | null>(null);
   const [ouvrirDEmblee, setOuvrirDEmblee] = createSignal(false);
@@ -80,6 +83,7 @@ export default function AffichePhoto(props: AfficheIAProps): JSX.Element {
           montage
           ouvrirDEmblee={ouvrirDEmblee()}
           photoDeDepart={photoDeDepart()}
+          relaisDeDepart={relaisDeDepart()}
           onMontage={(fichiers, relais) => {
             oublierLaLigne();
             setPhotoDeDepart(null);
@@ -100,10 +104,10 @@ export default function AffichePhoto(props: AfficheIAProps): JSX.Element {
           photosDeDepart={depart()}
           relaisDeDepart={relaisDeDepart()}
           ouvrirDEmblee={ouvrirDEmblee()}
-          onUnePhoto={(fichier: File) => {
+          onUnePhoto={(fichier, relais) => {
             oublierLaLigne();
             setDepart([]);
-            setRelaisDeDepart(null);
+            setRelaisDeDepart(relais ?? null);
             setPhotoDeDepart(fichier);
             setOuvrirDEmblee(true);
             setMode("ia");

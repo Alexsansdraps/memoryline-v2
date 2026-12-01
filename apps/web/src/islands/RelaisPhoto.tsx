@@ -77,20 +77,28 @@ const SECONDAIRE =
   "border border-ink/30 px-4 py-2.5 text-sm font-medium transition-colors hover:border-ink disabled:opacity-60";
 
 /**
- * Un relais passé d'une fenêtre à l'autre (01/12 au soir). La photo du
- * téléphone qui fait passer l'affiche photo au montage (AfficheIA.tsx,
- * AffichePhoto.tsx) démonte la fenêtre de l'affiche IA, et son relais avec
- * elle : fermé, le code mourait, le téléphone répondait « Ce code a expiré »
- * et une photo déjà déposée se perdait. Transmis, il reste ouvert, et le
- * relais du montage le reprend (`reprise`) : le client continue d'envoyer
- * sans rescanner.
+ * Un relais passé d'une fenêtre à l'autre (01/12 au soir). Passer de
+ * l'affiche photo au montage, ou revenir du montage par « Créer l'affiche
+ * avec cette seule photo » (AfficheIA.tsx, MurDePhotos.tsx, AffichePhoto.tsx),
+ * démonte une fenêtre, et son relais avec elle : fermé, le code mourait, le
+ * téléphone répondait « Ce code a expiré » et une photo déjà déposée se
+ * perdait. Transmis (`passerLaMain`), il reste ouvert, et le relais de
+ * l'autre fenêtre le reprend (`reprise`) : le client continue d'envoyer sans
+ * rescanner — que le changement de fenêtre vienne d'une photo du téléphone,
+ * de photos du disque (01/12) ou du retour à une seule photo (01/12).
  */
 export interface RelaisTransmis {
   relais: RelaisOuvert;
   /** L'échéance du code, en heure de la tablette. */
   fin: number;
-  /** Le numéro de la photo qui vient d'arriver : resservie, elle ne repasse pas. */
-  envoi: number;
+  /**
+   * Où il en était (01/12) : à l'écoute du téléphone (« attente » — il le
+   * reste dans l'autre fenêtre, QR code compris), ou une photo tout juste
+   * reçue (« recue »).
+   */
+  etat: "attente" | "recue";
+  /** Le numéro de la dernière photo montrée (null : aucune encore) : resservie, elle ne repasse pas. */
+  envoi: number | null;
 }
 
 export default function RelaisPhoto(props: {
@@ -106,24 +114,35 @@ export default function RelaisPhoto(props: {
   occupe: boolean;
   /** Une création est lancée : le relais n'a plus rien à attendre. */
   interrompre: boolean;
+  /** La photo du téléphone, prête à suivre le chemin d'une photo choisie ici. */
+  onPhoto: (fichier: File) => void;
   /**
-   * La photo du téléphone, prête à suivre le chemin d'une photo choisie ici.
-   * `transmettre` (01/12 au soir) : appelé juste avant que la fenêtre se
-   * démonte pour passer la main, il garde le code ouvert (RelaisTransmis).
+   * De quoi passer le relais à l'autre fenêtre (01/12), donné une fois, à
+   * la création : la fenêtre l'appelle juste avant de se démonter pour
+   * l'autre. Il rend le code encore ouvert — à l'écoute, ou sa photo reçue —,
+   * que le démontage ne fermera pas (RelaisTransmis) ; null s'il n'y en a
+   * pas, et le démontage ferme alors ce qui reste, comme avant.
    */
-  onPhoto: (fichier: File, transmettre: () => RelaisTransmis) => void;
+  passerLaMain?: (transmettre: () => RelaisTransmis | null) => void;
   /**
    * Le relais transmis par l'autre fenêtre (01/12 au soir), demandé une fois,
-   * au montage : sa photo vient d'arriver, on en est à « Photo reçue ».
+   * à la création : on en est où il en était là-bas.
    */
   reprise?: () => RelaisTransmis | null;
   /**
    * La photo reçue S'AJOUTE à celles déjà là — le montage — au lieu de
    * remplacer la photo choisie (01/12 au soir) : « Pas la bonne ? Touchez
-   * « Recevoir une autre photo »… » y menait à un montage, la phrase n'y est
-   * pas montrée. La croix de la photo la retire.
+   * « Recevoir une autre photo »… » y menait à un montage. La phrase dit
+   * qu'elle s'ajoute, et qu'elle se retire d'une croix (01/12).
    */
   ajoute?: boolean;
+  /**
+   * La photo reçue se retire d'une croix, sans s'ajouter à d'autres :
+   * l'affiche photo du montage (01/12), où elle reste seule — une de plus
+   * ferait le montage. « Pas la bonne ? Retirez-la avec sa croix… », sans
+   * « Elle s'ajoute aux autres photos » : il n'y en a pas d'autre.
+   */
+  croix?: boolean;
 }): JSX.Element {
   const langue = props.langue ?? LANGUE_DEFAUT;
   const tr = t(langue);
@@ -153,7 +172,7 @@ export default function RelaisPhoto(props: {
    * suivant : elle est alors confirmée de nouveau, sans repasser à l'écran.
    */
   let derniereRecue: number | null = null;
-  /** Le code est passé à une autre fenêtre (01/12 au soir) : le démontage ne le ferme pas. */
+  /** Le code est passé à une autre fenêtre (01/12 au soir, `passerLaMain`) : le démontage ne le ferme pas. */
   let transmis = false;
 
   /**
@@ -305,15 +324,12 @@ export default function RelaisPhoto(props: {
       if (releve.etat === "photo") {
         const nouvelle = releve.envoi !== derniereRecue;
         if (nouvelle) {
-          const envoi = releve.envoi;
-          derniereRecue = envoi;
+          derniereRecue = releve.envoi;
           setEtat("recue");
-          // Transmis (01/12 au soir), le relais n'est plus à cette fenêtre :
-          // la confirmation part quand même, puis `numero` arrête tout ici.
-          props.onPhoto(releve.fichier, () => {
-            transmis = true;
-            return { relais: r, fin: fin(), envoi };
-          });
+          // La photo peut faire changer de fenêtre (01/12 au soir) : le
+          // relais passe à l'autre (`passerLaMain`), la confirmation part
+          // quand même, puis `numero` arrête tout ici.
+          props.onPhoto(releve.fichier);
         }
         const suite = await confirmerReception(r.jeton, releve.envoi);
         if (moi !== numero) return;
@@ -369,17 +385,33 @@ export default function RelaisPhoto(props: {
   );
 
   // Repris de l'autre fenêtre (01/12 au soir) : le même code, toujours
-  // ouvert, et la photo qui vient d'arriver déjà comptée. On en est à
-  // « Photo reçue », comme là-bas ; « Recevoir une autre photo » se remet à
-  // l'écoute du même code, QR code redessiné.
+  // ouvert, et la dernière photo arrivée déjà comptée. On en est où on en
+  // était là-bas : « Photo reçue » — « Recevoir une autre photo » se remet à
+  // l'écoute du même code, QR code redessiné —, ou à l'écoute (01/12), QR
+  // code et minutes comprises, et la relève reprend ici.
   const reprise = props.reprise?.();
   if (reprise) {
     setRelais(reprise.relais);
     setFin(reprise.fin);
     derniereRecue = reprise.envoi;
-    setEtat("recue");
+    setEtat(reprise.etat);
     void dessinerQr(adresse(), numero);
+    if (reprise.etat === "attente") {
+      setMaintenant(Date.now());
+      horloge = setInterval(() => setMaintenant(Date.now()), 1000);
+      planifier(numero);
+    }
   }
+
+  // Le relais passe à l'autre fenêtre (01/12) : seulement un code vivant —
+  // à l'écoute, ou sa photo reçue. Le démontage qui suit ne le ferme pas.
+  props.passerLaMain?.(() => {
+    const r = relais();
+    const e = etat();
+    if (!r || (e !== "attente" && e !== "recue")) return null;
+    transmis = true;
+    return { relais: r, fin: fin(), etat: e, envoi: derniereRecue };
+  });
 
   onCleanup(abandonner);
 
@@ -483,13 +515,22 @@ export default function RelaisPhoto(props: {
               </span>
               {tr("ia.relais.recue")}
             </p>
-            {/* Pas quand la photo s'ajoute (01/12 au soir, `ajoute`) : en
-                recevoir une autre y fait un montage, pas un remplacement. */}
-            <Show when={!props.ajoute}>
-              <p class="mt-1 text-sm text-ink-soft">
-                {tr(auStand ? "ia.relais.recue_aide" : "ia.relais.recue_aide_site")}
-              </p>
-            </Show>
+            {/* Avec le montage (01/12 au soir), une autre photo reçue s'ajoute
+                au lieu de remplacer celle-ci : plus de « Touchez « Recevoir
+                une autre photo »… », mais la croix qui la retire (01/12) —
+                « Elle s'ajoute aux autres photos » dans le montage (`ajoute`),
+                pas sur l'affiche photo, où elle est seule (`croix`). */}
+            <p class="mt-1 text-sm text-ink-soft">
+              {tr(
+                props.ajoute
+                  ? "ia.relais.recue_ajout"
+                  : props.croix
+                    ? "ia.relais.recue_croix"
+                    : auStand
+                      ? "ia.relais.recue_aide"
+                      : "ia.relais.recue_aide_site",
+              )}
+            </p>
             <div class="mt-3 flex flex-wrap gap-3">
               <button
                 type="button"

@@ -206,8 +206,8 @@ export interface AfficheIAProps {
   montage?: boolean;
   /**
    * Plus d'une photo en tout : celle déjà choisie d'abord, puis les nouvelles ;
-   * avec le relais du téléphone quand c'est sa photo qui fait passer au
-   * montage (01/12 au soir) : il y reste ouvert, sur le même code.
+   * avec le relais du téléphone s'il est ouvert (01/12 au soir, et le 01/12
+   * pour des photos du disque) : il reste ouvert au montage, sur le même code.
    */
   onMontage?: (fichiers: File[], relais?: RelaisTransmis) => void;
   /** Ouvrir la fenêtre dès l'arrivée (retour du montage, 01/12). */
@@ -218,6 +218,11 @@ export interface AfficheIAProps {
    * choisir ici. La création attend toujours « Créer mon affiche ».
    */
   photoDeDepart?: File | null;
+  /**
+   * Le relais du téléphone resté ouvert dans le montage (01/12) : il continue
+   * ici, sur le même code, et le client envoie la suivante sans rescanner.
+   */
+  relaisDeDepart?: RelaisTransmis | null;
 }
 
 /** Étapes du parcours, dans l'ordre où le client les traverse. */
@@ -1723,6 +1728,32 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * de partir en montage avec elle.
    */
   const photoGardee = () => (aRecadrer() || chemin() || apercu() ? photoOriginale() : null);
+  /**
+   * La zone de dépôt ramassée en une ligne, « Ajouter des photos » (01/12,
+   * Alexandra : « faut que ça soit opti ui et ux ») : la photo gardée est dans
+   * sa vignette juste au-dessus, la zone ne fait plus qu'en ajouter — et la
+   * vignette, la zone et le relais du téléphone tiennent sur l'écran de la
+   * tablette sans défiler. Pendant l'envoi de cette photo aussi (éteinte, et
+   * le relais attend la fin de l'envoi) : la zone ne regrandit pas trois
+   * secondes pour rapetisser aussitôt. Une photo dont l'envoi a échoué ne
+   * compte pas (photoGardee) : la zone redevient celle d'une étape sans photo.
+   */
+  const zoneCompacte = () =>
+    avecMontage() && !!nomPhoto() && (!!photoGardee() || etape() === "envoi");
+
+  /**
+   * Le relais du téléphone d'une fenêtre à l'autre (01/12, RelaisPhoto.tsx) :
+   * celui du montage, repris une seule fois par le relais de cette fenêtre
+   * (`reprise`) ; et de quoi passer le sien au montage (`passerLaMain`).
+   */
+  let relaisAReprendre = props.relaisDeDepart ?? null;
+  let passerLeRelais: (() => RelaisTransmis | null) | undefined;
+  /** Le relais qui part au montage : celui qui est ouvert ici, sinon celui du montage pas encore repris. */
+  function relaisAPasser(): RelaisTransmis | undefined {
+    const r = passerLeRelais?.() ?? relaisAReprendre;
+    relaisAReprendre = null;
+    return r ?? undefined;
+  }
 
   /**
    * Les photos qui arrivent — champ, glisser-déposer, téléphone (01/12) : sur
@@ -1739,10 +1770,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * soir) : un PDF glissé avec la photo choisie ne fait pas un montage d'une
    * photo, il passe par choisirPhoto, qui dit son refus et garde la photo.
    * Quand le montage part, la liste entière part avec : il dit lui-même
-   * lesquelles il refuse. `transmettre` : la photo vient du téléphone, son
-   * relais suit au montage au lieu de se fermer (RelaisPhoto.tsx).
+   * lesquelles il refuse. Le relais du téléphone, s'il est ouvert, suit au
+   * montage au lieu de se fermer (relaisAPasser) — que la photo qui y fait
+   * passer vienne du téléphone (01/12 au soir) ou du disque (01/12).
    */
-  function photosChoisies(liste: File[], transmettre?: () => RelaisTransmis) {
+  function photosChoisies(liste: File[]) {
     if (!avecMontage()) {
       const f = liste[0];
       if (f) void choisirPhoto(f);
@@ -1754,7 +1786,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     const nouvelles = deja ? liste.filter((f) => !memeFichier(f, deja)) : liste;
     const valables = nouvelles.filter((f) => !verifierFormatPhoto(f));
     if ((deja ? 1 : 0) + valables.length > 1) {
-      props.onMontage?.(deja ? [deja, ...nouvelles] : nouvelles, transmettre?.());
+      props.onMontage?.(deja ? [deja, ...nouvelles] : nouvelles, relaisAPasser());
       return;
     }
     const f = valables[0] ?? nouvelles[0] ?? liste[0];
@@ -3881,6 +3913,73 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
 
               <p class="mt-5 font-medium">{tr("ia.photo_titre")}</p>
 
+              {/* La photo choisie, en vignette — au stand, qui n'a pas de zone
+                  de dépôt, à la même place. 01/12 au soir, Alexandra, devant
+                  le lien « Plusieurs photos ? » : « enlève ça, permet juste
+                  d'en envoyer plus qu'une et de pouvoir supp même la premier
+                  si besoin ». Le lien est parti ; la croix retire la photo,
+                  même seule, et l'étape revient à vide (reprendreDepart) — les
+                  affiches déjà créées restent dans « Vos créations ». */}
+              {/* 01/12 (Alexandra : « faut que ça soit opti ui et ux ») : la
+                  vignette passe AU-DESSUS de la zone, qui n'est plus là que
+                  pour en ajouter (zoneCompacte) — on voit d'abord ce qu'on a,
+                  puis de quoi en ajouter. Vignette de 64 px aux coins
+                  arrondis, nom en gris coupé d'un « … » (en entier au survol),
+                  et la croix ronde et noire du montage (MurDePhotos.tsx) : un
+                  rond de 32 px dans un bouton de 44 px, la taille d'un doigt,
+                  ganté compris. Le contour du clavier est sur le rond, en
+                  rouge, décollé de 2 px ; le bouton ne porte pas `bg-ink`,
+                  dont le contour noir (global.css) s'y ajouterait — l'appui
+                  des boutons noirs y est donc repris sur le rond : il passe
+                  au rouge avec son halo, et se tasse un peu, sauf si
+                  l'appareil demande moins d'animations. Le bouton reste
+                  carré : tout son carré de 44 px se touche. Éteinte — envoi,
+                  création, personnages en cours —, elle pâlit nettement. */}
+              <Show when={avecMontage() && nomPhoto()}>
+                <div class="mt-3 flex items-center gap-3 border border-ink/20 p-2">
+                  <Show
+                    when={photoLocale()}
+                    fallback={
+                      <span aria-hidden="true" class="h-16 w-16 shrink-0 rounded-md bg-paper-deep" />
+                    }
+                  >
+                    <img
+                      src={photoLocale()!}
+                      alt=""
+                      class="h-16 w-16 shrink-0 rounded-md object-cover"
+                    />
+                  </Show>
+                  <span
+                    class="min-w-0 flex-1 truncate text-sm text-ink-soft"
+                    title={nomPhoto() ?? undefined}
+                  >
+                    {nomPhoto()}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={tr("ia.supprimer_photo")}
+                    title={tr("ia.supprimer_photo")}
+                    disabled={occupe() || !!composer()}
+                    onClick={(e) => {
+                      // La croix part avec la photo (01/12) : si elle avait le
+                      // focus — au clavier —, il passe à la zone de dépôt qui
+                      // prend sa place, au lieu de retomber hors de la fenêtre.
+                      const avaitLeFocus = document.activeElement === e.currentTarget;
+                      reprendreDepart();
+                      if (avaitLeFocus && !props.stand) champFichier?.focus({ preventScroll: true });
+                    }}
+                    class="group -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center outline-hidden [-webkit-tap-highlight-color:transparent] disabled:cursor-not-allowed"
+                  >
+                    <span
+                      aria-hidden="true"
+                      class="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-lg leading-none text-paper group-enabled:group-hover:bg-ink/85 group-enabled:group-active:bg-terracotta group-enabled:group-active:shadow-[0_0_0_4px_rgba(156,22,22,0.3)] group-focus-visible:ring-2 group-focus-visible:ring-terracotta group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-paper group-disabled:opacity-40 motion-safe:transition motion-safe:group-enabled:group-active:scale-95"
+                    >
+                      ×
+                    </span>
+                  </button>
+                </div>
+              </Show>
+
               {/* Zone de dépôt : clic OU glisser-déposer. Le champ fichier reste
                   un vrai <input>, donc utilisable au clavier et aux lecteurs
                   d'écran ; le cadre n'est que sa décoration. Éteinte tant qu'un
@@ -3921,12 +4020,25 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   </div>
                 }
               >
+                {/* Avec le montage (01/12, « opti ui et ux ») : une photo
+                    gardée, et la zone tient sur une ligne de 48 px — un « + »
+                    et « Ajouter des photos », les formats pour les seuls
+                    lecteurs d'écran (zoneCompacte) ; sans photo, elle reste
+                    telle quelle. Et elle montre le focus du clavier, que son
+                    champ caché ne pouvait pas montrer : un contour rouge,
+                    comme la croix. Sans le montage, rien ne change. */}
                 <label
-                  class={`relative mt-3 flex flex-col items-center justify-center gap-1 border-2 border-dashed p-6 text-center transition-colors ${
+                  class={`relative mt-3 flex items-center justify-center border-2 border-dashed text-center transition-colors ${
+                    zoneCompacte() ? "gap-2 px-4 py-3" : "flex-col gap-1 p-6"
+                  } ${
                     survol()
                       ? "cursor-pointer border-terracotta bg-terracotta/5"
                       : "cursor-pointer border-ink/25 hover:border-ink/50"
-                  } ${occupe() ? "pointer-events-none opacity-60" : ""}`}
+                  } ${occupe() ? "pointer-events-none opacity-60" : ""} ${
+                    avecMontage()
+                      ? "has-focus-visible:ring-2 has-focus-visible:ring-terracotta has-focus-visible:ring-offset-2"
+                      : ""
+                  }`}
                   onDragOver={(e) => {
                     // Toujours retenu, même éteinte : une photo lâchée à côté du
                     // but ne doit pas remplacer la boutique par l'image seule.
@@ -3958,10 +4070,27 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                       photos — une de plus, et c'est le montage — au lieu de
                       remplacer celle qui est choisie. Une photo dont l'envoi
                       a échoué ne compte pas (photoGardee) : la suivante la
-                      remplace, la zone le dit comme sans photo. */}
+                      remplace, la zone le dit comme sans photo. Pendant
+                      l'envoi de la photo gardée, éteinte, elle garde sa ligne
+                      « Ajouter des photos » (zoneCompacte, 01/12). */}
+                  <Show when={zoneCompacte()}>
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      class="shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </Show>
                   <span class="text-sm font-medium">
                     {avecMontage()
-                      ? tr(photoGardee() ? "ia.ajouter_photos" : "ia.depot_plusieurs")
+                      ? tr(zoneCompacte() ? "ia.ajouter_photos" : "ia.depot_plusieurs")
                       : nomPhoto()
                         ? tr("ia.changer_photo")
                         : tr("ia.depot")}
@@ -3969,44 +4098,19 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   {/* Aucune limite de poids à annoncer : la photo est réduite
                       dans le navigateur avant de partir. « 10 Mo maximum » faisait
                       renoncer à des photos de téléphone parfaitement acceptées. */}
-                  <span class="text-xs text-ink-soft">{tr("ia.depot_formats")}</span>
-                  {/* Avec le montage, le nom est dans la vignette, juste dessous. */}
+                  {/* Zone ramassée (01/12) : les formats ne se lisent plus
+                      qu'aux lecteurs d'écran, dans le nom du champ. Un
+                      fichier refusé le dit de toute façon (ia.err.format). */}
+                  <span class={zoneCompacte() ? "sr-only" : "text-xs text-ink-soft"}>
+                    {tr("ia.depot_formats")}
+                  </span>
+                  {/* Avec le montage, le nom est dans la vignette, juste au-dessus. */}
                   <Show when={nomPhoto() && !avecMontage()}>
                     <span class="mt-1 max-w-full truncate text-xs text-ink-soft">
                       {nomPhoto()}
                     </span>
                   </Show>
                 </label>
-              </Show>
-
-              {/* La photo choisie, en vignette sous la zone de dépôt — au
-                  stand, qui n'en a pas, à la même place. 01/12 au soir,
-                  Alexandra, devant le lien « Plusieurs photos ? » : « enlève
-                  ça, permet juste d'en envoyer plus qu'une et de pouvoir supp
-                  même la premier si besoin ». Le lien est parti ; la croix
-                  retire la photo, même seule, et l'étape revient à vide
-                  (reprendreDepart) — les affiches déjà créées restent dans
-                  « Vos créations ». */}
-              <Show when={avecMontage() && nomPhoto()}>
-                <div class="mt-3 flex items-center gap-3 border border-ink/20 p-2">
-                  <Show
-                    when={photoLocale()}
-                    fallback={<span aria-hidden="true" class="h-12 w-12 shrink-0 bg-paper-deep" />}
-                  >
-                    <img src={photoLocale()!} alt="" class="h-12 w-12 shrink-0 object-cover" />
-                  </Show>
-                  <span class="min-w-0 flex-1 truncate text-sm">{nomPhoto()}</span>
-                  <button
-                    type="button"
-                    aria-label={tr("ia.supprimer_photo")}
-                    title={tr("ia.supprimer_photo")}
-                    disabled={occupe() || !!composer()}
-                    onClick={reprendreDepart}
-                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/20 text-xl leading-none transition-colors hover:border-ink hover:bg-ink hover:text-paper disabled:opacity-60"
-                  >
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </div>
               </Show>
 
               {/* Le recadrage (30/11, Alexandra : « pouvoir redimensionner
@@ -4053,8 +4157,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   téléphone s'AJOUTE à celle qui est choisie, et deux photos
                   font le montage ; sans lui, elle la remplace, comme avant.
                   Le relais passe alors au montage, sur le même code
-                  (`transmettre`), et ne dit plus « Pas la bonne ? … »
-                  (`ajoute`). */}
+                  (`passerLaMain`), comme avec des photos du disque (01/12),
+                  et revient de même avec la seule photo qui y reste
+                  (`reprise`). Sa photo reçue ne dit plus « Pas la bonne ?
+                  Touchez « Recevoir une autre photo »… », qui ferait un
+                  montage : elle se retire d'une croix (`croix`, 01/12). */}
               <Show when={props.stand || grandEcran()}>
                 <RelaisPhoto
                   langue={props.langue}
@@ -4062,8 +4169,14 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   disponible={true}
                   occupe={occupe() || !!composer()}
                   interrompre={etape() === "generation" || !!composer()}
-                  ajoute={avecMontage()}
-                  onPhoto={(f, transmettre) => photosChoisies([f], transmettre)}
+                  croix={avecMontage()}
+                  reprise={() => {
+                    const r = relaisAReprendre;
+                    relaisAReprendre = null;
+                    return r;
+                  }}
+                  passerLaMain={(f) => (passerLeRelais = f)}
+                  onPhoto={(f) => photosChoisies([f])}
                 />
               </Show>
 

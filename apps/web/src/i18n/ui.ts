@@ -237,6 +237,11 @@ export const ui = {
     "mur.photos.recadrer": "Recadrer",
     "mur.photos.retirer": "Retirer",
     "mur.photos.retirer_n": "Retirer la photo {n}",
+    // « Photo retirée. » et son « Annuler », « Ajouter une photo » (01/12, Alexandra : « faut que ça
+    // soit opti ui et ux »). MurDePhotos.tsx.
+    "mur.photos.retiree": "Photo retirée.",
+    "mur.photos.annuler": "Annuler",
+    "mur.photos.ajouter_ici": "Ajouter une photo",
     "mur.photos.reessayer": "Réessayer",
     "mur.photos.envoi": "Envoi des photos…",
     "mur.photos.case": "Photo {n}",
@@ -253,7 +258,9 @@ export const ui = {
     "mur.apercu_alt": "Aperçu du montage",
     "mur.photos.geste":
       "Photo choisie : glissez-la dans son cadre pour la recadrer, ou dans un autre cadre pour l'y déplacer. Molette ou pincement pour zoomer.",
-    "mur.case.gestes": "Photo {n} : flèches pour la déplacer, + et − pour zoomer",
+    // Tout ce que sait faire la photo choisie, au clavier compris (01/12) : lu par les lecteurs d'écran.
+    "mur.case.gestes":
+      "Photo {n} : glissez pour recadrer, Alt + flèches pour la changer de cadre, Suppr pour la retirer, + et − pour zoomer",
     "mur.case.plus": "Agrandir",
     "mur.case.moins": "Réduire",
     "mur.case.tourner": "Tourner",
@@ -381,6 +388,13 @@ export const ui = {
        « Touchez » sous une souris. Les phrases du stand ne changent pas. */
     "ia.relais.recue_aide_site":
       "Pas la bonne ? Cliquez sur « Recevoir une autre photo », puis renvoyez-en une depuis le téléphone.",
+    // La photo du téléphone qui S'AJOUTE aux autres (01/12, montage) : elle ne se remplace plus,
+    // elle se retire d'une croix. Stand et site, une seule phrase (RelaisPhoto.tsx, `ajoute`).
+    "ia.relais.recue_ajout":
+      "Elle s'ajoute aux autres photos. Pas la bonne ? Retirez-la avec sa croix, puis envoyez-en une autre.",
+    // La même, sur l'affiche photo, où la photo reçue reste seule (01/12) : il n'y a pas d'« autres
+    // photos » auxquelles s'ajouter (RelaisPhoto.tsx, `croix`).
+    "ia.relais.recue_croix": "Pas la bonne ? Retirez-la avec sa croix, puis envoyez-en une autre.",
     "ia.relais.autre": "Recevoir une autre photo",
     "ia.relais.expire": "Ce code a expiré. Demandez-en un nouveau.",
     "ia.relais.nouveau_code": "Nouveau code",
@@ -1405,6 +1419,9 @@ export const ui = {
     "mur.photos.recadrer": "Crop",
     "mur.photos.retirer": "Remove",
     "mur.photos.retirer_n": "Remove photo {n}",
+    "mur.photos.retiree": "Photo removed.",
+    "mur.photos.annuler": "Undo",
+    "mur.photos.ajouter_ici": "Add a photo",
     "mur.photos.reessayer": "Try again",
     "mur.photos.envoi": "Uploading photos…",
     "mur.photos.case": "Photo {n}",
@@ -1421,7 +1438,8 @@ export const ui = {
     "mur.apercu_alt": "Collage preview",
     "mur.photos.geste":
       "Selected photo: drag it within its frame to adjust the crop, or into another frame to move it there. Scroll or pinch to zoom.",
-    "mur.case.gestes": "Photo {n}: arrows to move, + and − to zoom",
+    "mur.case.gestes":
+      "Photo {n}: drag to adjust the crop, Alt + arrows to move it to another frame, Delete to remove it, + and − to zoom",
     "mur.case.plus": "Zoom in",
     "mur.case.moins": "Zoom out",
     "mur.case.tourner": "Rotate",
@@ -1515,6 +1533,9 @@ export const ui = {
       "Not the right one? Tap “Receive another photo”, then send another from the phone.",
     "ia.relais.recue_aide_site":
       "Not the right one? Click “Receive another photo”, then send another from the phone.",
+    "ia.relais.recue_ajout":
+      "It's added to the other photos. Not the right one? Remove it with its cross, then send another.",
+    "ia.relais.recue_croix": "Not the right one? Remove it with its cross, then send another.",
     "ia.relais.autre": "Receive another photo",
     "ia.relais.expire": "This code has expired. Ask for a new one.",
     "ia.relais.nouveau_code": "New code",
@@ -2477,6 +2498,9 @@ export const ui = {
     "mur.photos.recadrer": "Zuschneiden",
     "mur.photos.retirer": "Entfernen",
     "mur.photos.retirer_n": "Foto {n} entfernen",
+    "mur.photos.retiree": "Foto entfernt.",
+    "mur.photos.annuler": "Rückgängig",
+    "mur.photos.ajouter_ici": "Foto hinzufügen",
     "mur.photos.reessayer": "Erneut versuchen",
     "mur.photos.envoi": "Fotos werden hochgeladen…",
     "mur.photos.case": "Foto {n}",
@@ -2493,7 +2517,8 @@ export const ui = {
     "mur.apercu_alt": "Vorschau der Fotocollage",
     "mur.photos.geste":
       "Ausgewähltes Foto: Ziehen Sie es innerhalb seines Rahmens, um den Ausschnitt zu ändern, oder in einen anderen Rahmen, um es dorthin zu verschieben. Mausrad oder Zwei-Finger-Geste zum Zoomen.",
-    "mur.case.gestes": "Foto {n}: Pfeiltasten zum Verschieben, + und − zum Zoomen",
+    "mur.case.gestes":
+      "Foto {n}: Ziehen zum Zuschneiden, Alt + Pfeiltasten zum Wechseln des Rahmens, Entf zum Entfernen, + und − zum Zoomen",
     "mur.case.plus": "Vergrößern",
     "mur.case.moins": "Verkleinern",
     "mur.case.tourner": "Drehen",
@@ -2592,6 +2617,10 @@ export const ui = {
       "Nicht das richtige? Tippen Sie auf „Weiteres Foto empfangen“ und senden Sie dann ein anderes vom Handy.",
     "ia.relais.recue_aide_site":
       "Nicht das richtige? Klicken Sie auf „Weiteres Foto empfangen“ und senden Sie dann ein anderes vom Handy.",
+    "ia.relais.recue_ajout":
+      "Es kommt zu den anderen Fotos hinzu. Nicht das richtige? Entfernen Sie es mit dem Kreuz und senden Sie dann ein anderes.",
+    "ia.relais.recue_croix":
+      "Nicht das richtige? Entfernen Sie es mit dem Kreuz und senden Sie dann ein anderes.",
     "ia.relais.autre": "Weiteres Foto empfangen",
     "ia.relais.expire": "Dieser Code ist abgelaufen. Fordern Sie einen neuen an.",
     "ia.relais.nouveau_code": "Neuer Code",
@@ -3565,6 +3594,9 @@ export const ui = {
     "mur.photos.recadrer": "Ritaglia",
     "mur.photos.retirer": "Rimuovi",
     "mur.photos.retirer_n": "Rimuovi la foto {n}",
+    "mur.photos.retiree": "Foto rimossa.",
+    "mur.photos.annuler": "Annulla",
+    "mur.photos.ajouter_ici": "Aggiungete una foto",
     "mur.photos.reessayer": "Riprova",
     "mur.photos.envoi": "Invio delle foto…",
     "mur.photos.case": "Foto {n}",
@@ -3581,7 +3613,8 @@ export const ui = {
     "mur.apercu_alt": "Anteprima del collage",
     "mur.photos.geste":
       "Foto scelta: trascinatela nella sua cornice per regolare il ritaglio, o in un'altra cornice per spostarla lì. Rotellina o pizzico per lo zoom.",
-    "mur.case.gestes": "Foto {n}: frecce per spostarla, + e − per lo zoom",
+    "mur.case.gestes":
+      "Foto {n}: trascinate per ritagliarla, Alt + frecce per spostarla in un'altra cornice, Canc per rimuoverla, + e − per lo zoom",
     "mur.case.plus": "Ingrandisci",
     "mur.case.moins": "Riduci",
     "mur.case.tourner": "Ruota",
@@ -3676,6 +3709,9 @@ export const ui = {
       "Non è quella giusta? Tocca «Ricevi un'altra foto», poi inviane un'altra dal telefono.",
     "ia.relais.recue_aide_site":
       "Non è quella giusta? Clicca su «Ricevi un'altra foto», poi inviane un'altra dal telefono.",
+    "ia.relais.recue_ajout":
+      "Si aggiunge alle altre foto. Non è quella giusta? Rimuovila con la sua crocetta, poi inviane un'altra.",
+    "ia.relais.recue_croix": "Non è quella giusta? Rimuovila con la sua crocetta, poi inviane un'altra.",
     "ia.relais.autre": "Ricevi un'altra foto",
     "ia.relais.expire": "Questo codice è scaduto. Chiedine uno nuovo.",
     "ia.relais.nouveau_code": "Nuovo codice",
@@ -4634,6 +4670,9 @@ export const ui = {
     "mur.photos.recadrer": "Recortar",
     "mur.photos.retirer": "Quitar",
     "mur.photos.retirer_n": "Quitar la foto {n}",
+    "mur.photos.retiree": "Foto quitada.",
+    "mur.photos.annuler": "Deshacer",
+    "mur.photos.ajouter_ici": "Añadir una foto",
     "mur.photos.reessayer": "Reintentar",
     "mur.photos.envoi": "Enviando las fotos…",
     "mur.photos.case": "Foto {n}",
@@ -4650,7 +4689,8 @@ export const ui = {
     "mur.apercu_alt": "Vista previa del collage",
     "mur.photos.geste":
       "Foto elegida: arrástrela dentro de su marco para ajustar el recorte, o a otro marco para moverla allí. Rueda o pellizco para el zoom.",
-    "mur.case.gestes": "Foto {n}: flechas para moverla, + y − para el zoom",
+    "mur.case.gestes":
+      "Foto {n}: arrastre para recortarla, Alt + flechas para cambiarla de marco, Supr para quitarla, + y − para el zoom",
     "mur.case.plus": "Ampliar",
     "mur.case.moins": "Reducir",
     "mur.case.tourner": "Girar",
@@ -4742,6 +4782,9 @@ export const ui = {
     "ia.relais.recue_aide": "¿No es la correcta? Toca «Recibir otra foto» y envía otra desde el móvil.",
     "ia.relais.recue_aide_site":
       "¿No es la correcta? Haz clic en «Recibir otra foto» y envía otra desde el móvil.",
+    "ia.relais.recue_ajout":
+      "Se añade a las demás fotos. ¿No es la correcta? Quítala con su cruz y envía otra.",
+    "ia.relais.recue_croix": "¿No es la correcta? Quítala con su cruz y envía otra.",
     "ia.relais.autre": "Recibir otra foto",
     "ia.relais.expire": "Este código ha caducado. Pide uno nuevo.",
     "ia.relais.nouveau_code": "Nuevo código",
@@ -5689,6 +5732,9 @@ export const ui = {
     "mur.photos.recadrer": "トリミング",
     "mur.photos.retirer": "削除",
     "mur.photos.retirer_n": "写真{n}を削除",
+    "mur.photos.retiree": "写真を削除しました。",
+    "mur.photos.annuler": "元に戻す",
+    "mur.photos.ajouter_ici": "写真を追加",
     "mur.photos.reessayer": "再試行",
     "mur.photos.envoi": "写真を送信中…",
     "mur.photos.case": "写真{n}",
@@ -5705,7 +5751,7 @@ export const ui = {
     "mur.apercu_alt": "コラージュのプレビュー",
     "mur.photos.geste":
       "選択中の写真：枠の中でドラッグするとトリミングを調整でき、別の枠へドラッグするとその枠へ移動します。ホイールまたはピンチでズーム。",
-    "mur.case.gestes": "写真{n}：矢印キーで移動、+と−でズーム",
+    "mur.case.gestes": "写真{n}：ドラッグでトリミング、Alt + 矢印キーで別の枠へ移動、Deleteキーで削除、+と−でズーム",
     "mur.case.plus": "拡大",
     "mur.case.moins": "縮小",
     "mur.case.tourner": "回転",
@@ -5785,6 +5831,8 @@ export const ui = {
     "ia.relais.recue": "スマートフォンから写真を受信しました。",
     "ia.relais.recue_aide": "違う写真ですか？「別の写真を受け取る」をタップして、スマートフォンからもう一度送ってください。",
     "ia.relais.recue_aide_site": "違う写真ですか？「別の写真を受け取る」をクリックして、スマートフォンからもう一度送ってください。",
+    "ia.relais.recue_ajout": "ほかの写真に追加されます。違う写真ですか？「×」で削除してから、別の写真を送ってください。",
+    "ia.relais.recue_croix": "違う写真ですか？「×」で削除してから、別の写真を送ってください。",
     "ia.relais.autre": "別の写真を受け取る",
     "ia.relais.expire": "このコードは期限切れです。新しいコードを発行してください。",
     "ia.relais.nouveau_code": "新しいコード",
@@ -6650,6 +6698,9 @@ export const ui = {
     "mur.photos.recadrer": "裁剪",
     "mur.photos.retirer": "移除",
     "mur.photos.retirer_n": "移除照片{n}",
+    "mur.photos.retiree": "已移除照片。",
+    "mur.photos.annuler": "撤销",
+    "mur.photos.ajouter_ici": "添加照片",
     "mur.photos.reessayer": "重试",
     "mur.photos.envoi": "正在上传照片…",
     "mur.photos.case": "照片{n}",
@@ -6665,7 +6716,7 @@ export const ui = {
     "mur.preparation": "正在准备您的海报…",
     "mur.apercu_alt": "拼贴预览",
     "mur.photos.geste": "已选照片：在框内拖动可调整裁剪，拖到另一个框中即可移到那里。滚轮或双指缩放。",
-    "mur.case.gestes": "照片{n}：方向键移动，+ 和 − 缩放",
+    "mur.case.gestes": "照片{n}：拖动可调整裁剪，Alt + 方向键移到另一个框，Delete 键移除，+ 和 − 缩放",
     "mur.case.plus": "放大",
     "mur.case.moins": "缩小",
     "mur.case.tourner": "旋转",
@@ -6745,6 +6796,8 @@ export const ui = {
     "ia.relais.recue": "已收到手机上的照片。",
     "ia.relais.recue_aide": "不是这张？请点击“接收另一张照片”，再从手机发送一张。",
     "ia.relais.recue_aide_site": "不是这张？请点击“接收另一张照片”，再从手机发送一张。",
+    "ia.relais.recue_ajout": "它会添加到其他照片中。不是这张？请点击它的“×”将其移除，再发送另一张。",
+    "ia.relais.recue_croix": "不是这张？请点击它的“×”将其移除，再发送另一张。",
     "ia.relais.autre": "接收另一张照片",
     "ia.relais.expire": "此二维码已过期。请重新获取。",
     "ia.relais.nouveau_code": "新二维码",
