@@ -1510,6 +1510,19 @@ export { calerSurLesReperes, creerReperes, xAligne, type Calage, type CentreLign
  */
 export { CLASSE_LIGNE_GLISSABLE, createIndiceGlisser } from "./components/IndiceGlisser";
 /**
+ * 01/12, Alexandra : « pour la taille des persos il faut mettre le même
+ * système que sur les autres affiches normales » — le curseur, le pincement à
+ * deux doigts, Ctrl + molette et l'aide de la première fois servent aussi aux
+ * ombres chinoises du ciel étoilé (apps/web, AfficheIA), avec les mêmes bornes.
+ */
+export {
+  AideTailleGroupe,
+  CurseurTailleGroupe,
+  createTailleGroupe,
+  type MessagesTailleGroupe,
+} from "./components/TailleGroupe";
+export { TAILLE_GROUPE_MIN, TAILLE_GROUPE_MAX } from "./store";
+/**
  * 30/11 : les emojis à l'écran comme sur le papier — l'avertissement « cet
  * emoji ne sera pas imprimé » et ♥ ☀ ❄ en couleur. L'affiche tirée d'une
  * photo et le ciel étoilé (apps/web, AfficheIA, TexteAfficheIA) s'en servent

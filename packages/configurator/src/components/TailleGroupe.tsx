@@ -35,6 +35,15 @@ function retenirAideVue(): void {
   }
 }
 
+/**
+ * Les seuls libellés dont l'aide et le curseur ont besoin : le ciel étoilé
+ * (apps/web, AfficheIA, 01/12) les passe sans le reste du configurateur.
+ */
+export type MessagesTailleGroupe = Pick<
+  MessagesConfigurateur,
+  "tailleGroupe" | "tailleGroupeMoins" | "tailleGroupePlus" | "tailleGroupeAideDoigt" | "tailleGroupeAideSouris"
+>;
+
 export interface TailleGroupeOptions {
   /** Le réglage est-il proposé (dernière étape, au moins un personnage) ? */
   actif: () => boolean;
@@ -169,7 +178,7 @@ function auDoigt(): boolean {
  * L'aide, posée sur l'aperçu : deux points qui s'écartent et une phrase
  * courte. Elle laisse passer le doigt (pointer-events: none).
  */
-export function AideTailleGroupe(props: { messages: MessagesConfigurateur }): JSX.Element {
+export function AideTailleGroupe(props: { messages: MessagesTailleGroupe }): JSX.Element {
   const doigt = auDoigt();
   return (
     <div
@@ -219,7 +228,7 @@ export function CurseurTailleGroupe(props: {
   min: number;
   max: number;
   onChange: (k: number) => void;
-  messages: MessagesConfigurateur;
+  messages: MessagesTailleGroupe;
 }): JSX.Element {
   const bouton = (signe: -1 | 1): JSX.Element => (
     <button

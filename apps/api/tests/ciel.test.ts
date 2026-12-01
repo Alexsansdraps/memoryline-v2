@@ -261,3 +261,102 @@ test("silhouettes : sous la date du signe (texte en haut), sous la place des lig
   const signe = svgDuSigne(regl({ style: "signe", texte: "haut", dates: ["1990-11-02"], silhouettes: ["femme-ondulee"] }));
   assert.match(signe, new RegExp(`scale\\(${((HAUTEUR_CIEL * 0.22) / 175).toFixed(4)}\\)`));
 });
+
+/*
+ * Le dessin déplacé et la taille des ombres en continu (01/12, Alexandra :
+ * « pour ciel étoilé uniquement, pouvoir bouger la constellation comme on
+ * veut […] et pour la taille des persos il faut mettre le même système que
+ * sur les autres affiches normales »).
+ */
+test("place du dessin et taille des ombres : lues, bornées, un champ faux est refusé (01/12)", async () => {
+  const { lireReglagesCiel } = await import("../src/ciel.ts");
+  const lu = (b: Record<string, unknown>) => lireReglagesCiel(b);
+  const ok = (b: Record<string, unknown>) => {
+    const r = lu(b);
+    assert.ok(r.ok, JSON.stringify(r));
+    return r.reglages;
+  };
+  const refus = (b: Record<string, unknown>) => assert.equal(lu(b).ok, false, JSON.stringify(b));
+  // Absents : rien de nouveau dans les réglages.
+  const rien = ok({});
+  assert.equal("positionDessin" in rien, false);
+  assert.equal("echelleSilhouettes" in rien, false);
+  assert.equal("positionDessin" in ok({ positionDessin: null }), false);
+  // Présents et justes : gardés tels quels.
+  assert.deepEqual(ok({ positionDessin: { x: 0.3, y: 0.62 } }).positionDessin, { x: 0.3, y: 0.62 });
+  assert.deepEqual(ok({ style: "couple", dates: ["1995-02-26", "1998-09-11"], positionDessin: { x: 0, y: 1 } }).positionDessin, { x: 0, y: 1 });
+  assert.equal(ok({ echelleSilhouettes: 0.85 }).echelleSilhouettes, 0.85);
+  assert.equal(ok({ echelleSilhouettes: 0.7 }).echelleSilhouettes, 0.7);
+  assert.equal(ok({ echelleSilhouettes: 1.3 }).echelleSilhouettes, 1.3);
+  // Faux : refusés, jamais corrigés en silence.
+  refus({ positionDessin: { x: 1.2, y: 0.5 } });
+  refus({ positionDessin: { x: 0.5, y: -0.01 } });
+  refus({ positionDessin: { x: 0.5 } });
+  refus({ positionDessin: { x: "0.5", y: 0.5 } });
+  refus({ positionDessin: { x: Number.NaN, y: 0.5 } });
+  refus({ positionDessin: [0.5, 0.5] });
+  refus({ positionDessin: "milieu" });
+  refus({ echelleSilhouettes: 0.69 });
+  refus({ echelleSilhouettes: 1.31 });
+  refus({ echelleSilhouettes: "1" });
+  refus({ echelleSilhouettes: Number.POSITIVE_INFINITY });
+});
+
+test("dessin déplacé : absent, le SVG d'avant ; posé, tout le dessin suit (01/12)", async () => {
+  const { svgDuCiel, svgDuSigne, lireReglagesCiel, dispositionDuCiel, LARGEUR_CIEL, HAUTEUR_CIEL } = await import("../src/ciel.ts");
+  const t = new Date(Date.UTC(2025, 5, 14, 21, 10));
+  const regl = (b: Record<string, unknown>) => {
+    const r = lireReglagesCiel(b);
+    assert.ok(r.ok, JSON.stringify(r));
+    return r.reglages;
+  };
+  // Absent : identique, au caractère près (les ciels déjà vendus se redessinent pareil).
+  const base = { ville: "Mulhouse", silhouettes: ["femme-ondulee"], hauteurTexte: 0.12 };
+  assert.equal(svgDuCiel(47.75, 7.34, t, undefined, { ...base, positionDessin: undefined }), svgDuCiel(47.75, 7.34, t, undefined, base));
+  for (const b of [
+    { style: "signe", dates: ["1990-11-02"], hauteurTexte: 0.1 },
+    { style: "couple", dates: ["1995-02-26", "1998-09-11"], hauteurTexte: 0.1 },
+    { style: "libre", signes: ["Sco"] },
+  ]) {
+    const r = regl(b);
+    assert.equal(svgDuSigne({ ...r, positionDessin: undefined }), svgDuSigne(r));
+  }
+  // Posé au quart de la feuille : le cercle, ses anneaux et le N suivent ; le rayon ne change pas.
+  const { R } = dispositionDuCiel("nuit", "haut", false, false, 0.12);
+  const cx = 0.25 * LARGEUR_CIEL;
+  const cy = 0.25 * HAUTEUR_CIEL;
+  const bouge = svgDuCiel(47.75, 7.34, t, undefined, { hauteurTexte: 0.12, positionDessin: { x: 0.25, y: 0.25 } });
+  assert.ok(bouge.includes(`<circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#dome)"/>`));
+  assert.ok(bouge.includes(`<circle cx="${cx}" cy="${cy}" r="${R + 22}"`));
+  assert.ok(bouge.includes(`x="${cx.toFixed(0)}" y="${(cy - R - 70).toFixed(0)}" text-anchor="middle" dominant-baseline="middle">N<`));
+  assert.ok(!bouge.includes(`cx="${LARGEUR_CIEL / 2}"`));
+  // Un signe posé ailleurs : son dôme au nouveau centre.
+  const signe = svgDuSigne(regl({ style: "signe", dates: ["1990-11-02"], hauteurTexte: 0.1, positionDessin: { x: 0.5, y: 0.25 } }));
+  assert.match(signe, new RegExp(`<circle cx="${LARGEUR_CIEL / 2}" cy="${cy}" r="[\\d.]+" fill="url\\(#dome\\)"/>`));
+});
+
+test("taille des ombres en continu : remplace les trois tailles, qui restent lues (01/12)", async () => {
+  const { svgDuCiel, facteurSilhouettes, HAUTEUR_CIEL } = await import("../src/ciel.ts");
+  const t = new Date(Date.UTC(2025, 5, 14, 21, 10));
+  const base = { silhouettes: ["femme-ondulee"], hauteurTexte: 0.1 };
+  assert.equal(facteurSilhouettes({}), 1);
+  assert.equal(facteurSilhouettes({ tailleSilhouettes: "s" }), 0.8);
+  assert.equal(facteurSilhouettes({ tailleSilhouettes: "l" }), 1.25);
+  assert.equal(facteurSilhouettes({ tailleSilhouettes: "l", echelleSilhouettes: 0.9 }), 0.9);
+  // Un ancien « petite » et le facteur 0,8 dessinent la même chose.
+  assert.equal(
+    svgDuCiel(47.75, 7.34, t, undefined, { ...base, tailleSilhouettes: "s" }),
+    svgDuCiel(47.75, 7.34, t, undefined, { ...base, echelleSilhouettes: 0.8 }),
+  );
+  // Absent : comme avant.
+  assert.equal(svgDuCiel(47.75, 7.34, t, undefined, { ...base, echelleSilhouettes: undefined }), svgDuCiel(47.75, 7.34, t, undefined, base));
+  // 1,1 : l'échelle des ombres suit.
+  const plus = svgDuCiel(47.75, 7.34, t, undefined, { ...base, echelleSilhouettes: 1.1 });
+  assert.match(plus, new RegExp(`scale\\(${((HAUTEUR_CIEL * 0.22 * 1.1) / 175).toFixed(4)}\\)`));
+});
+
+test("un redessin par lâcher : quelques dizaines d'ajustements par minute passent le garde-fou (01/12)", async () => {
+  const { compteurParMinute, CIELS_PAR_MINUTE } = await import("../src/ciel.ts");
+  const ciels = compteurParMinute(CIELS_PAR_MINUTE);
+  for (let i = 0; i < 60; i++) assert.equal(ciels("203.0.113.20"), false, `appel ${i + 1}`);
+});

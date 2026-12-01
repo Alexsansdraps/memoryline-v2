@@ -1040,6 +1040,8 @@ export const ui = {
     "ciel.texte_place": "Place du texte",
     "ciel.texte_haut": "Texte en haut",
     "ciel.texte_bas": "Texte en bas",
+    "ciel.deplacer_dessin": "Déplacer le ciel",
+    "ciel.dessin_astuce": "Faites glisser le ciel sur l'aperçu pour le placer où vous voulez.",
     "ciel.silh.retirer": "Retirer",
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Retourner",
@@ -2101,6 +2103,8 @@ export const ui = {
     "ciel.texte_place": "Text position",
     "ciel.texte_haut": "Text at top",
     "ciel.texte_bas": "Text at bottom",
+    "ciel.deplacer_dessin": "Move the sky",
+    "ciel.dessin_astuce": "Drag the sky on the preview to place it wherever you like.",
     "ciel.silh.retirer": "Remove",
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Flip",
@@ -3177,6 +3181,8 @@ export const ui = {
     "ciel.texte_place": "Textposition",
     "ciel.texte_haut": "Text oben",
     "ciel.texte_bas": "Text unten",
+    "ciel.deplacer_dessin": "Himmel verschieben",
+    "ciel.dessin_astuce": "Ziehen Sie den Himmel in der Vorschau an die gewünschte Stelle.",
     "ciel.silh.retirer": "Entfernen",
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Umdrehen",
@@ -4234,6 +4240,8 @@ export const ui = {
     "ciel.texte_place": "Posizione del testo",
     "ciel.texte_haut": "Testo in alto",
     "ciel.texte_bas": "Testo in basso",
+    "ciel.deplacer_dessin": "Sposta il cielo",
+    "ciel.dessin_astuce": "Trascina il cielo nell'anteprima per posizionarlo dove vuoi.",
     "ciel.silh.retirer": "Rimuovi",
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Capovolgere",
@@ -5290,6 +5298,8 @@ export const ui = {
     "ciel.texte_place": "Posición del texto",
     "ciel.texte_haut": "Texto arriba",
     "ciel.texte_bas": "Texto abajo",
+    "ciel.deplacer_dessin": "Mover el cielo",
+    "ciel.dessin_astuce": "Arrastra el cielo en la vista previa para colocarlo donde quieras.",
     "ciel.silh.retirer": "Quitar",
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "Voltear",
@@ -6239,6 +6249,8 @@ export const ui = {
     "ciel.texte_place": "文字の位置",
     "ciel.texte_haut": "文字を上に",
     "ciel.texte_bas": "文字を下に",
+    "ciel.deplacer_dessin": "星空を移動",
+    "ciel.dessin_astuce": "プレビュー上で星空をドラッグして好きな位置に置けます。",
     "ciel.silh.retirer": "外す",
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "向きを反転",
@@ -7188,6 +7200,8 @@ export const ui = {
     "ciel.texte_place": "文字位置",
     "ciel.texte_haut": "文字在上",
     "ciel.texte_bas": "文字在下",
+    "ciel.deplacer_dessin": "移动星空",
+    "ciel.dessin_astuce": "在预览上拖动星空，放到您想要的位置。",
     "ciel.silh.retirer": "移除",
     // 27/11, Alexandra : « non on interverti au drag and drop »
     "ciel.silh.inverser": "翻转",

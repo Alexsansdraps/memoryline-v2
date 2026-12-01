@@ -62,6 +62,12 @@ import {
   regleDesEmojis,
   ZoneDefilante,
   type RegleEmojis,
+  AideTailleGroupe,
+  CurseurTailleGroupe,
+  createTailleGroupe,
+  TAILLE_GROUPE_MIN,
+  TAILLE_GROUPE_MAX,
+  type MessagesTailleGroupe,
 } from "@memoryline/configurator";
 import { PUBLIC_API_URL, assetUrl, browserApi, formatPrice, getCartId, versLePanier } from "../lib/api.ts";
 import { lirePanier } from "../lib/api-navigateur.ts";
@@ -81,6 +87,7 @@ import RelaisPhoto from "./RelaisPhoto.tsx";
 import RecadragePhoto from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
+  geometrieDuDessin,
   zoneDuDessin,
   basDuTexte,
   basDeLaPlace,
@@ -939,6 +946,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       styleCielVu = r.style;
       setStyleCiel(r.style);
       setTexteCiel(r.style === "nuit" ? "haut" : "bas");
+      // Un autre style, une autre feuille (le couple est en paysage) : le
+      // dessin reprend sa place calculée (01/12).
+      setPositionDessin(null);
       // Les personnages vont sur tous les styles depuis le 27/11 au soir
       // (Alexandra : « il faut aussi pouvoir mettre les personnages sur les
       // signes couple et signes sans cercle ») : changer de style les garde.
@@ -1037,6 +1047,118 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   });
   /** La hauteur du bloc de texte, pour placer le dessin autour (27/11 au soir). */
   const hauteurTexteCiel = () => (lignesRemplies().length ? placesDuCiel().hauteur : 0);
+
+  /*
+   * Le dessin du ciel se déplace au doigt et à la souris sur l'aperçu (01/12,
+   * Alexandra : « pour ciel étoilé uniquement, pouvoir bouger la
+   * constellation comme on veut », « faut que ça soit proche de l'autre type
+   * d'affiche »). Le dessin est cuit dans l'image par le serveur : pendant le
+   * geste, un fantôme (le cercle, translucide, à la taille du dessin) suit le
+   * doigt, avec les repères magenta des lignes de texte (calage sur le milieu
+   * de l'affiche et sur la place d'origine du dessin) ; au lâcher, la place
+   * part au serveur et le ciel se redessine (CielEtoile, `positionDessin`),
+   * comme après l'ajout d'un personnage. Le texte garde sa place à lui.
+   */
+  const [positionDessin, setPositionDessin] = createSignal<{ x: number; y: number } | null>(null);
+  /** La place du fantôme pendant le geste ; null hors du geste. */
+  const [gesteDessin, setGesteDessin] = createSignal<{ x: number; y: number } | null>(null);
+  /** Le dessin tel qu'il sera au prochain dessin : la mise du ciel montré, à la place demandée. */
+  const geometrieMontree = createMemo(() =>
+    geometrieDuDessin({ ...miseMontree(), positionDessin: positionDessin() ?? undefined }),
+  );
+  const memePlace = (a?: { x: number; y: number } | null, b?: { x: number; y: number } | null) =>
+    (!a && !b) || (!!a && !!b && Math.abs(a.x - b.x) < 1e-4 && Math.abs(a.y - b.y) < 1e-4);
+  /** Le ciel montré n'est pas encore à la place demandée : le fantôme reste visible. */
+  const dessinEnAttente = () => !!gesteDessin() || !memePlace(positionDessin(), miseMontree().positionDessin);
+  /** Garde le dessin dans la feuille (lettres, ville et coordonnées comprises). */
+  function bornerDessin(g: ReturnType<typeof geometrieDuDessin>, x: number, y: number) {
+    const m = 0.01;
+    const entre = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)));
+    return { x: entre(x, g.demiLargeur + m, 1 - g.demiLargeur - m), y: entre(y, g.dessus + m, 1 - g.dessous - m) };
+  }
+  /** Retient la place (arrondie) ; revenue à la place calculée, plus rien n'est retenu. */
+  function poserDessin(p: { x: number; y: number }) {
+    const g = geometrieMontree();
+    const q = { x: Math.round(p.x * 10000) / 10000, y: Math.round(p.y * 10000) / 10000 };
+    setPositionDessin(memePlace(q, { x: g.xDefaut, y: g.yDefaut }) ? null : q);
+  }
+  function attraperDessin(e: PointerEvent) {
+    if (!boiteAffiche || e.button > 0) return;
+    e.preventDefault();
+    const boite = boiteAffiche;
+    const cadre = boite.getBoundingClientRect();
+    if (cadre.width <= 0 || cadre.height <= 0) return;
+    const g = geometrieMontree();
+    // Le doigt n'est pas forcément au centre : le dessin ne saute pas sous lui.
+    const ecartX = e.clientX - (cadre.left + g.x * cadre.width);
+    const ecartY = e.clientY - (cadre.top + g.y * cadre.height);
+    const id = e.pointerId;
+    const reperes = creerReperes(boite);
+    let calage: Calage = { x: null, y: null };
+    let bouge = false;
+    const poser = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      const brut = bornerDessin(
+        g,
+        (ev.clientX - ecartX - cadre.left) / cadre.width,
+        (ev.clientY - ecartY - cadre.top) / cadre.height,
+      );
+      // Les repères : le milieu de l'affiche, et la place d'origine du dessin.
+      const cale = calerSurLesReperes(brut, [{ x: g.xDefaut, y: g.yDefaut }], cadre.width, cadre.height, calage);
+      calage = cale.calage;
+      reperes.montrer(calage);
+      bouge = true;
+      setGesteDessin(bornerDessin(g, cale.position.x, cale.position.y));
+    };
+    const selectionAvant = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    const nettoyer = () => {
+      window.removeEventListener("pointermove", poser);
+      window.removeEventListener("pointerup", finir);
+      window.removeEventListener("pointercancel", annuler);
+      window.removeEventListener("pointerdown", secondDoigt);
+      document.body.style.userSelect = selectionAvant;
+      reperes.effacer();
+    };
+    const finir = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      nettoyer();
+      const p = gesteDessin();
+      setGesteDessin(null);
+      if (bouge && p) poserDessin(p);
+    };
+    const annuler = () => {
+      nettoyer();
+      setGesteDessin(null);
+    };
+    // Un second doigt : c'est un pincement (taille des personnages), pas un glisser.
+    const secondDoigt = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) annuler();
+    };
+    window.addEventListener("pointermove", poser);
+    window.addEventListener("pointerup", finir);
+    window.addEventListener("pointercancel", annuler);
+    window.addEventListener("pointerdown", secondDoigt);
+  }
+  /** Au clavier : les flèches déplacent le dessin (Maj : plus vite), redessiné un instant après. */
+  let minuteurClavierDessin: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(minuteurClavierDessin));
+  function clavierDessin(e: KeyboardEvent) {
+    const pas = e.shiftKey ? 0.05 : 0.01;
+    const d =
+      e.key === "ArrowLeft" ? [-pas, 0] : e.key === "ArrowRight" ? [pas, 0] : e.key === "ArrowUp" ? [0, -pas] : e.key === "ArrowDown" ? [0, pas] : null;
+    if (!d) return;
+    e.preventDefault();
+    const g = geometrieMontree();
+    const depart = gesteDessin() ?? { x: g.x, y: g.y };
+    setGesteDessin(bornerDessin(g, depart.x + d[0]!, depart.y + d[1]!));
+    clearTimeout(minuteurClavierDessin);
+    minuteurClavierDessin = setTimeout(() => {
+      const p = gesteDessin();
+      setGesteDessin(null);
+      if (p) poserDessin(p);
+    }, 600);
+  }
   /**
    * Les lignes remplies telles qu'on les dessine : posées d'office sur un ciel.
    * 30/11, Alexandra : « faut que ça soit le cas partout, toutes les affiches,
@@ -1188,11 +1310,67 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   type SceneSilhouette = (typeof GROUPES_SILHOUETTES)[GroupeSilhouettes][number];
   const [groupeSilhouettes, setGroupeSilhouettes] = createSignal<GroupeSilhouettes>("seul");
   /**
-   * La taille de TOUTES les ombres (27/11 au soir, Alexandra : « 3 tailles
-   * différentes […] pas une taille par personnage, sinon des deltas
-   * bizarres ») : petite, moyenne (celle d'avant), grande.
+   * La taille de TOUTES les ombres (27/11 au soir, Alexandra : « pas une
+   * taille par personnage, sinon des deltas bizarres »), en continu depuis le
+   * 01/12 (« pour la taille des persos il faut mettre le même système que sur
+   * les autres affiches normales ») : le curseur, le pincement à deux doigts
+   * sur l'aperçu, Ctrl + molette et l'aide de la première fois du
+   * configurateur (TailleGroupe.tsx, packages/configurator), mêmes bornes.
+   * `echelleVue` suit le geste ; `echelleCiel` part au serveur, au lâcher du
+   * curseur ou à la fin du pincement seulement : un redessin par geste, pas
+   * un par pixel.
    */
-  const [tailleSilhouettes, setTailleSilhouettes] = createSignal<"s" | "m" | "l">("m");
+  const [echelleVue, setEchelleVue] = createSignal(1);
+  const [echelleCiel, setEchelleCiel] = createSignal(1);
+  let minuteurEchelle: ReturnType<typeof setTimeout> | undefined;
+  /** Un doigt (ou le bouton de la souris) est posé : on attend qu'il se lève. */
+  let doigtPose = false;
+  function validerEchelle() {
+    clearTimeout(minuteurEchelle);
+    if (doigtPose) return;
+    const k = Math.round(echelleVue() * 100) / 100;
+    if (k !== untrack(echelleCiel)) setEchelleCiel(k);
+  }
+  onMount(() => {
+    const pose = () => {
+      doigtPose = true;
+    };
+    const leve = (e: PointerEvent | TouchEvent) => {
+      if ("touches" in e && e.touches.length > 0) return;
+      doigtPose = false;
+      validerEchelle();
+    };
+    window.addEventListener("pointerdown", pose);
+    window.addEventListener("pointerup", leve);
+    window.addEventListener("pointercancel", leve);
+    window.addEventListener("touchend", leve);
+    onCleanup(() => {
+      window.removeEventListener("pointerdown", pose);
+      window.removeEventListener("pointerup", leve);
+      window.removeEventListener("pointercancel", leve);
+      window.removeEventListener("touchend", leve);
+    });
+  });
+  onCleanup(() => clearTimeout(minuteurEchelle));
+  const tailleOmbres = createTailleGroupe({
+    actif: () => modeCiel() && choixSilhouettes().length > 0 && (volet() === "personnages" || volet() === "format"),
+    valeur: echelleVue,
+    bornes: () => ({ min: TAILLE_GROUPE_MIN, max: TAILLE_GROUPE_MAX }),
+    poser: (k) => {
+      setEchelleVue(k);
+      // Ctrl + molette et le clavier n'ont pas de « lâcher » : un instant de calme suffit.
+      clearTimeout(minuteurEchelle);
+      minuteurEchelle = setTimeout(validerEchelle, 450);
+    },
+  });
+  /** Les libellés du curseur et de l'aide, ceux du configurateur. */
+  const messagesTaille = (): MessagesTailleGroupe => ({
+    tailleGroupe: tr("cfg.taille_groupe"),
+    tailleGroupeMoins: tr("cfg.taille_groupe_moins"),
+    tailleGroupePlus: tr("cfg.taille_groupe_plus"),
+    tailleGroupeAideDoigt: tr("cfg.taille_groupe_aide_doigt"),
+    tailleGroupeAideSouris: tr("cfg.taille_groupe_aide_souris"),
+  });
   const [choixSilhouettes, setChoixSilhouettes] = createSignal<string[]>([]);
   const [silhouettesCiel, setSilhouettesCiel] = createSignal<string[]>([]);
   /*
@@ -1991,7 +2169,22 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           setTexteCiel(texte);
           setChoixSilhouettes(lu.silhouettes ?? []);
           setSilhouettesCiel(lu.silhouettes ?? []);
-          setTailleSilhouettes(lu.tailleSilhouettes ?? "m");
+          // La taille des ombres : en continu depuis le 01/12 ; une des trois
+          // tailles d'avant devient son facteur (petite 0,8, grande 1,25, comme l'API).
+          const echelle =
+            typeof lu.echelleSilhouettes === "number"
+              ? lu.echelleSilhouettes
+              : lu.tailleSilhouettes === "s"
+                ? 0.8
+                : lu.tailleSilhouettes === "l"
+                  ? 1.25
+                  : 1;
+          setEchelleVue(echelle);
+          setEchelleCiel(echelle);
+          // Le dessin posé au doigt (01/12) reste où il était.
+          const pd = lu.positionDessin;
+          const place = pd && typeof pd.x === "number" && typeof pd.y === "number" ? { x: pd.x, y: pd.y } : null;
+          setPositionDessin(place);
           setReglagesCielInitiaux(lu);
           mise = {
             style,
@@ -2001,6 +2194,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             personnages: (lu.silhouettes ?? []).length > 0,
             ...(style === "couple" && sens === "paysage" ? { paysage: true } : {}),
             ...(typeof lu.hauteurTexte === "number" ? { hauteurTexte: lu.hauteurTexte } : {}),
+            ...(place ? { positionDessin: place } : {}),
           };
         }
       }
@@ -2193,30 +2387,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    */
   const blocTextes = () => (
     <div class="mt-5 space-y-3">
-      {/* Sur le ciel (27/11, Alexandra : « genre "texte en haut, texte en
-          bas" ») : deux boutons, comme les choix de police. Le dessin passe
-          de l'autre côté et les lignes se replacent d'office. */}
-      <Show when={modeCiel()}>
-        <div role="group" aria-label={tr("ciel.texte_place")} class="flex flex-wrap gap-2.5">
-          <For each={["haut", "bas"] as const}>
-            {(place) => (
-              <button
-                type="button"
-                aria-pressed={texteCiel() === place}
-                onClick={() => setTexteCiel(place)}
-                class="ml-choix inline-flex items-center gap-2 border border-ink/20 px-3 py-1.5 text-sm hover:border-ink/45"
-              >
-                <svg viewBox="0 0 16 22" class="h-5 w-4 text-ink/70" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
-                  <rect x="0.65" y="0.65" width="14.7" height="20.7" rx="1" />
-                  <path d={place === "haut" ? "M4.5 4h7M5.5 6.5h5" : "M4.5 16h7M5.5 18.5h5"} />
-                  <circle cx="8" cy={place === "haut" ? 13 : 8.5} r="3.6" />
-                </svg>
-                {tr(place === "haut" ? "ciel.texte_haut" : "ciel.texte_bas")}
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
+      {/* Plus de boutons « Texte en haut » / « Texte en bas » sur le ciel
+          (01/12, Alexandra : « pouvoir bouger la constellation comme on veut
+          donc enlever texte en haut et texte en bas ») : le texte garde la
+          place du style, et chaque ligne comme le dessin se déplacent au
+          doigt sur l'aperçu. */}
       <Index each={lignes()}>
         {(ligne, rang) => (
           <label class="block text-sm">
@@ -2294,6 +2469,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 gauche, au centre exact ou contre la marge droite, à la même
                 hauteur (alignerLigne). Sur le ciel aussi depuis le 30/11
                 (« toutes les affiches, tous les supports »). */}
+            {/* Pas sur le ciel (01/12, Alexandra : « supprimer les 3 boutons
+                d'alignement ») : ses lignes se calent au doigt, repères compris. */}
+            {/* Ni ailleurs (01/12 : « pour tous les produits, toutes les affiches du site »). */}
+            <Show when={false && !modeCiel()}>
             <div role="group" aria-label={tr("ia.aligner")} class="mt-2.5 flex items-center gap-2.5">
                 <For each={ALIGNEMENTS_LIGNE}>
                   {(a) => (
@@ -2312,6 +2491,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   )}
                 </For>
               </div>
+            </Show>
           </label>
         )}
       </Index>
@@ -2542,27 +2722,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   const blocSilhouettes = () => (
     <div class="mt-5">
       <p class="text-sm font-medium">{tr("ia.perso.titre")}</p>
-      {/* La taille de toutes les ombres, d'un seul réglage (27/11 au soir). */}
-      <div role="group" aria-label={tr("ciel.silh.taille")} class="mt-2 flex flex-wrap items-center gap-2.5">
-        <span class="text-sm text-ink-soft">{tr("ciel.silh.taille")}</span>
-        <For each={[["s", "cfg.taille_s", 12], ["m", "cfg.taille_m", 16], ["l", "cfg.taille_l", 20]] as const}>
-          {([id, cle, px]) => (
-            <button
-              type="button"
-              aria-pressed={tailleSilhouettes() === id}
-              aria-label={tr(cle)}
-              title={tr(cle)}
-              onClick={() => setTailleSilhouettes(id)}
-              class="ml-choix flex h-9 min-w-[2.5rem] items-end justify-center border border-ink/20 px-2 pb-1 hover:border-ink/45"
-            >
-              <svg viewBox="0 0 10 14" style={{ height: `${px}px` }} fill="currentColor" aria-hidden="true">
-                <circle cx="5" cy="3" r="2.6" />
-                <path d="M0.6 14c0-4.4 1.9-8 4.4-8s4.4 3.6 4.4 8z" />
-              </svg>
-            </button>
-          )}
-        </For>
-      </div>
       {/* 1. Qui : six onglets (28/11 : la famille partagée en maman, papa, parents). */}
       <div role="tablist" aria-label={tr("ia.perso.titre")} class="mt-2 flex flex-wrap gap-2">
         <For each={Object.keys(GROUPES_SILHOUETTES) as GroupeSilhouettes[]}>
@@ -2643,6 +2802,15 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             {choixSilhouettes().length}/{SCENES_MAX}
           </span>
         </div>
+        {/* La taille de toutes les ombres (01/12) : le curseur − / + des
+            affiches normales ; le pincement et Ctrl + molette sur l'aperçu. */}
+        <CurseurTailleGroupe
+          valeur={echelleVue()}
+          min={TAILLE_GROUPE_MIN}
+          max={TAILLE_GROUPE_MAX}
+          onChange={tailleOmbres.regler}
+          messages={messagesTaille()}
+        />
       </Show>
       {/* Le ciel ne peut pas se redessiner (un couple à une seule date) :
           on le dit ici aussi (27/11, relecture). */}
@@ -2866,7 +3034,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             moment précis où l'on touchait ce qui le change. */}
         <div class="ml-ia-apercu md:sticky md:top-0" data-sens={sensAffiche()}>
           <div
-            ref={boiteAffiche}
+            ref={(el) => {
+              boiteAffiche = el;
+              // Le pincement et Ctrl + molette des ombres du ciel (01/12).
+              if (modeCiel()) tailleOmbres.brancher(el);
+            }}
             class="relative w-full overflow-hidden border border-ink/10 bg-paper-deep"
             style={{ "aspect-ratio": sensAffiche() === "paysage" ? "1.4142 / 1" : "1 / 1.4142" }}
           >
@@ -3045,6 +3217,47 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               </div>
             </Show>
 
+            {/* Le dessin du ciel, qu'on attrape (01/12, voir attraperDessin) :
+                sous les lignes de texte, qui restent attrapables par-dessus.
+                Invisible au repos (le contour pointillé au survol de la
+                souris, comme une ligne) ; pendant le geste et jusqu'au
+                nouveau dessin, un fantôme translucide montre où il ira. */}
+            <Show when={modeCiel() && apercu() && !occupe()}>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label={tr("ciel.deplacer_dessin")}
+                title={tr("ciel.deplacer_dessin")}
+                class={CLASSE_LIGNE_GLISSABLE}
+                onPointerDown={attraperDessin}
+                onKeyDown={clavierDessin}
+                style={(() => {
+                  const g = geometrieMontree();
+                  const p = gesteDessin() ?? { x: g.x, y: g.y };
+                  const visible = dessinEnAttente();
+                  return {
+                    position: "absolute",
+                    left: `${(p.x - g.rx) * 100}%`,
+                    top: `${(p.y - g.ry) * 100}%`,
+                    width: `${g.rx * 200}%`,
+                    height: `${g.ry * 200}%`,
+                    "border-radius": "9999px",
+                    "z-index": "100",
+                    cursor: "move",
+                    "touch-action": "none",
+                    "user-select": "none",
+                    color: couleur(),
+                    ...(visible
+                      ? { background: "rgba(255, 255, 255, 0.16)", outline: "1px dashed currentColor", "outline-offset": "0" }
+                      : {}),
+                  };
+                })()}
+              />
+            </Show>
+            <Show when={tailleOmbres.aide()}>
+              <AideTailleGroupe messages={messagesTaille()} />
+            </Show>
+
             {/* Pas de signature de la boutique sur l'aperçu : comme pour
                 toutes les créations, elle n'est posée que sur le fichier
                 d'impression (apps/api/src/pdf.ts, signaturePosee). */}
@@ -3063,6 +3276,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
 
           <Show when={apercu()}>
             <p class="mt-2 text-xs text-ink-soft">{tr("ia.filigrane_note")}</p>
+          </Show>
+          {/* 01/12 : dire, une fois pour toutes, que le ciel se déplace. */}
+          <Show when={modeCiel() && apercu()}>
+            <p class="mt-1 text-xs text-ink-soft">{tr("ciel.dessin_astuce")}</p>
           </Show>
 
           {/* Les affiches de la séance, dès qu'il y en a deux : un toucher
@@ -3197,7 +3414,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   onCree={cielCree}
                   texte={texteCiel()}
                   silhouettes={silhouettesCiel()}
-                  tailleSilhouettes={tailleSilhouettes()}
+                  echelleSilhouettes={echelleCiel()}
+                  positionDessin={positionDessin()}
                   initial={reglagesCielInitiaux()}
                   hauteurTexte={hauteurTexteCiel()}
                   onReglage={reglageCiel}

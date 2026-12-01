@@ -481,7 +481,10 @@ export function StepBackgroundText(props: {
                 </For>
                 {/* 30/11 : les trois alignements rapides, comme sur l'affiche
                     IA (« et centré gauche, milieu, droite aussi c bien »). */}
-                <Show when={props.onAligner}>
+                {/* 01/12, Alexandra : « enlève les 3 boutons d'alignement […] pour
+                    tous les produits, toutes les affiches du site » : le texte
+                    se place au doigt, repères compris. */}
+                <Show when={false && props.onAligner}>
                   <span style={{ width: "6px" }} aria-hidden="true" />
                   <For
                     each={[

@@ -650,9 +650,29 @@ if (Astro.request.method === "POST") {
     let choixSaisi: ChoixAffiches | undefined;
 
     try {
+      const choixActuel = choixDeLaPage((await api.page(idPage)).page.blocks);
       choixSaisi = f.has("affichesChoisies")
         ? choixEnvoye(String(f.get("affichesChoisies") ?? ""))
-        : choixDeLaPage((await api.page(idPage)).page.blocks);
+        : choixActuel;
+      /*
+       * Un écran ouvert AVANT que les affiches de la page changent ne les
+       * écrase plus (01/12 : un onglet resté ouvert depuis avant la correction
+       * a revidé la tablette du stand de Mulhouse en enregistrant un nouveau
+       * nom). L'écran dit ce qu'il avait lu (« affichesAvant ») ; si la page
+       * a changé depuis, on refuse et on demande de recharger. Un écran
+       * d'avant ce champ, qui enverrait MOINS d'affiches que la page n'en a,
+       * est refusé de même.
+       */
+      const avant = f.get("affichesAvant");
+      const actuel = choixActuel.ordre.join(",");
+      const perdues = choixActuel.ordre.filter((n) => !choixSaisi!.ordre.includes(n)).length;
+      if (
+        f.has("affichesChoisies") &&
+        (avant === null ? perdues > 0 && choixActuel.ordre.length > 1 : String(avant) !== actuel)
+      )
+        throw new Error(
+          "Les affiches de cette page ont changé depuis l'ouverture de cet écran (dans un autre onglet ou par une mise à jour). Rien n'a été enregistré : rechargez la page (F5), puis refaites votre modification.",
+        );
       if (!Number.isFinite(idPage) || idPage <= 0)
         throw new Error("Cette page n'a pas pu être retrouvée.");
       if (!titre) throw new Error("Donnez un nom à la page.");
@@ -1161,6 +1181,13 @@ const boutonDiscret =
           name="affichesChoisies"
           data-choix-champ
           value={JSON.stringify(choix)}
+        />
+        {/* Les affiches de la page quand cet écran s'est ouvert (01/12) : voir
+            « affichesAvant » à l'enregistrement. */}
+        <input
+          type="hidden"
+          name="affichesAvant"
+          value={choixDeLaPage(page?.blocks).ordre.join(",")}
         />
         <div id="affiches-choix" data-donnees={JSON.stringify(donneesChoix)}>
           <div class="space-y-3 rounded border border-bo-border p-3">

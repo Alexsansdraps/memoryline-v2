@@ -918,6 +918,13 @@
       "when": 1795420000000,
       "tag": "0131_page_stand_mulhouse_affiches_remises",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1795430000000,
+      "tag": "0132_page_stand_mulhouse_affiches_remises_bis",
+      "breakpoints": true
     }
   ]
 }

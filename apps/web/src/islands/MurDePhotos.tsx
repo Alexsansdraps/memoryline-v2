@@ -1628,9 +1628,12 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             )}
                           </For>
                         </div>
-                        {/* 30/11 : la place de la ligne, comme sur les autres affiches. */}
-                        <p class="mt-5 text-sm font-medium">{tr("mur.texte.place")}</p>
-                        <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label={tr("mur.texte.place")}>
+                        {/* 30/11 : la place de la ligne, comme sur les autres affiches.
+                            Masquée le 01/12 (Alexandra : « enlève les 3 boutons
+                            d'alignement […] toutes les affiches du site ») : la
+                            ligne se place au doigt. */}
+                        <p class="mt-5 text-sm font-medium" hidden>{tr("mur.texte.place")}</p>
+                        <div class="mt-2 flex flex-wrap gap-2" hidden role="group" aria-label={tr("mur.texte.place")}>
                           <For each={["gauche", "centre", "droite"] as const}>
                             {(cote) => (
                               <button type="button" class={SECONDAIRE} onClick={() => alignerTexte(cote)} data-mur-aligner={cote}>

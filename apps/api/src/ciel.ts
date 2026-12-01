@@ -533,6 +533,53 @@ export interface ReglagesCiel {
   langue: LangueCiel;
   /** Hauteur du bloc de texte, en fraction de la hauteur (mise en page centrée, 27/11 au soir). */
   hauteurTexte?: number;
+  /**
+   * Où le client a posé le dessin (01/12, Alexandra : « pour ciel étoilé
+   * uniquement, pouvoir bouger la constellation comme on veut ») : le CENTRE
+   * du dessin (le cercle ; pour un couple, le point où les deux cercles se
+   * touchent), en fractions de la feuille (0..1). Absent : la place calculée
+   * (dispositionDuCiel), au pixel près comme avant.
+   */
+  positionDessin?: { x: number; y: number };
+  /**
+   * La taille de toutes les ombres, en continu (01/12, Alexandra : « pour la
+   * taille des persos il faut mettre le même système que sur les autres
+   * affiches normales ») : le facteur du curseur et du pincement, borné comme
+   * le groupe des affiches normales (TAILLE_GROUPE_MIN/MAX,
+   * packages/configurator/src/store.ts). Présent, il remplace
+   * tailleSilhouettes, qui reste lu pour les ciels d'avant.
+   */
+  echelleSilhouettes?: number;
+}
+
+/** Les bornes du facteur des ombres : celles du groupe des affiches normales (TAILLE_GROUPE_MIN/MAX). */
+export const ECHELLE_SILHOUETTES_MIN = 0.7;
+export const ECHELLE_SILHOUETTES_MAX = 1.3;
+
+/**
+ * Le facteur appliqué aux ombres : le continu s'il est là, sinon l'une des
+ * trois tailles d'avant (petite 0,8, grande 1,25), sinon 1.
+ */
+export function facteurSilhouettes(r: { echelleSilhouettes?: number; tailleSilhouettes?: "s" | "m" | "l" }): number {
+  if (typeof r.echelleSilhouettes === "number") return r.echelleSilhouettes;
+  return r.tailleSilhouettes === "s" ? 0.8 : r.tailleSilhouettes === "l" ? 1.25 : 1;
+}
+
+/**
+ * Le centre du dessin, en pixels : celui posé par le client (01/12), sinon
+ * le milieu de la largeur et la hauteur calculée (`cy` de dispositionDuCiel).
+ * Le rayon ne change pas : on déplace le dessin, on ne le redimensionne pas.
+ * La fenêtre du ciel (apps/web/src/islands/CielEtoile.tsx, geometrieDuDessin)
+ * fait le même calcul pour son fantôme : si l'un change, changer l'autre.
+ */
+export function centreDuDessin(
+  style: StyleCiel,
+  cyCalcule: number,
+  positionDessin?: { x: number; y: number },
+): { cx: number; cy: number } {
+  const { W, H } = dimensionsDuCiel(style);
+  if (!positionDessin) return { cx: W / 2, cy: cyCalcule };
+  return { cx: positionDessin.x * W, cy: positionDessin.y * H };
 }
 
 /** Au plus quatre personnages sur un ciel (27/11). */
@@ -597,6 +644,24 @@ export function lireReglagesCiel(
   const ht = b.hauteurTexte;
   if (ht !== undefined && (typeof ht !== "number" || !Number.isFinite(ht) || ht < 0 || ht > 0.6))
     return { ok: false, error: "Hauteur du texte invalide" };
+  // La place du dessin (01/12) : un objet { x, y } dans la feuille (0..1), sinon refusé.
+  const pd = b.positionDessin;
+  let positionDessin: { x: number; y: number } | undefined;
+  if (pd !== undefined && pd !== null) {
+    const p = pd as Record<string, unknown>;
+    const dedans = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+    if (typeof pd !== "object" || Array.isArray(pd) || !dedans(p.x) || !dedans(p.y))
+      return { ok: false, error: "Place du dessin invalide" };
+    positionDessin = { x: p.x as number, y: p.y as number };
+  }
+  // La taille des ombres en continu (01/12) : bornée comme le groupe des affiches normales.
+  const es = b.echelleSilhouettes;
+  if (
+    es !== undefined &&
+    es !== null &&
+    (typeof es !== "number" || !Number.isFinite(es) || es < ECHELLE_SILHOUETTES_MIN || es > ECHELLE_SILHOUETTES_MAX)
+  )
+    return { ok: false, error: "Taille des personnages invalide" };
   return {
     ok: true,
     reglages: {
@@ -608,6 +673,8 @@ export function lireReglagesCiel(
       ...(b.tailleSilhouettes === "s" || b.tailleSilhouettes === "l" ? { tailleSilhouettes: b.tailleSilhouettes } : {}),
       langue,
       ...(typeof ht === "number" ? { hauteurTexte: ht } : {}),
+      ...(positionDessin ? { positionDessin } : {}),
+      ...(typeof es === "number" ? { echelleSilhouettes: es } : {}),
     },
   };
 }
@@ -639,6 +706,7 @@ function silhouettesDuCiel(
     date?: boolean;
     hauteurTexte?: number;
     tailleSilhouettes?: "s" | "m" | "l";
+    echelleSilhouettes?: number;
   },
 ): string {
   if (!ids.length) return "";
@@ -670,8 +738,9 @@ function silhouettesDuCiel(
     // trop petits ») : 0,22 de la hauteur pour 175 cm au lieu de 0,145 — un
     // adulte assis fait 11 % de l'affiche au lieu de 7,5 %. Le plafond
     // (jamais sur un texte) les rapetisse encore s'il le faut.
-    // × la taille choisie pour toutes (27/11 au soir) : petite 0,8, grande 1,25.
-    taillePx: H * 0.22 * (m.tailleSilhouettes === "s" ? 0.8 : m.tailleSilhouettes === "l" ? 1.25 : 1),
+    // × la taille choisie pour toutes (27/11 au soir) : petite 0,8, grande 1,25 ;
+    // en continu depuis le 01/12 (curseur et pincement, facteurSilhouettes).
+    taillePx: H * 0.22 * facteurSilhouettes(m),
     // Assises (27/11, Alexandra : « je les veux assis les personnages !!! qui
     // regardent bien », « et ils sont debout mdr »), nettement espacées et sans
     // accessoires autour (27/11, Alexandra : « c'est quoi ce bordel au niveau du
@@ -716,14 +785,17 @@ function collines(W: number, H: number) {
  * points cardinaux ni de coordonnées : ce n'est pas le ciel d'un lieu.
  */
 export function svgDuSigne(
-  reglages: Pick<ReglagesCiel, "style" | "texte" | "signes" | "dates" | "silhouettes" | "langue" | "hauteurTexte" | "tailleSilhouettes">,
+  reglages: Pick<ReglagesCiel, "style" | "texte" | "signes" | "dates" | "silhouettes" | "langue" | "hauteurTexte" | "tailleSilhouettes"> &
+    Partial<Pick<ReglagesCiel, "positionDessin" | "echelleSilhouettes">>,
   theme: CouleursTheme = THEMES_CIEL_DE_BASE[0]!,
 ): string {
   const c = teintesDuTheme(theme);
   // Couchée pour le couple (27/11).
   const { W, H } = dimensionsDuCiel(reglages.style);
-  const cx = W / 2;
-  const { cy, R } = dispositionDuCiel(reglages.style, reglages.texte, false, false, reglages.hauteurTexte);
+  const place = dispositionDuCiel(reglages.style, reglages.texte, false, false, reglages.hauteurTexte);
+  const R = place.R;
+  // Le centre : posé par le client (01/12), sinon le calculé, comme avant.
+  const { cx, cy } = centreDuDessin(reglages.style, place.cy, reglages.positionDessin);
   const date = (i: number) => dateEcrite(reglages.dates[i], reglages.langue);
   const couleurs = { etoiles: c.etoiles, dorures: c.dorures };
   const dome = (x: number, r: number) => `<circle cx="${x}" cy="${cy}" r="${r}" fill="url(#dome)"/>`;
@@ -765,7 +837,7 @@ export function svgDuSigne(
   <rect width="${W}" height="${H}" fill="url(#nuit)"/>
   ${dessin}
   <path d="${loin}" fill="${c.collineLoin}"/>
-  <path d="${pres}" fill="${c.collinePres}"/>${silhouettesDuCiel(reglages.silhouettes, c.personnages, { style: reglages.style, texte: reglages.texte, date: !!reglages.dates[0], hauteurTexte: reglages.hauteurTexte, tailleSilhouettes: reglages.tailleSilhouettes })}
+  <path d="${pres}" fill="${c.collinePres}"/>${silhouettesDuCiel(reglages.silhouettes, c.personnages, { style: reglages.style, texte: reglages.texte, date: !!reglages.dates[0], hauteurTexte: reglages.hauteurTexte, tailleSilhouettes: reglages.tailleSilhouettes, echelleSilhouettes: reglages.echelleSilhouettes })}
 </svg>`;
 }
 
@@ -781,12 +853,13 @@ export function svgDuCiel(
     silhouettes?: readonly string[];
     hauteurTexte?: number;
     tailleSilhouettes?: "s" | "m" | "l";
+    positionDessin?: { x: number; y: number };
+    echelleSilhouettes?: number;
   } = {},
 ): string {
   const c = teintesDuTheme(theme);
   const W = LARGEUR_CIEL;
   const H = HAUTEUR_CIEL;
-  const cx = W / 2;
   // Le cercle laisse le haut libre (26/11, « descends un peu le cercle on
   // doit pouvoir avoir la place pour le texte ») : les lignes de texte de
   // l'affiche s'empilent en haut, sur le premier petit tiers. Texte en bas
@@ -794,7 +867,11 @@ export function svgDuCiel(
   const texte = options.texte ?? "haut";
   // Avec des personnages, texte en haut, le cercle remonte (27/11).
   const personnages = (options.silhouettes ?? []).some((id) => SILHOUETTES_ASSISES_PAR_ID.has(id.split(":")[0]!));
-  const { cy, R } = dispositionDuCiel("nuit", texte, !!(options.ville ?? "").trim(), personnages, options.hauteurTexte);
+  const place = dispositionDuCiel("nuit", texte, !!(options.ville ?? "").trim(), personnages, options.hauteurTexte);
+  const R = place.R;
+  // Le centre du cercle : posé par le client (01/12), sinon le calculé ;
+  // tout le suit (lettres N S E O, ville et coordonnées, anneaux).
+  const { cx, cy } = centreDuDessin("nuit", place.cy, options.positionDessin);
   const px = (p: { x: number; y: number }) => `${(cx + p.x * R).toFixed(1)},${(cy + p.y * R).toFixed(1)}`;
 
   // Tracés des constellations : un segment n'est gardé que si ses deux
@@ -864,7 +941,7 @@ export function svgDuCiel(
   </g>
   ${legendeDuLieu(options.ville ?? null, cx, cy + R, c.dorures, coordonnees(lat, lon))}
   <path d="${collineLoin}" fill="${c.collineLoin}"/>
-  <path d="${collinePres}" fill="${c.collinePres}"/>${silhouettesDuCiel(options.silhouettes ?? [], c.personnages, { style: "nuit", texte, ville: !!(options.ville ?? "").trim(), hauteurTexte: options.hauteurTexte, tailleSilhouettes: options.tailleSilhouettes })}
+  <path d="${collinePres}" fill="${c.collinePres}"/>${silhouettesDuCiel(options.silhouettes ?? [], c.personnages, { style: "nuit", texte, ville: !!(options.ville ?? "").trim(), hauteurTexte: options.hauteurTexte, tailleSilhouettes: options.tailleSilhouettes, echelleSilhouettes: options.echelleSilhouettes })}
 </svg>`;
 }
 
@@ -880,6 +957,8 @@ export async function rendreCiel(
     silhouettes?: readonly string[];
     hauteurTexte?: number;
     tailleSilhouettes?: "s" | "m" | "l";
+    positionDessin?: { x: number; y: number };
+    echelleSilhouettes?: number;
   } = {},
 ): Promise<Buffer> {
   return sharp(Buffer.from(svgDuCiel(lat, lon, instant, theme, options))).png().toBuffer();
@@ -1063,6 +1142,8 @@ export function mountCielRoutes(app: Hono): void {
     const garde = [
       "style", "signes", "dates", "date", "heure", "fuseau", "lieu", "lat", "lon", "afficherVille",
       "texte", "silhouettes", "hauteurTexte", "tailleSilhouettes",
+      // 01/12 : la place du dessin et la taille des ombres en continu.
+      "positionDessin", "echelleSilhouettes",
     ];
     const reglages: Record<string, unknown> = Object.fromEntries(garde.filter((k) => k in lu).map((k) => [k, lu[k]]));
     const t = lu.theme as { id?: unknown } | undefined;
@@ -1177,6 +1258,8 @@ export function mountCielRoutes(app: Hono): void {
             silhouettes: reglages.silhouettes,
             hauteurTexte: reglages.hauteurTexte,
             tailleSilhouettes: reglages.tailleSilhouettes,
+            positionDessin: reglages.positionDessin,
+            echelleSilhouettes: reglages.echelleSilhouettes,
           })
         : await sharp(Buffer.from(svgDuSigne(reglages, theme))).png().toBuffer();
       const nomPleine = `${publicId}-pleine.png`;
@@ -1191,11 +1274,17 @@ export function mountCielRoutes(app: Hono): void {
         reglages.hauteurTexte,
       );
       const feuille = dimensionsDuCiel(reglages.style);
-      const centreY = cy / feuille.H;
+      // Le dessin déplacé par le client (01/12) : le filigrane le suit.
+      const centre = centreDuDessin(reglages.style, cy, reglages.positionDessin);
       // Sans anneau pour un couple ou un signe sans cercle (27/11) : il ne
       // suivrait pas le dessin.
       const anneau = reglages.style === "nuit" || reglages.style === "signe";
-      const apercu = await fabriquerApercu(pleine, `${publicId}-apercu.jpg`, { x: 0.5, y: centreY }, anneau);
+      const apercu = await fabriquerApercu(
+        pleine,
+        `${publicId}-apercu.jpg`,
+        { x: centre.cx / feuille.W, y: centre.cy / feuille.H },
+        anneau,
+      );
       await db.insert(schema.aiGenerations).values({
         publicId,
         productId: produit.id,
@@ -1224,6 +1313,9 @@ export function mountCielRoutes(app: Hono): void {
           ...(reglages.texte !== placeParDefaut(reglages.style) ? { texte: reglages.texte } : {}),
           ...(reglages.silhouettes.length ? { silhouettes: reglages.silhouettes } : {}),
           ...(typeof reglages.hauteurTexte === "number" ? { hauteurTexte: reglages.hauteurTexte } : {}), ...(reglages.tailleSilhouettes ? { tailleSilhouettes: reglages.tailleSilhouettes } : {}),
+          // 01/12 : relus par GET /ia/ciel/reglages pour rouvrir depuis le panier.
+          ...(reglages.positionDessin ? { positionDessin: reglages.positionDessin } : {}),
+          ...(typeof reglages.echelleSilhouettes === "number" ? { echelleSilhouettes: reglages.echelleSilhouettes } : {}),
           theme: { id: theme.id, nom: theme.nom, fond: theme.fond, etoiles: theme.etoiles, dorures: theme.dorures },
         }),
         // Hors de BO › Affiches IA et du plafond (filtreDuPerimetre, ia.ts, 27/11).

@@ -101,6 +101,12 @@ export interface MiseDuCiel {
    * page centrée. Absente (ciels d'avant), la mise en page d'avant.
    */
   hauteurTexte?: number;
+  /**
+   * Où le dessin a été posé au doigt ou à la souris (01/12, Alexandra : « pour
+   * ciel étoilé uniquement, pouvoir bouger la constellation comme on veut ») :
+   * son centre, en fractions de la feuille. Absent : la place calculée.
+   */
+  positionDessin?: { x: number; y: number };
 }
 
 /*
@@ -132,7 +138,7 @@ export const basDeLaPlace = (_personnages?: boolean): number => 0.76;
 function dispositionCentree(
   m: Pick<MiseDuCiel, "style" | "texte" | "ville" | "personnages" | "paysage">,
   hauteurTexte: number,
-): { haut: number; bas: number } {
+): { haut: number; bas: number; cy: number; R: number } {
   const paysage = m.style === "couple" && !!m.paysage;
   const W = paysage ? 3508 : 2480;
   const H = paysage ? 2480 : 3508;
@@ -173,7 +179,83 @@ function dispositionCentree(
   }
   const haut = cy - e.c * R - e.d;
   const D = e.a * R + e.b;
-  return { haut: haut / H, bas: (haut + D) / H };
+  return { haut: haut / H, bas: (haut + D) / H, cy, R };
+}
+
+/** Hauteur du dessin pour un rayon R (px) : a R + b ; du haut au centre : c R + d (empriseDuDessin, API). */
+function empriseDuDessin(m: Pick<MiseDuCiel, "style" | "ville">): { a: number; b: number; c: number; d: number } {
+  return m.style === "nuit"
+    ? { a: 2, b: 93 + (m.ville ? 257 : 192), c: 1, d: 93 }
+    : m.style === "couple"
+      ? { a: 2.14, b: 12, c: 1.14, d: 0 }
+      : m.style === "libre"
+        ? { a: 1.76, b: 0, c: 0.78, d: 0 }
+        : { a: 2, b: 48, c: 1, d: 24 };
+}
+
+/**
+ * Le dessin du ciel sur l'aperçu (01/12, Alexandra : « pouvoir bouger la
+ * constellation comme on veut ») : son centre (posé, sinon calculé — le même
+ * calcul que dispositionDuCiel et centreDuDessin, apps/api/src/ciel.ts), son
+ * centre calculé (repère pour l'y ramener), ce qu'il occupe autour du centre
+ * (pour le garder dans la feuille) et la taille du fantôme qui suit le doigt
+ * (le cercle ; les deux cercles d'un couple). Tout en fractions de la feuille.
+ */
+export interface GeometrieDuDessin {
+  x: number;
+  y: number;
+  xDefaut: number;
+  yDefaut: number;
+  /** Demi-largeur occupée (lettres E et O comprises pour le ciel de cette nuit). */
+  demiLargeur: number;
+  /** Du centre au haut du dessin, et du centre à son bas (légende comprise). */
+  dessus: number;
+  dessous: number;
+  /** Demi-largeur et demi-hauteur du fantôme. */
+  rx: number;
+  ry: number;
+}
+export function geometrieDuDessin(
+  m: Pick<MiseDuCiel, "style" | "texte" | "ville" | "personnages" | "paysage" | "hauteurTexte" | "positionDessin">,
+): GeometrieDuDessin {
+  const paysage = m.style === "couple" && !!m.paysage;
+  const W = paysage ? 3508 : 2480;
+  const H = paysage ? 2480 : 3508;
+  let cy: number;
+  let R: number;
+  if (typeof m.hauteurTexte === "number") ({ cy, R } = dispositionCentree(m, m.hauteurTexte));
+  else {
+    // La mise en page d'avant (ciels sans hauteur de texte) : MÊMES valeurs que zoneDuDessin.
+    const z = zoneDuDessin(m);
+    const e = empriseDuDessin(m);
+    R =
+      m.style === "nuit"
+        ? m.texte === "haut" && !m.personnages
+          ? W * 0.34
+          : W * 0.31
+        : m.style === "couple"
+          ? paysage
+            ? W * 0.17
+            : W * 0.205
+          : W * (m.texte === "haut" ? 0.32 : 0.34);
+    cy = z.haut * H + e.c * R + e.d;
+  }
+  const e = empriseDuDessin(m);
+  const demi = m.style === "nuit" ? R + 100 : m.style === "signe" ? R + 22 : m.style === "couple" ? 2 * R : R;
+  const ry = m.style === "signe" ? R + 22 : R;
+  const xDefaut = 0.5;
+  const yDefaut = cy / H;
+  return {
+    x: m.positionDessin?.x ?? xDefaut,
+    y: m.positionDessin?.y ?? yDefaut,
+    xDefaut,
+    yDefaut,
+    demiLargeur: demi / W,
+    dessus: (e.c * R + e.d) / H,
+    dessous: ((e.a - e.c) * R + (e.b - e.d)) / H,
+    rx: (m.style === "couple" ? 2 * R : ry) / W,
+    ry: ry / H,
+  };
 }
 
 /**
@@ -296,7 +378,12 @@ export interface ReglagesCielLus {
   texte?: PlaceTexte;
   silhouettes?: string[];
   hauteurTexte?: number;
+  /** Les trois tailles d'avant le 01/12 (petite, moyenne, grande) : encore lues. */
   tailleSilhouettes?: "s" | "m" | "l";
+  /** La taille des ombres en continu (01/12). */
+  echelleSilhouettes?: number;
+  /** Le centre du dessin posé au doigt ou à la souris (01/12). */
+  positionDessin?: { x: number; y: number };
   theme?: string;
 }
 
@@ -322,8 +409,17 @@ export interface CielEtoileProps {
   texte?: PlaceTexte;
   /** Les ombres chinoises posées (étape Personnages, 27/11) ; les changer redessine le ciel. */
   silhouettes?: readonly string[];
-  /** La taille de toutes les ombres (27/11 au soir) : la changer redessine le ciel. */
-  tailleSilhouettes?: "s" | "m" | "l";
+  /**
+   * La taille de toutes les ombres, en continu (01/12, le curseur et le
+   * pincement des affiches normales) : 1 la taille d'origine. La changer
+   * redessine le ciel ; la fenêtre ne la change qu'au lâcher du geste.
+   */
+  echelleSilhouettes?: number;
+  /**
+   * Le centre du dessin posé au doigt ou à la souris sur l'aperçu (01/12) ;
+   * null ou absent : la place calculée. Le changer redessine le ciel.
+   */
+  positionDessin?: { x: number; y: number } | null;
   /**
    * La hauteur du bloc de texte, en fraction de la hauteur de l'affiche
    * (27/11 au soir) : le dessin se place autour d'elle ; quand elle change
@@ -589,7 +685,15 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
   // dessiné se redessine aussitôt, comme pour une couleur.
   createEffect(
     on(
-      [style, placeTexte, () => (props.silhouettes ?? []).join(","), () => props.tailleSilhouettes ?? "m", () => signesEffectifs().join(","), () => naissances().join(",")],
+      [
+        style,
+        placeTexte,
+        () => (props.silhouettes ?? []).join(","),
+        () => props.echelleSilhouettes ?? 1,
+        () => (props.positionDessin ? `${props.positionDessin.x},${props.positionDessin.y}` : ""),
+        () => signesEffectifs().join(","),
+        () => naissances().join(","),
+      ],
       () => redessinerSiDessine(),
       { defer: true },
     ),
@@ -642,6 +746,7 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
       // il faut impérativement avoir le format paysage sinon c'est laid »).
       ...(s === "couple" ? { paysage: true } : {}),
       hauteurTexte: Math.round((props.hauteurTexte ?? 0) * 10000) / 10000,
+      ...(props.positionDessin ? { positionDessin: { ...props.positionDessin } } : {}),
     };
     hauteurDessinee = mise.hauteurTexte ?? 0;
     setOccupe(true);
@@ -657,7 +762,11 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
         // autour du bloc de texte.
         hauteurTexte: mise.hauteurTexte,
         silhouettes: [...(props.silhouettes ?? [])],
-        ...(props.tailleSilhouettes && props.tailleSilhouettes !== "m" ? { tailleSilhouettes: props.tailleSilhouettes } : {}),
+        // 01/12 : la taille des ombres en continu, et le dessin posé au doigt.
+        ...(typeof props.echelleSilhouettes === "number" && props.echelleSilhouettes !== 1
+          ? { echelleSilhouettes: props.echelleSilhouettes }
+          : {}),
+        ...(mise.positionDessin ? { positionDessin: mise.positionDessin } : {}),
         langue: props.langue,
       };
       const r = await fetch(`${PUBLIC_API_URL}/ia/ciel`, {
