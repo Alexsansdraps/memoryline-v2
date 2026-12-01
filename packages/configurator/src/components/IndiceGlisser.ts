@@ -224,6 +224,11 @@ export function createIndiceGlisser(o: {
           return;
         }
         if (++essais < 2) return; // un court instant d'abord (~1 s)
+        // 01/12 : au bout de 30 s sans ligne à l'écran, on cesse de guetter.
+        if (essais > 60) {
+          window.clearInterval(guet);
+          return;
+        }
         const t = o.trouver();
         if (!t || !aLEcran(t.ligne)) return;
         window.clearInterval(guet);

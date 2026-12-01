@@ -479,7 +479,7 @@ export function PosterPreview(props: {
     setGlisse(index);
     let aBouge = false;
 
-    const suivre = (e: PointerEvent) => {
+    const suivre = parImage((e: PointerEvent) => {
       aBouge = true;
       props.onDeplace?.(
         index,
@@ -492,8 +492,9 @@ export function PosterPreview(props: {
           bas,
         ),
       );
-    };
+    });
     const terminer = () => {
+      suivre.vider();
       window.removeEventListener("pointermove", suivre);
       window.removeEventListener("pointerup", terminer);
       window.removeEventListener("pointercancel", terminer);
@@ -608,7 +609,7 @@ export function PosterPreview(props: {
     const departY = e.clientY;
     let aBouge = false;
     const idPointeur = e.pointerId;
-    const poser = (ev: PointerEvent) => {
+    const poser = parImage((ev: PointerEvent) => {
       if (ev.pointerId !== idPointeur) return;
       if (!aBouge && Math.hypot(ev.clientX - departX, ev.clientY - departY) < 3) return;
       aBouge = true;
@@ -627,7 +628,7 @@ export function PosterPreview(props: {
       calage = cale.calage;
       reperes.montrer(calage);
       props.onDeplaceLigne?.(rang, cale.position);
-    };
+    });
     const selectionAvant = document.body.style.userSelect;
     document.body.style.userSelect = "none";
     // Un deuxième doigt posé : c'est un pincement (taille du groupe), pas un
@@ -636,6 +637,7 @@ export function PosterPreview(props: {
       if (ev.pointerId !== idPointeur) terminer();
     };
     const terminer = () => {
+      poser.vider();
       window.removeEventListener("pointermove", poser);
       window.removeEventListener("pointerup", terminer);
       window.removeEventListener("pointercancel", terminer);
@@ -1149,4 +1151,30 @@ export function PosterPreview(props: {
       </Show>
     </div>
   );
+}
+
+/**
+ * 01/12 (tablettes « plus du tout fluides ») : une tablette envoie jusqu'à
+ * 120 mouvements du doigt par seconde, et chacun redessinait toute l'affiche.
+ * On ne garde que le dernier mouvement de chaque image d'écran ; `vider()`
+ * applique celui qui attend encore, au lâcher.
+ */
+function parImage<E>(f: (e: E) => void): ((e: E) => void) & { vider: () => void } {
+  let attente: E | null = null;
+  let demande = 0;
+  const appliquer = () => {
+    demande = 0;
+    const e = attente;
+    attente = null;
+    if (e !== null) f(e);
+  };
+  const g = ((e: E) => {
+    attente = e;
+    if (!demande) demande = requestAnimationFrame(appliquer);
+  }) as ((e: E) => void) & { vider: () => void };
+  g.vider = () => {
+    if (demande) cancelAnimationFrame(demande);
+    appliquer();
+  };
+  return g;
 }

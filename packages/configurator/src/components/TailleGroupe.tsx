@@ -113,10 +113,14 @@ export function createTailleGroupe(o: TailleGroupeOptions) {
     let depart: { ecart: number; k: number } | null = null;
     const ecart = (t: TouchList) =>
       Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
+    // 01/12 (tablettes) : l'écoute non passive de touchmove n'est posée
+    // QUE pendant un pincement. Posée en permanence, elle faisait attendre
+    // le script à chaque défilement commencé sur l'aperçu.
     const debut = (e: TouchEvent) => {
       if (!o.actif() || e.touches.length !== 2) return;
       fermerAide();
       depart = { ecart: ecart(e.touches) || 1, k: o.valeur() };
+      el.addEventListener("touchmove", geste, { passive: false });
     };
     const geste = (e: TouchEvent) => {
       if (!depart || e.touches.length !== 2) return;
@@ -125,7 +129,10 @@ export function createTailleGroupe(o: TailleGroupeOptions) {
       regler((depart.k * ecart(e.touches)) / depart.ecart);
     };
     const fin = (e: TouchEvent) => {
-      if (e.touches.length < 2) depart = null;
+      if (e.touches.length < 2) {
+        depart = null;
+        el.removeEventListener("touchmove", geste);
+      }
     };
     const molette = (e: WheelEvent) => {
       if (!o.actif() || !e.ctrlKey) return;
@@ -134,7 +141,6 @@ export function createTailleGroupe(o: TailleGroupeOptions) {
     };
     // passive: false — sans lui, preventDefault est ignoré et la page zoome.
     el.addEventListener("touchstart", debut, { passive: true });
-    el.addEventListener("touchmove", geste, { passive: false });
     el.addEventListener("touchend", fin);
     el.addEventListener("touchcancel", fin);
     el.addEventListener("wheel", molette, { passive: false });
