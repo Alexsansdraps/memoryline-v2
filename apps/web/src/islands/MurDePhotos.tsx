@@ -1278,8 +1278,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             <button
               type="button"
               onClick={() => allerA(p())}
-              class="ml-lien text-sm"
+              class="inline-flex items-center gap-2 border border-ink/30 px-5 py-2.5 text-sm font-medium transition-colors hover:border-ink"
             >
+              <span aria-hidden="true">←</span>
               {tr("cfg.retour")}
             </button>
           )}
@@ -1289,9 +1290,10 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             <button
               type="button"
               onClick={() => allerA(s())}
-              class="inline-flex min-h-[44px] items-center gap-2 border border-ink bg-ink px-6 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
+              class="inline-flex items-center gap-2 rounded-full border border-ink bg-ink px-6 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
             >
               {tr("cfg.continuer")}
+              <span aria-hidden="true">→</span>
             </button>
           )}
         </Show>
@@ -1420,7 +1422,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
                   {/* ------------------------------ Étapes ---------------- */}
                   <div class="min-w-0">
-                    <div ref={rangee} class="ml-cfg-etapes mt-1 flex flex-nowrap gap-[22px] border-b border-ink/15" role="group" aria-label={tr("mur.etapes")}>
+                    <div ref={rangee} class="ml-cfg-etapes mt-1 flex flex-nowrap gap-1.5" role="group" aria-label={tr("mur.etapes")}>
                       <For each={ONGLETS}>
                         {(o, i) => (
                           <button
@@ -1429,8 +1431,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             aria-controls={idEtape(o)}
                             aria-current={volet() === o ? "step" : undefined}
                             onClick={() => allerA(o)}
-                            class={`ml-cfg-etape -mb-px inline-flex min-h-10 min-w-0 flex-none items-center whitespace-nowrap border-b-2 px-0 py-2 text-[14px] font-medium leading-tight transition-colors ${
-                              volet() === o ? "border-ink text-ink" : "border-transparent text-ink/70 hover:text-ink"
+                            class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold leading-tight transition-colors ${
+                              volet() === o ? "bg-ink text-paper" : "bg-ink/10 text-ink hover:bg-ink/15"
                             }`}
                           >
                             <span class="min-w-0 overflow-hidden text-ellipsis">
@@ -1597,7 +1599,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             setTexte(propre);
                           }}
                           aria-describedby={texteNettoye() ? `${uid}-texte-caracteres` : undefined}
-                          class="mt-2 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-2.5 text-base focus:border-terracotta focus:outline-none"
+                          class="mt-2 w-full border border-ink/25 bg-transparent px-3 py-2.5 text-base focus:border-ink focus:outline-none"
                           data-mur-texte
                         />
                       </label>

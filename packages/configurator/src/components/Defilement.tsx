@@ -38,7 +38,7 @@ export function IndiceDefilement(props: {
   /** Couleur du fond sur lequel le contenu s'efface. */
   fond?: string;
 }) {
-  const fond = () => props.fond ?? "#fbf9f5";
+  const fond = () => props.fond ?? "#fafafa";
   return (
     <div
       class="ml-cfg-indice"
@@ -86,12 +86,11 @@ function RondFleche() {
         "justify-content": "center",
         width: "26px",
         height: "26px",
-        // 01/12 : angles droits, comme tout l'habillage.
-        "border-radius": "0",
-        background: "#fbf9f5",
-        border: "1px solid rgba(27, 26, 24, 0.22)",
-        "box-shadow": "none",
-        color: "#1b1a18",
+        "border-radius": "9999px",
+        background: "#ffffff",
+        border: "1px solid #d1d5db",
+        "box-shadow": "0 1px 4px rgba(17, 24, 39, 0.18)",
+        color: "#374151",
       }}
     >
       <svg
@@ -187,8 +186,8 @@ export function BarreActions(props: {
           gap: "12px",
           "margin-top": "18px",
           padding: "12px 0",
-          "border-top": "1px solid rgba(27, 26, 24, 0.14)",
-          background: "#fbf9f5",
+          "border-top": "1px solid #e5e7eb",
+          background: "#fafafa",
         }}
       >
         <Show when={props.indice !== false}>
@@ -815,12 +814,11 @@ function BoutonDefilement(props: {
         display: "inline-flex",
         "align-items": "center",
         "justify-content": "center",
-        // 01/12 : un carré cerclé d'encre (plus de rond) ; toujours 44 px.
-        "border-radius": "0",
-        border: "1.5px solid #1b1a18",
-        background: "#fbf9f5",
-        color: "#1b1a18",
-        "box-shadow": "none",
+        "border-radius": "9999px",
+        border: "2px solid #1f2937",
+        background: "#ffffff",
+        color: "#111827",
+        "box-shadow": props.bout ? "none" : "0 1px 3px rgba(17, 24, 39, 0.2)",
         opacity: props.bout ? "0.3" : "1",
         cursor: props.bout ? "default" : "pointer",
       }}
@@ -1426,11 +1424,11 @@ export function InviteADescendre(props: {
           "box-sizing": "border-box",
           "min-height": "38px",
           padding: "5px 12px 5px 5px",
-          border: "1px solid rgba(27, 26, 24, 0.22)",
-          "border-radius": "0",
-          background: "#fbf9f5",
-          color: "#1b1a18",
-          "box-shadow": "none",
+          border: "1px solid #d1d5db",
+          "border-radius": "20px",
+          background: "#ffffff",
+          color: "#111827",
+          "box-shadow": "0 2px 10px rgba(17, 24, 39, 0.18)",
           "font-family": "inherit",
           // La taille des titres du module, en demi-gras et presque noir : elle
           // se lit de loin, sans peser plus que les titres eux-mêmes.

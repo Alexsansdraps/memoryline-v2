@@ -1,17 +1,7 @@
 /// <reference lib="dom" />
 import { Show, type JSX } from "solid-js";
 
-/**
- * Couleurs de l'habillage (01/12) : l'encre, le rouge maison pour l'état
- * choisi, le papier chaud. Les mêmes que les jetons du site (global.css).
- */
-export const ENCRE = "#1b1a18";
-export const ROUGE = "#9c1616";
-export const PAPIER = "#fbf9f5";
-/** Police des titres de l'habillage (01/12), servie par le site. */
-export const TITRE = "inherit"; // 01/12 : retour à la police du site (Inter), à la demande d'Alexandra
-
-/** Bouton autonome (styles en ligne) : plein à l'encre, ou lien souligné. */
+/** Bouton stylé Tailwind-friendly, autonome (inline styles de secours). */
 export function Button(props: {
   children: JSX.Element;
   onClick?: () => void;
@@ -30,22 +20,24 @@ export function Button(props: {
   "aria-label"?: string;
 }) {
   const variant = () => props.variant ?? "primary";
-  // 01/12 (direction « papeterie », validée par Alexandra) : UN bouton plein,
-  // rectangulaire, à l'encre ; « Retour » et les autres actions secondaires
-  // deviennent des liens soulignés. Plus d'indigo ni de gris Tailwind. La
-  // cible garde 44 px de haut : le stand se joue au doigt sur une tablette.
   const cls = () => {
     const base =
-      "ml-cfg-btn inline-flex items-center justify-center transition disabled:opacity-50 disabled:cursor-not-allowed";
+      "ml-cfg-btn inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50 disabled:cursor-not-allowed";
     const v =
       variant() === "primary"
-        ? "ml-cfg-btn-plein"
+        ? "bg-indigo-600 text-white hover:bg-indigo-700"
         : variant() === "secondary"
-          ? "ml-cfg-btn-lien"
-          : "ml-cfg-btn-discret";
+          ? "bg-gray-100 text-gray-800 hover:bg-gray-200 border border-gray-300"
+          : "bg-transparent text-gray-600 hover:bg-gray-100";
     return `${base} ${v} ${props.class ?? ""}`;
   };
-  const primaire = () => variant() === "primary";
+  const bg = () =>
+    variant() === "primary"
+      ? "#4f46e5"
+      : variant() === "secondary"
+        ? "#f3f4f6"
+        : "transparent";
+  const color = () => (variant() === "primary" ? "#ffffff" : "#1f2937");
   return (
     <button
       type={props.type ?? "button"}
@@ -55,18 +47,14 @@ export function Button(props: {
       disabled={props.disabled}
       onClick={() => props.onClick?.()}
       style={{
-        background: primaire() ? ENCRE : "transparent",
-        color: primaire() ? PAPIER : ENCRE,
-        border: "none",
-        "border-radius": "0",
-        "min-height": "44px",
-        padding: primaire() ? "10px 22px" : "10px 6px",
-        "font-family": "inherit",
-        "font-size": "15px",
+        background: bg(),
+        color: color(),
+        border:
+          variant() === "secondary" ? "1px solid #d1d5db" : "1px solid transparent",
+        "border-radius": "6px",
+        padding: "8px 16px",
+        "font-size": "14px",
         "font-weight": "500",
-        "text-decoration": variant() === "secondary" ? "underline" : "none",
-        "text-underline-offset": "5px",
-        "text-decoration-thickness": "1px",
         cursor: props.disabled ? "not-allowed" : "pointer",
         opacity: props.disabled ? "0.5" : "1",
       }}
@@ -77,11 +65,11 @@ export function Button(props: {
 }
 
 /**
- * Anneau posé autour de la couleur choisie : un liseré clair, puis le rouge
- * des choix faits (01/12, l'indigo est parti). Le liseré sépare l'anneau de
- * la pastille — sans lui, un rouge choisi se fondrait dans son contour.
+ * Anneau posé autour de la couleur choisie : un liseré clair, puis le violet
+ * des sélections. Le liseré sépare l'anneau de la pastille — sans lui, un
+ * violet choisi se fondait dans son propre contour.
  */
-export const ANNEAU_COULEUR_CHOISIE = "0 0 0 2px #fbf9f5, 0 0 0 4px #9c1616";
+export const ANNEAU_COULEUR_CHOISIE = "0 0 0 2px #fafafa, 0 0 0 4px #4f46e5";
 
 /**
  * Vrai si une coche sombre se lit mieux qu'une blanche sur cette couleur.
@@ -127,7 +115,7 @@ export function CocheCouleur(props: { fond: string }) {
       <polyline
         points="4.5 10.5 8.5 14.5 15.5 6"
         fill="none"
-        stroke={claire() ? "#1b1a18" : "#ffffff"}
+        stroke={claire() ? "#111827" : "#ffffff"}
         stroke-width="2.8"
         stroke-linecap="round"
         stroke-linejoin="round"
@@ -197,7 +185,7 @@ export function Field(props: { label: string; children: JSX.Element }) {
           display: "block",
           "font-size": "13px",
           "font-weight": "600",
-          color: "#1b1a18",
+          color: "#374151",
           "margin-bottom": "4px",
         }}
       >

@@ -9,7 +9,6 @@ import {
 import type { CadreDTO, ConfiguratorState } from "../store";
 import type { MessagesConfigurateur } from "../messages";
 import { ZoneDefilante } from "./Defilement";
-import { TITRE } from "./ui";
 
 /**
  * Étape 3 : choix du format (A4 / A3).
@@ -126,9 +125,9 @@ export function StepFormat(props: {
     // large de 118 px en occupe 150 à l'écran et le calcul du débord est faux.
     "box-sizing": "border-box",
     padding: "16px",
-    border: selected ? "2px solid #9c1616" : "1px solid rgba(27, 26, 24, 0.22)",
-    "border-radius": "0",
-    background: "transparent",
+    border: selected ? "2px solid #4f46e5" : "1px solid #d1d5db",
+    "border-radius": "8px",
+    background: selected ? "#eef2ff" : "#fff",
     cursor: "pointer",
     "font-size": "16px",
     "font-weight": "700",
@@ -136,7 +135,7 @@ export function StepFormat(props: {
 
   return (
     <div class="ml-cfg-step">
-      <h3 style={{ "font-family": TITRE, "font-weight": "400", "font-size": "22px", "line-height": "1.15", "margin-bottom": "10px" }}>
+      <h3 style={{ "font-weight": "700", "margin-bottom": "10px" }}>
         {m().etapeFormat}
       </h3>
       <div style={{ display: "flex", gap: "10px", "margin-bottom": "18px" }}>
@@ -155,11 +154,11 @@ export function StepFormat(props: {
               <div>{fmt}</div>
               {/* La question qu'on se pose devant un mur vide n'est pas
                   « A4 ou A3 » mais « est-ce que ça rentre ». */}
-              <div style={{ "font-size": "12px", color: "rgba(27, 26, 24, 0.72)", "margin-top": "2px" }}>
+              <div style={{ "font-size": "12px", color: "#6b7280", "margin-top": "2px" }}>
                 {dimensionsFormat(fmt, locale())}
               </div>
               {!props.sansPrix && typeof props.prices?.[fmt] === "number" && (
-                <div style={{ "font-size": "14px", "font-weight": "600", color: "#1b1a18", "margin-top": "4px" }}>
+                <div style={{ "font-size": "14px", "font-weight": "600", color: "#4f46e5", "margin-top": "4px" }}>
                   {fmtPrice(props.prices[fmt]!)}
                 </div>
               )}
@@ -173,7 +172,7 @@ export function StepFormat(props: {
           serveur qui refait le calcul au moment de facturer. */}
       {(props.cadres?.length ?? 0) > 0 && (
         <>
-          <h3 style={{ "font-family": TITRE, "font-weight": "400", "font-size": "22px", "line-height": "1.15", "margin-bottom": "10px" }}>
+          <h3 style={{ "font-weight": "700", "margin-bottom": "10px" }}>
             {m().cadre}
           </h3>
           <ZoneDefilante
@@ -223,9 +222,9 @@ export function StepFormat(props: {
                     style={{
                       display: "block",
                       height: "22px",
-                      "border-radius": "0",
+                      "border-radius": "4px",
                       border: "3px solid " + (cadre.previewColor ?? "#b07d42"),
-                      background: "#fbf9f5",
+                      background: "#fff",
                       "margin-bottom": "6px",
                     }}
                   />
@@ -235,7 +234,7 @@ export function StepFormat(props: {
                       style={{
                         "font-size": "13px",
                         "font-weight": "600",
-                        color: "#1b1a18",
+                        color: "#4f46e5",
                         "margin-top": "2px",
                       }}
                     >

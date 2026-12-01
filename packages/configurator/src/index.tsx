@@ -1131,7 +1131,7 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
         // La police du site qui accueille le module (« ML Inter » sur
         // memoryline.fr, 18/11), celle du système à défaut.
         "font-family": "var(--font-sans, system-ui, sans-serif)",
-        color: "#1b1a18",
+        color: "#111827",
       }}
     >
       {/* Aperçu de l'affiche — MASQUÉ pendant la composition d'un personnage :
@@ -1195,25 +1195,20 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
             type="button"
             class="ml-cfg-mur"
             onClick={() => setAuMur(true)}
-            // 01/12 : une action secondaire, donc un lien souligné, sans cadre.
             style={{
               display: "flex",
               "align-items": "center",
               "justify-content": "center",
               gap: "8px",
               width: "100%",
-              "min-height": "44px",
-              "margin-top": "6px",
+              "margin-top": "10px",
               padding: "9px 12px",
-              border: "none",
-              "border-radius": "0",
-              background: "transparent",
-              "font-family": "inherit",
+              border: "1px solid #d1d5db",
+              "border-radius": "8px",
+              background: "#fff",
               "font-size": "14px",
-              "font-weight": "500",
-              color: "#1b1a18",
-              "text-decoration": "underline",
-              "text-underline-offset": "5px",
+              "font-weight": "600",
+              color: "#1f2937",
               cursor: "pointer",
             }}
           >
@@ -1262,15 +1257,11 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
       {/* Panneau de contrôle */}
       <div
         class="ml-cfg-panel"
-        // 01/12 : plus de boîte grise arrondie ; un filet vertical sépare le
-        // panneau de l'aperçu (et un filet horizontal quand tout s'empile,
-        // cf. global.css du site).
         style={{
-          border: "none",
-          "border-left": "1px solid rgba(27, 26, 24, 0.14)",
-          "border-radius": "0",
-          padding: "4px 0 16px 24px",
-          background: "transparent",
+          border: "1px solid #e5e7eb",
+          "border-radius": "10px",
+          padding: "16px",
+          background: "#fafafa",
         }}
       >
         {/* Fil d'étapes.
@@ -1290,14 +1281,11 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
         <Show when={etapes().length > 1}>
           <div
             class={etapes().length >= 4 ? "ml-cfg-etapes ml-cfg-etapes-quatre" : "ml-cfg-etapes"}
-            // 01/12 : des onglets texte soulignés sur un filet, et non plus
-            // des pilules violettes.
             style={{
               display: "flex",
               "flex-wrap": "nowrap",
-              gap: "22px",
-              "margin-bottom": "18px",
-              "border-bottom": "1px solid rgba(27, 26, 24, 0.14)",
+              gap: "6px",
+              "margin-bottom": "14px",
             }}
           >
             {/* Chaque étape est cliquable à tout moment (retour cliente) : on
@@ -1314,23 +1302,20 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
                   // Chaque pastille prend sa part de la rangée ; `min-width: 0`
                   // la laisse céder plutôt que de pousser la rangée hors du
                   // panneau.
-                  flex: "0 1 auto",
+                  flex: "1 1 auto",
                   "min-width": "0",
                   display: "inline-flex",
                   "align-items": "center",
-                  "justify-content": "flex-start",
-                  "min-height": "40px",
+                  "justify-content": "center",
+                  "min-height": "32px",
                   "box-sizing": "border-box",
-                  padding: "8px 0 8px",
-                  "margin-bottom": "-1px",
+                  padding: "6px 12px",
                   border: "none",
-                  "border-bottom":
-                    state.step === s ? "2px solid #1b1a18" : "2px solid transparent",
-                  "border-radius": "0",
-                  background: "transparent",
-                  color: state.step === s ? "#1b1a18" : "rgba(27, 26, 24, 0.72)",
-                  "font-weight": "500",
-                  "font-size": "14px",
+                  "border-radius": "9999px",
+                  background: state.step === s ? "#4f46e5" : "#e5e7eb",
+                  color: state.step === s ? "#fff" : "#374151",
+                  "font-weight": "600",
+                  "font-size": "13px",
                   "line-height": "1.2",
                   "font-family": "inherit",
                   "white-space": "nowrap",
@@ -1473,7 +1458,7 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
                 <span
                   style={{
                     "font-size": props.sansPrix ? "14px" : "12px",
-                    color: "rgba(27, 26, 24, 0.72)",
+                    color: "#6b7280",
                     "font-weight": "500",
                   }}
                 >

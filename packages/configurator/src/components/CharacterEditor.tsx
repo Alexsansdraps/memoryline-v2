@@ -225,15 +225,15 @@ function Thumb(props: {
         // largeur normale.
         width: `var(--ml-vignette, ${VIGNETTE_LARGEUR}px)`,
         height: "88px",
-        border: props.selected ? "2px solid #9c1616" : "1px solid rgba(27, 26, 24, 0.22)",
-        "border-radius": "0",
-        background: "#fbf9f5",
+        border: props.selected ? "2px solid #4f46e5" : "1px solid #d1d5db",
+        "border-radius": "8px",
+        background: "#fff",
         cursor: "pointer",
         padding: "4px",
         display: "flex",
         "align-items": "center",
         "justify-content": "center",
-        "box-shadow": "none",
+        "box-shadow": props.selected ? "0 0 0 2px rgba(79,70,229,.2)" : "none",
         overflow: "hidden",
       }}
     >
@@ -247,8 +247,8 @@ function Thumb(props: {
             width: "16px",
             height: "16px",
             "border-radius": "9999px",
-            background: "#1b1a18",
-            color: "#fbf9f5",
+            background: "#4f46e5",
+            color: "#fff",
             "font-size": "11px",
             "line-height": "16px",
             "text-align": "center",
@@ -270,10 +270,10 @@ function CrossedCircle() {
         cy="12"
         r="9"
         fill="none"
-        stroke="rgba(27, 26, 24, 0.5)"
+        stroke="#9ca3af"
         stroke-width="2"
       />
-      <line x1="6" y1="18" x2="18" y2="6" stroke="rgba(27, 26, 24, 0.5)" stroke-width="2" />
+      <line x1="6" y1="18" x2="18" y2="6" stroke="#9ca3af" stroke-width="2" />
     </svg>
   );
 }
@@ -332,7 +332,7 @@ function SvgThumb(props: { svg: string | undefined; label: string }) {
     <Show
       when={props.svg}
       fallback={
-        <span style={{ "font-size": "10px", color: "rgba(27, 26, 24, 0.62)" }}>
+        <span style={{ "font-size": "10px", color: "#9ca3af" }}>
           {props.label}
         </span>
       }
@@ -396,16 +396,12 @@ function BoutonRemise(props: {
         padding: "6px 0",
         border: "none",
         background: "transparent",
-        // 01/12 : un lien souligné à l'encre (plus de violet) ; le survol
-        // épaissit le trait.
-        color: "#1b1a18",
+        color: "#4f46e5",
         "font-family": "inherit",
         "font-size": "13px",
         "line-height": "20px",
         cursor: "pointer",
-        "text-decoration": "underline",
-        "text-underline-offset": "4px",
-        "text-decoration-thickness": souligne() ? "2px" : "1px",
+        "text-decoration": souligne() ? "underline" : "none",
       }}
     >
       {props.libelle}
@@ -437,9 +433,10 @@ function Intitule(props: { children: JSX.Element }) {
     <span
       style={{
         display: "block",
-        "font-size": "12px",
-        "font-weight": "600",
-        color: "rgba(27, 26, 24, 0.72)",
+        "font-size": "11px",
+        "font-weight": "700",
+        color: "#6b7280",
+        "letter-spacing": ".04em",
         "margin-bottom": "8px",
       }}
     >
@@ -505,7 +502,7 @@ function ColorRow(props: {
           return (
             <div
               style={{
-                "border-top": filet() ? "1px solid rgba(27, 26, 24, 0.14)" : "none",
+                "border-top": filet() ? "1px solid #e5e7eb" : "none",
                 "padding-top": filet() ? "10px" : "0",
               }}
             >
@@ -564,7 +561,7 @@ function ColorRow(props: {
                     flex: "0 0 auto",
                     width: "1px",
                     height: "28px",
-                    background: "rgba(27, 26, 24, 0.22)",
+                    background: "#d1d5db",
                   }}
                 />
                 <For each={presets()}>
@@ -607,12 +604,12 @@ function SectionTitle(props: {
       style={{
         "font-size": "14px",
         "font-weight": "700",
-        color: "#1b1a18",
+        color: "#111827",
         margin: "16px 0 6px",
         ...(props.partie
           ? {
               "padding-top": "14px",
-              "border-top": "1px solid rgba(27, 26, 24, 0.14)",
+              "border-top": "1px solid #e5e7eb",
             }
           : {}),
         // Le focus n'y arrive que par l'invitation, jamais par tabulation : un
@@ -1123,12 +1120,11 @@ export function CharacterEditor(props: {
       {/* Titre seul : « Retour » a rejoint « Valider » dans la barre du bas.
           Collé en haut, il finissait sous l'aperçu du personnage, collé lui
           aussi, sur téléphone et tablette en portrait. */}
-      {/* 01/12 : titre en DM Serif Display, sans gras ni espacement. */}
       <h3
         style={{
-          "font-family": "inherit",
-          "font-weight": "400",
-          "font-size": "22px",
+          "font-weight": "800",
+          "letter-spacing": ".06em",
+          "font-size": "15px",
           margin: "0 0 12px",
         }}
       >
@@ -1162,9 +1158,9 @@ export function CharacterEditor(props: {
               // La HAUTEUR est plafonnée en CSS : à ce ratio, le cadre occupait
               // deux fois la largeur de sa colonne et repoussait les galeries.
               "aspect-ratio": "1 / 2",
-              background: "#f2eee7",
-              "border-radius": "0",
-              border: "1px solid rgba(27, 26, 24, 0.14)",
+              background: "#f3f4f6",
+              "border-radius": "10px",
+              border: "1px solid #e5e7eb",
               overflow: "hidden",
             }}
           >
@@ -1206,24 +1202,18 @@ export function CharacterEditor(props: {
                   type="button"
                   onClick={() => setCategorieActive(cat)}
                   aria-pressed={categorieActive() === cat}
-                  // 01/12 : des onglets texte soulignés, comme les étapes,
-                  // et non plus des pilules violettes pleines.
                   style={{
                     flex: "0 0 auto",
-                    border: "none",
-                    "border-bottom":
+                    border:
                       categorieActive() === cat
-                        ? "2px solid #1b1a18"
-                        : "2px solid transparent",
-                    background: "transparent",
-                    color:
-                      categorieActive() === cat ? "#1b1a18" : "rgba(27, 26, 24, 0.72)",
-                    "border-radius": "0",
-                    padding: "8px 2px 6px",
-                    "min-height": "40px",
-                    "font-family": "inherit",
-                    "font-size": "14px",
-                    "font-weight": "500",
+                        ? "1px solid #4f46e5"
+                        : "1px solid #d1d5db",
+                    background: categorieActive() === cat ? "#4f46e5" : "#fff",
+                    color: categorieActive() === cat ? "#fff" : "#374151",
+                    "border-radius": "9999px",
+                    padding: "5px 12px",
+                    "font-size": "13px",
+                    "font-weight": "600",
                     cursor: "pointer",
                   }}
                 >

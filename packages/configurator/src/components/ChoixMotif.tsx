@@ -30,7 +30,7 @@ export function TitreDeChoix(props: { children: string }) {
         display: "block",
         "font-size": "13px",
         "font-weight": "600",
-        color: "#1b1a18",
+        color: "#374151",
         "margin-bottom": "4px",
       }}
     >
@@ -96,7 +96,7 @@ export function ChoixMotif(props: {
   return (
     <div class="ml-cfg-motifs" style={{ "margin-bottom": "14px" }}>
       <TitreDeChoix>{m().motif}</TitreDeChoix>
-      <p style={{ margin: "0 0 8px", "font-size": "12px", color: "rgba(27, 26, 24, 0.72)", "line-height": "1.4" }}>
+      <p style={{ margin: "0 0 8px", "font-size": "12px", color: "#6b7280", "line-height": "1.4" }}>
         {m().motifAide}
       </p>
 
@@ -106,7 +106,7 @@ export function ChoixMotif(props: {
           versDebut={m().precedent}
           versFin={m().suivant}
           class="ml-cfg-categories"
-          style={{ display: "flex", gap: "18px", "overflow-x": "auto", padding: "2px 0 8px" }}
+          style={{ display: "flex", gap: "6px", "overflow-x": "auto", padding: "2px 0 8px" }}
         >
           <For each={onglets()}>
             {(o) => (
@@ -114,20 +114,15 @@ export function ChoixMotif(props: {
                 type="button"
                 onClick={() => setTouche(o.cle)}
                 aria-pressed={actif() === o.cle}
-                // 01/12 : onglet texte souligné, comme les étapes (plus de
-                // pilule violette pleine).
                 style={{
                   flex: "0 0 auto",
-                  border: "none",
-                  "border-bottom": actif() === o.cle ? "2px solid #1b1a18" : "2px solid transparent",
-                  background: "transparent",
-                  color: actif() === o.cle ? "#1b1a18" : "rgba(27, 26, 24, 0.72)",
-                  "border-radius": "0",
-                  padding: "8px 2px 6px",
-                  "min-height": "40px",
-                  "font-family": "inherit",
-                  "font-size": "14px",
-                  "font-weight": "500",
+                  border: actif() === o.cle ? "1px solid #4f46e5" : "1px solid #d1d5db",
+                  background: actif() === o.cle ? "#4f46e5" : "#fff",
+                  color: actif() === o.cle ? "#fff" : "#374151",
+                  "border-radius": "9999px",
+                  padding: "5px 12px",
+                  "font-size": "13px",
+                  "font-weight": "600",
                   "white-space": "nowrap",
                   cursor: "pointer",
                 }}
@@ -171,9 +166,9 @@ export function ChoixMotif(props: {
                   gap: "4px",
                   padding: "4px",
                   "min-width": "0",
-                  border: choisi() ? "2px solid #9c1616" : "1px solid rgba(27, 26, 24, 0.22)",
-                  "border-radius": "0",
-                  background: "#fbf9f5",
+                  border: choisi() ? "2px solid #4f46e5" : "1px solid #d1d5db",
+                  "border-radius": "8px",
+                  background: "#fff",
                   cursor: "pointer",
                 }}
               >
@@ -182,8 +177,8 @@ export function ChoixMotif(props: {
                     display: "block",
                     width: "100%",
                     "aspect-ratio": "1 / 1",
-                    background: "#f2eee7",
-                    "border-radius": "0",
+                    background: "#f3f4f6",
+                    "border-radius": "6px",
                     overflow: "hidden",
                   }}
                 >
@@ -207,7 +202,7 @@ export function ChoixMotif(props: {
                     "font-size": "11px",
                     "line-height": "1.25",
                     "text-align": "center",
-                    color: "#1b1a18",
+                    color: "#374151",
                     overflow: "hidden",
                     display: "-webkit-box",
                     "-webkit-line-clamp": "2",

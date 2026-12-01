@@ -375,18 +375,13 @@ export function ApercuAuMur(props: {
     });
   });
 
-  // 01/12 : le choix fait porte le cadre rouge de 2 px de tout le site ;
-  // angles droits, plus d'indigo.
   const onglet = (actif: boolean): JSX.CSSProperties => ({
     padding: "7px 12px",
-    "min-height": "40px",
-    "border-radius": "0",
-    border: actif ? "2px solid #9c1616" : "1px solid rgba(27, 26, 24, 0.22)",
-    background: "transparent",
-    color: "#1b1a18",
-    "font-family": "inherit",
+    "border-radius": "999px",
+    border: actif ? "2px solid #4f46e5" : "1px solid #d1d5db",
+    background: actif ? "#eef2ff" : "#fff",
     "font-size": "14px",
-    "font-weight": "500",
+    "font-weight": "600",
     cursor: "pointer",
     "white-space": "nowrap",
   });
@@ -413,19 +408,19 @@ export function ApercuAuMur(props: {
           position: "fixed",
           inset: "0",
           "z-index": "120",
-          background: "rgba(27, 26, 24, 0.6)",
+          background: "rgba(17, 24, 39, 0.6)",
           display: "flex",
           "align-items": "center",
           "justify-content": "center",
           padding: "16px",
           "font-family": "var(--font-sans, system-ui, sans-serif)",
-          color: "#1b1a18",
+          color: "#111827",
         }}
       >
         <div
           style={{
-            background: "#fbf9f5",
-            "border-radius": "0",
+            background: "#fff",
+            "border-radius": "12px",
             width: "min(100%, 860px)",
             "max-height": "100%",
             overflow: "auto",
@@ -434,7 +429,7 @@ export function ApercuAuMur(props: {
           }}
         >
           <div style={{ display: "flex", "align-items": "center", gap: "12px", "margin-bottom": "12px" }}>
-            <h2 id="ml-mur-titre" style={{ "font-family": "inherit", "font-size": "24px", "font-weight": "400", margin: "0", flex: "1" }}>
+            <h2 id="ml-mur-titre" style={{ "font-size": "18px", "font-weight": "700", margin: "0", flex: "1" }}>
               {/* Le titre reprend le bouton qui ouvre la fenêtre (28/11, Alexandra :
                   « change "voir sur mon mur" en "voir sur un mur" »). */}
               {m().murVoir}
@@ -446,14 +441,12 @@ export function ApercuAuMur(props: {
               aria-label={m().murFermer}
               title={m().murFermer}
               style={{
-                // 01/12 : une croix simple, sans rond ni fond.
-                width: "44px",
-                height: "44px",
-                "border-radius": "0",
-                border: "none",
-                background: "transparent",
-                color: "#1b1a18",
-                "font-size": "26px",
+                width: "36px",
+                height: "36px",
+                "border-radius": "999px",
+                border: "1px solid #d1d5db",
+                background: "#fff",
+                "font-size": "20px",
                 "line-height": "1",
                 cursor: "pointer",
               }}
@@ -506,7 +499,7 @@ export function ApercuAuMur(props: {
                       width: `min(100%, calc(62vh * ${p().l / p().h}))`,
                       margin: "0 auto",
                       "aspect-ratio": `${p().l} / ${p().h}`,
-                      "border-radius": "0",
+                      "border-radius": "8px",
                       overflow: "hidden",
                       // L'aperçu vit dans sa propre pile : ses calques (z 300
                       // pour le filigrane) ne passent pas devant les boutons.
@@ -531,7 +524,7 @@ export function ApercuAuMur(props: {
                       <AfficheALEchelle format={props.format} affiche={props.affiche} />
                     </div>
                   </div>
-                  <p style={{ "font-size": "13px", color: "rgba(27, 26, 24, 0.72)", margin: "10px 0 0", "text-align": "center" }}>
+                  <p style={{ "font-size": "13px", color: "#6b7280", margin: "10px 0 0", "text-align": "center" }}>
                     {echelle()}
                   </p>
                 </>
@@ -558,18 +551,16 @@ export function ApercuAuMur(props: {
                       display: "block",
                       width: "100%",
                       padding: "48px 16px",
-                      border: "1px dashed rgba(27, 26, 24, 0.4)",
-                      "border-radius": "0",
-                      background: "transparent",
-                      color: "#1b1a18",
-                      "font-family": "inherit",
+                      border: "2px dashed #c7c9d1",
+                      "border-radius": "10px",
+                      background: "#fafafa",
                       "font-size": "15px",
-                      "font-weight": "500",
+                      "font-weight": "600",
                       cursor: "pointer",
                     }}
                   >
                     {m().murPhotoChoisir}
-                    <span style={{ display: "block", "font-size": "13px", "font-weight": "400", color: "rgba(27, 26, 24, 0.72)", "margin-top": "6px" }}>
+                    <span style={{ display: "block", "font-size": "13px", "font-weight": "400", color: "#6b7280", "margin-top": "6px" }}>
                       {m().murPhotoPrivee}
                     </span>
                   </button>
@@ -584,7 +575,7 @@ export function ApercuAuMur(props: {
                         width: `min(100%, calc(62vh * ${rapportPhoto()}))`,
                         margin: "0 auto",
                         "aspect-ratio": String(rapportPhoto()),
-                        "border-radius": "0",
+                        "border-radius": "8px",
                         overflow: "hidden",
                         isolation: "isolate",
                         background: `center / cover no-repeat url("${url()}")`,
@@ -630,7 +621,7 @@ export function ApercuAuMur(props: {
                         {m().murPhotoAutre}
                       </button>
                     </div>
-                    <p style={{ "font-size": "13px", color: "rgba(27, 26, 24, 0.72)", margin: "8px 0 0" }}>
+                    <p style={{ "font-size": "13px", color: "#6b7280", margin: "8px 0 0" }}>
                       {m().murPhotoAide} {m().murPhotoPrivee}
                     </p>
                   </>
