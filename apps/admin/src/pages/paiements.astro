@@ -38,6 +38,7 @@ import {
   type CasePaiement,
   type ColonnePaiement,
   type EtatPaiements,
+  type EtatSuiviSendcloud,
 } from "../lib/api.ts";
 import { oublierModeEssai } from "../lib/mode-essai.ts";
 
@@ -59,6 +60,7 @@ const ANCRES = new Set([
   "tete",
   "interrupteur",
   "etiquettes",
+  "suivi",
   "stripe-test",
   "stripe-live",
   "paypal-test",
@@ -109,6 +111,22 @@ if (Astro.request.method === "POST") {
       const v = String(f.get("reelles") ?? "");
       const r = await api.etiquettesReelles({ reelles: v === "env" ? "env" : v === "oui", confirme });
       message = { texte: r.message, erreur: false };
+    } else if (action === "suivi-activer") {
+      // 01/12 (Alexandra : « faut que margaux n'aie pas grand chose voire
+      // rien à faire avec les états des commandes sites ») : un clic, et
+      // l'API règle l'adresse du webhook dans SendCloud.
+      ancre = "suivi";
+      const r = await api.activerSuiviSendcloud();
+      message = { texte: r.message, erreur: !r.ok };
+    } else if (action === "suivi-verifier") {
+      ancre = "suivi";
+      const r = await api.suiviSendcloud();
+      message = {
+        texte: r.suiviActif
+          ? "Vérifié chez SendCloud : le suivi des colis est actif."
+          : `Vérifié chez SendCloud : le suivi n'est pas encore actif.${r.probleme ? ` ${r.probleme}` : ""}`,
+        erreur: !r.suiviActif,
+      };
     } else {
       throw new Error("Action inconnue.");
     }
@@ -156,6 +174,16 @@ const etat: EtatPaiements | null = await api.paiements().catch((e: unknown) => {
   erreur = lisible(e);
   return null;
 });
+
+/*
+ * 01/12 : le suivi des colis, lu chez SendCloud (sans rien y changer) quand
+ * il y a quelque chose à lire — des clés, et une adresse en ligne. Une
+ * panne de SendCloud n'empêche pas la page de s'afficher.
+ */
+const suivi: EtatSuiviSendcloud | null =
+  etat?.etiquettes.configure && etat.etiquettes.webhook && !etat.etiquettes.webhook.local
+    ? await api.suiviSendcloud().catch(() => null)
+    : null;
 
 /** Le message à écrire ici, s'il y en a un pour cette ancre. */
 const flashIci = (ancre: string) => (flash && flash.ancre === ancre ? flash : null);
@@ -669,23 +697,65 @@ const boutonLong = "max-w-full rounded border border-bo-border px-3 py-1.5 text-
         {/* 01/12 (Alexandra : « c possible que sendcloud renvoie les états de
             la commande ? », puis « oui ») : le webhook des états du colis. */}
         {etat.etiquettes.webhook && (
-          <div class="mt-5 rounded-lg border border-bo-border p-4 text-sm">
+          <div id="suivi" class="mt-5 rounded-lg border border-bo-border p-4 text-sm">
             <h3 class="font-medium">Le suivi des colis</h3>
+            {flashIci("suivi") && (
+              <p role="status" aria-live="polite" class={classeFlash(flash!)}>{flash!.texte}</p>
+            )}
             <p class="mt-1 text-bo-muted">
               SendCloud prévient la boutique à chaque étape d'un colis : la commande passe seule à
-              « Envoyée » puis « Livrée », et la cliente reçoit l'avis d'expédition, « Disponible au
-              point relais » et « Livré ». Adresse à coller dans SendCloud :
+              « Envoyée » puis « Livrée », et les clients reçoivent l'avis d'expédition, « Disponible au
+              point relais » et « Livré ».
             </p>
-            <div class="mt-2 flex flex-wrap items-center gap-2">
-              <code id="adresse-webhook-sendcloud" class="select-all break-all rounded bg-bo-bg px-2 py-1 text-xs">{etat.etiquettes.webhook.adresse}</code>
-              <button type="button" class={bouton} data-copier="adresse-webhook-sendcloud">Copier</button>
-            </div>
-            <ol class="mt-2 list-decimal space-y-1 pl-5 text-bo-muted">
-              <li>Dans SendCloud : Réglages › Intégrations, « Configurer » sur l'intégration API de la boutique.</li>
-              <li>Cochez « Webhook feedback enabled » (retour par webhook).</li>
-              <li>Collez l'adresse dans « Webhook url », puis Enregistrer.</li>
-              <li>« Test API webhook » pour l'essayer : la date ci-dessous doit changer.</li>
-            </ol>
+            {/* 01/12 (Alexandra : « faut que margaux n'aie pas grand chose
+                voire rien à faire avec les états des commandes sites », puis
+                « oui les deux ») : un clic règle l'adresse dans SendCloud. */}
+            {etat.etiquettes.configure && !etat.etiquettes.webhook.local && (
+              <div class="mt-3 flex flex-wrap items-center gap-2">
+                <span
+                  class={`rounded px-2 py-1 text-xs font-medium ${
+                    suivi?.suiviActif
+                      ? "bg-green-50 text-green-900"
+                      : "bg-amber-50 text-amber-900"
+                  }`}
+                >
+                  {suivi?.suiviActif ? "Suivi actif" : "Pas encore actif"}
+                </span>
+                {!suivi?.suiviActif && (
+                  <form method="POST">
+                    <input type="hidden" name="action" value="suivi-activer" />
+                    <button class="rounded bg-bo-accent px-4 py-2 text-sm text-white">Activer le suivi des colis</button>
+                  </form>
+                )}
+                <form method="POST">
+                  <input type="hidden" name="action" value="suivi-verifier" />
+                  <button class={bouton}>Vérifier</button>
+                </form>
+              </div>
+            )}
+            {suivi && !suivi.suiviActif && (suivi.probleme || (suivi.adresseReglee && !suivi.identique)) && (
+              <p class="mt-2 text-xs text-bo-muted">
+                {suivi.probleme ??
+                  `SendCloud envoie aujourd'hui les avis à une autre adresse (${suivi.adresseReglee}) : « Activer » la remplace par celle de la boutique.`}
+              </p>
+            )}
+            {!suivi && etat.etiquettes.configure && !etat.etiquettes.webhook.local && (
+              <p class="mt-2 text-xs text-bo-muted">L'état n'a pas pu être lu chez SendCloud : « Vérifier » réessaie.</p>
+            )}
+            {/* La marche à la main, en secours si l'API refuse. */}
+            <details class="mt-3" open={!etat.etiquettes.configure || undefined}>
+              <summary class="cursor-pointer text-xs text-bo-muted">Régler à la main dans SendCloud (en secours)</summary>
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <code id="adresse-webhook-sendcloud" class="select-all break-all rounded bg-bo-bg px-2 py-1 text-xs">{etat.etiquettes.webhook.adresse}</code>
+                <button type="button" class={bouton} data-copier="adresse-webhook-sendcloud">Copier</button>
+              </div>
+              <ol class="mt-2 list-decimal space-y-1 pl-5 text-bo-muted">
+                <li>Dans SendCloud : Réglages › Intégrations, « Configurer » sur l'intégration API de la boutique.</li>
+                <li>Cochez « Webhook feedback enabled » (retour par webhook).</li>
+                <li>Collez l'adresse dans « Webhook url », puis Enregistrer.</li>
+                <li>« Test API webhook » pour l'essayer : la date ci-dessous doit changer.</li>
+              </ol>
+            </details>
             <p class="mt-2 text-xs text-bo-muted">
               Dernier avis reçu et vérifié :{" "}
               {etat.etiquettes.webhook.dernierAvis ? `le ${quand(etat.etiquettes.webhook.dernierAvis)}` : "aucun"}

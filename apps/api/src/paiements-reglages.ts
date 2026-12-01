@@ -106,6 +106,7 @@ import {
 import { colisConfigure } from "./sendcloud-colis.js";
 // 01/12 : l'adresse du webhook des états du colis, pour l'aide de l'écran.
 import { adresseDuWebhookSendcloud, dernierAvisSendcloud } from "./sendcloud-suivi.js";
+import { activerSuiviSendcloud, etatSuiviSendcloud } from "./sendcloud-integration.js";
 
 /* -------------------------------------------------------------------------- */
 /*  Les clés du serveur                                                       */
@@ -1107,5 +1108,25 @@ export function mountPaiementsReglages(app: Hono): void {
           ? "Les bordereaux achetés depuis une fiche commande seront de vraies étiquettes, facturées par SendCloud."
           : "Les bordereaux sont des étiquettes d'essai, gratuites."),
     });
+  });
+
+  /**
+   * Le suivi des colis réglé dans SendCloud par l'API (01/12, Alexandra :
+   * « faut que margaux n'aie pas grand chose voire rien à faire avec les
+   * états des commandes sites », puis « oui les deux ») : sendcloud-integration.ts.
+   * GET lit l'état chez SendCloud sans rien changer ; POST coche le webhook
+   * et y met l'adresse de la boutique — rien d'autre de l'intégration.
+   */
+  app.get("/admin/sendcloud/suivi", async (c) => {
+    if (!proprietaire(c)) return interdit(c);
+    return c.json(await etatSuiviSendcloud());
+  });
+
+  app.post("/admin/sendcloud/suivi/activer", async (c) => {
+    if (!proprietaire(c)) return interdit(c);
+    const r = await activerSuiviSendcloud();
+    console.info(`[paiements] ${auteur(c) ?? "?"} a demandé l'activation du suivi SendCloud : ${r.ok ? "fait" : "refusé"}`);
+    // 200 même refusé : la phrase dit pourquoi, et l'état reste lisible.
+    return c.json(r);
   });
 }

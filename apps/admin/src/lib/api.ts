@@ -679,6 +679,19 @@ export interface ColonnePaiement {
 }
 
 /** L'écran BO › Réglages › Paiements (apps/api/src/paiements-reglages.ts). */
+/** 01/12 : le suivi des colis chez SendCloud (apps/api/src/sendcloud-integration.ts). */
+export interface EtatSuiviSendcloud {
+  configure: boolean;
+  adresse: string;
+  local: boolean;
+  integration: { id: number; nom: string } | null;
+  actif: boolean;
+  adresseReglee: string | null;
+  identique: boolean;
+  suiviActif: boolean;
+  probleme: string | null;
+}
+
 export interface EtatPaiements {
   resume: string;
   ton: "essai" | "reel" | "mixte" | "aucun";
@@ -3221,6 +3234,19 @@ export function adminApi(request?: Request) {
     /** `reelles: "env"` rend la main aux réglages du serveur (SENDCLOUD_ACHATS_REELS). */
     etiquettesReelles: (data: { reelles: boolean | "env"; confirme?: boolean }) =>
       req<ReponsePaiements>("POST", "/admin/paiements/etiquettes", data, cookie),
+    /**
+     * 01/12 (Alexandra : « faut que margaux n'aie pas grand chose voire rien
+     * à faire avec les états des commandes sites ») : le suivi des colis lu
+     * et activé chez SendCloud par l'API (sendcloud-integration.ts).
+     */
+    suiviSendcloud: () => req<EtatSuiviSendcloud>("GET", "/admin/sendcloud/suivi", undefined, cookie),
+    activerSuiviSendcloud: () =>
+      req<{ ok: boolean; message: string; etat: EtatSuiviSendcloud }>(
+        "POST",
+        "/admin/sendcloud/suivi/activer",
+        {},
+        cookie,
+      ),
     /** Une ligne de grille : un prix pour un mode, une zone, une tranche. */
     upsertShippingRate: (data: {
       id?: number;
