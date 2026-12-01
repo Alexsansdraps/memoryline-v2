@@ -394,7 +394,7 @@ const bouton =
               const details = [c.name?.trim() ? c.email : null, c.phone].filter(Boolean);
               const emplacement = [c.ville, c.paysNom].filter(Boolean).join(", ");
               return (
-                <tr class="border-t border-bo-border hover:bg-bo-bg/50">
+                <tr class="cursor-pointer border-t border-bo-border hover:bg-bo-bg/50" data-ligne-cochable>
                   <td class="px-4 py-2 align-top">
                     <input
                       type="checkbox"
@@ -570,6 +570,21 @@ const bouton =
         mettreAJour();
       });
       cases.forEach(function (c) { c.addEventListener("change", mettreAJour); });
+
+      // Toute la ligne coche sa case (01/12, Alexandra : « permet qu'on puisse
+      // cliquer sur la ligne entière pour cocher »). Un lien, un bouton ou la
+      // case elle-même gardent leur clic ; un texte sélectionné à la souris
+      // (pour le copier) ne coche rien.
+      form.addEventListener("click", function (e) {
+        var ligne = e.target.closest("tr[data-ligne-cochable]");
+        if (!ligne || e.target.closest("a, button, input, label, select, textarea")) return;
+        var sel = window.getSelection && window.getSelection();
+        if (sel && String(sel).length > 0) return;
+        var c = ligne.querySelector("input[data-ligne]");
+        if (!c) return;
+        c.checked = !c.checked;
+        mettreAJour();
+      });
 
       // Retirer une étiquette de plusieurs fiches d'un coup se confirme : le
       // geste est rapide, et ne se défait qu'une fiche à la fois.
