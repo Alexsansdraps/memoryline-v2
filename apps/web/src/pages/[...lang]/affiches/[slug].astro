@@ -34,7 +34,15 @@ import VignetteAffiche from "../../../components/VignetteAffiche.astro";
 import { RAYONS_FUSIONNES } from "../../../lib/anciennes-adresses.ts";
 import { grilleProduits, sizesGrille, styleGrille } from "../../../lib/grille.ts";
 import { htmlSur } from "../../../lib/html-sur.ts";
-import { adresseDuRayon, languesDuContenu } from "../../../lib/referencement.ts";
+import {
+  LIEU_MIN,
+  adresseDuLieu,
+  adresseDuRayon,
+  languesDuContenu,
+  lieuAplati,
+  lieuDuNom,
+  lieuLisible,
+} from "../../../lib/referencement.ts";
 import {
   nommeDejaUneAffiche,
   referencementDeFiche,
@@ -295,7 +303,10 @@ const referencement = referencementDeFiche(
     naturePrete: tr("seo.nature.prete_a_imprimer"),
     reprisPersonnalisable: tr("produit.meta_repli.personnalisable"),
     reprisPrete: tr("produit.meta_repli.prete_a_imprimer"),
-    introIa: tr("ia.intro"),
+    // Le ciel étoilé est aussi une affiche « IA » : sa page anglaise
+    // reprenait la phrase de l'affiche photo (« Send a photo… »). Il a la
+    // sienne (01/12, audit SEO).
+    introIa: product.skyEnabled ? tr("ciel.meta_repli") : tr("ia.intro"),
   },
   { francais: langue === LANGUE_DEFAUT, traduite: ficheTraduite },
   texteDescription,
@@ -502,6 +513,32 @@ const imagePartage = image
   : undefined;
 const voisinesDuRayon = product.voisinesDe === "rayon" && !!pageDuRayon;
 const pageDesVoisines = retourAuStand ?? (voisinesDuRayon ? pageDuRayon! : pageDuGenre);
+/*
+ * La page du lieu de l'affiche (01/12, Alexandra : « j'aimerais que tu
+ * améliores le SEO, je le trouve encore faible quand on cherche affiche
+ * personnalisée, je vois pas memory line dans google ») : « Toutes les
+ * affiches Strasbourg », sous les voisines, à côté du lien vers le rayon.
+ * C'est par ce lien que Google trouve les pages de lieu (affiches.astro),
+ * et chaque fiche d'un lieu lui en donne un. Seulement pour une affiche
+ * personnalisable dont le lieu a une page indexée (LIEU_MIN affiches au
+ * moins) ; pas sur la tablette du stand, qui reste dans la page du stand.
+ */
+const lieuDeLaFiche =
+  product.kind === "personnalisable" && !product.aiEnabled && !retourAuStand
+    ? lieuDuNom(product.name)
+    : "";
+const lieuConnu = lieuDeLaFiche
+  ? (await api.villes("personnalisable").catch(() => [])).find(
+      (v) => lieuAplati(v.nom) === lieuAplati(lieuDeLaFiche),
+    )
+  : undefined;
+const pageDuLieu =
+  lieuConnu && lieuConnu.nombre >= LIEU_MIN
+    ? {
+        nom: tr("produit.voisines.voir_lieu").replace("{lieu}", lieuLisible(lieuConnu.nom)),
+        href: lien(langue, adresseDuLieu(lieuConnu.nom)),
+      }
+    : null;
 ---
 
 <Base
@@ -880,7 +917,15 @@ const pageDesVoisines = retourAuStand ?? (voisinesDuRayon ? pageDuRayon! : pageD
             <VignetteAffiche affiche={v} langue={langue} sizes={sizesGrille(grille)} />
           ))}
         </ul>
-        <p class="mt-8 text-center">
+        <p class="mt-8 flex flex-wrap justify-center gap-3 text-center">
+          {pageDuLieu && (
+            <a
+              href={pageDuLieu.href}
+              class="inline-block border border-ink/20 px-4 py-2 text-sm hover:border-ink transition-colors"
+            >
+              {pageDuLieu.nom} →
+            </a>
+          )}
           <a
             href={pageDesVoisines.href}
             class="inline-block border border-ink/20 px-4 py-2 text-sm hover:border-ink transition-colors"

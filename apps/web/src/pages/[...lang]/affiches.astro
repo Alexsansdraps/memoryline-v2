@@ -6,7 +6,15 @@ import VignetteCarteCadeau from "../../components/VignetteCarteCadeau.astro";
 import { api, assetUrl, bandeauxVisuels, type Collection, type Product } from "../../lib/api.ts";
 import { RAYONS_FUSIONNES } from "../../lib/anciennes-adresses.ts";
 import { htmlSur } from "../../lib/html-sur.ts";
-import { adresseDuRayon, estGenre, languesDuContenu } from "../../lib/referencement.ts";
+import TexteAvecLiens from "../../components/TexteAvecLiens.astro";
+import {
+  LIEU_MIN,
+  adresseDuRayon,
+  estGenre,
+  languesDuContenu,
+  lieuAplati,
+  lieuLisible,
+} from "../../lib/referencement.ts";
 import {
   DESCRIPTION_MAX,
   descriptionMeta,
@@ -284,13 +292,41 @@ if (!error && pageDemandee > pages && total > 0) {
   return Astro.redirect(vers.pathname + vers.search, 301);
 }
 
+/*
+ * La page d'un LIEU (01/12, Alexandra : « j'aimerais que tu améliores le SEO,
+ * je le trouve encore faible quand on cherche affiche personnalisée, je vois
+ * pas memory line dans google »).
+ *
+ * Les affiches personnalisables filtrées sur un lieu qui en a au moins
+ * LIEU_MIN (Paris, Strasbourg, Colmar, Mulhouse…) deviennent une page à part
+ * entière : leur titre (« Strasbourg : affiches personnalisées »), leur
+ * texte, leur titre Google (« Affiche personnalisée Strasbourg »), leur
+ * adresse canonique et leur place au plan du site (sitemap.xml.ts). Les
+ * fiches y mènent (« Toutes les affiches Strasbourg »). Les autres filtres
+ * par lieu — dans un rayon, dans le catalogue entier, un lieu à une ou deux
+ * affiches — restent hors de l'index, comme avant.
+ */
+const lieuDuCatalogue =
+  villeEffective && genre === "personnalisable" && !collectionDemandee
+    ? villes.find((v) => lieuAplati(v.nom) === lieuAplati(villeEffective))
+    : undefined;
+const pageDeLieu = !!lieuDuCatalogue && lieuDuCatalogue.nombre >= LIEU_MIN;
+const nomDuLieu = pageDeLieu ? lieuLisible(lieuDuCatalogue!.nom) : "";
+const texteDuLieu = pageDeLieu
+  ? tr("catalogue.lieu.intro").replace("{lieu}", nomDuLieu).replace("{n}", String(total))
+  : "";
+
 /** Le titre de la page : le nom du rayon, ou celui du catalogue entier. */
 const titrePage = (() => {
   if (collectionDemandee) {
     const trouvee = collections.find((c) => c.slug === collectionDemandee);
     if (trouvee) return trouvee.name;
   }
-  if (genre === "personnalisable") return tr("nav.personnalisables");
+  if (pageDeLieu) return tr("catalogue.lieu.h1").replace("{lieu}", nomDuLieu);
+  // « Affiches personnalisées », le mot qu'on cherche, et non plus
+  // « Affiches personnalisables » (01/12) ; le menu et le fil d'Ariane
+  // gardent leur libellé.
+  if (genre === "personnalisable") return tr("seo.natures.personnalisable");
   if (genre === "prete_a_imprimer") return tr("nav.pretes");
   return tr("catalogue.titre");
 })();
@@ -324,7 +360,9 @@ const titreListe = collection
     ? [tr(`seo.titre.${genre}`)]
     : [tr("seo.titre.catalogue")];
 const numeroDePage = pageDemandee > 1 ? tr("seo.page_n").replace("{n}", String(pageDemandee)) : null;
-const titreOnglet = titreDePage(villeEffective || null, ...titreListe, numeroDePage);
+const titreOnglet = pageDeLieu
+  ? titreDePage(tr("seo.titre.lieu").replace("{lieu}", nomDuLieu), numeroDePage)
+  : titreDePage(villeEffective || null, ...titreListe, numeroDePage);
 
 /*
  * Un bandeau visuel en tête du rayon (première page seulement, voir plus
@@ -357,7 +395,9 @@ const bandeauEnTete =
  */
 const collectionDuTexte =
   collection ??
-  (genre && !collectionDemandee
+  // Pas sur la page d'un lieu (01/12) : le texte de « Tout voir » y serait
+  // le même pour les 22 lieux, en description Google comprise.
+  (genre && !collectionDemandee && !pageDeLieu
     ? collections.find((c) => RAYONS_FUSIONNES[c.slug] === adresseDuRayon(genre))
     : undefined);
 const htmlDuRayon =
@@ -370,6 +410,7 @@ const descriptionListe = (() => {
   // Le texte de présentation passe devant la phrase type : c'est celui que
   // memoryline.fr donne aujourd'hui à Google pour ce rayon.
   if (texteDuRayon) return texteDuRayon;
+  if (pageDeLieu) return texteDuLieu;
   if (collection)
     return tr(`seo.description.rayon.${natureDuRayon}`).replace("{rayon}", collection.name);
   if (genre) return tr(`seo.description.${genre}`);
@@ -417,7 +458,9 @@ const canonique = (() => {
   const p = new URLSearchParams();
   if (genre) p.set("genre", genre);
   if (collectionDemandee) p.set("collection", collectionDemandee);
-  if (villeEffective) p.set("ville", villeEffective);
+  // La page d'un lieu a UNE adresse : le lieu écrit comme le catalogue
+  // l'écrit (« STRASBOURG »), même demandé « strasbourg » (01/12).
+  if (villeEffective) p.set("ville", pageDeLieu ? lieuDuCatalogue!.nom : villeEffective);
   if (pageDemandee > 1) p.set("page", String(pageDemandee));
   const requete = p.toString();
   return lien(langue, "/affiches") + (requete ? `?${requete}` : "");
@@ -438,7 +481,8 @@ const canonique = (() => {
  * retirer cette condition pour en faire de vraies pages d'entrée.
  */
 const languesDuRayon = collection?.languesTraduites;
-const filtreParLieu = !!villeEffective;
+// Sauf la page d'un lieu qui a assez d'affiches (01/12, voir pageDeLieu).
+const filtreParLieu = !!villeEffective && !pageDeLieu;
 
 /*
  * Ce que Google lit du rayon (AUDIT-SEO.md, DS-3) : le fil d'Ariane, le même
@@ -472,6 +516,8 @@ const etapesDuFil = [
   ...(!genreDuFil && !collection
     ? [{ nom: tr("catalogue.titre"), url: absolue(lien(langue, "/affiches")) }]
     : []),
+  // Accueil › Affiches personnalisables › Strasbourg (01/12).
+  ...(pageDeLieu ? [{ nom: nomDuLieu, url: absolue(canonique) }] : []),
 ];
 const donneesDuRayon =
   error || products.length === 0
@@ -541,6 +587,22 @@ const libelleTri: Record<string, string> = {
           class="mt-4 max-w-3xl leading-relaxed text-ink-soft [&_a]:underline [&_p+p]:mt-3"
           set:html={htmlDuRayon}
         />
+      )
+    }
+    {/* Le texte de la page d'un lieu, et celui des affiches personnalisables
+        quand aucun rayon fondu ne lui en donne (01/12, Alexandra : « je le
+        trouve encore faible quand on cherche affiche personnalisée ») : la
+        page ne montrait que « 239 affiches » et la grille, rien que Google
+        puisse lire. Deux phrases, avec des liens vers les lieux et les
+        fiches à part (ciel, photo). */}
+    {
+      pageDemandee === 1 && !texteDuRayon && (pageDeLieu || (genre === "personnalisable" && !collectionDemandee && !villeEffective)) && (
+        <div class="mt-4 max-w-3xl space-y-3 leading-relaxed text-ink-soft">
+          <TexteAvecLiens
+            langue={langue}
+            texte={pageDeLieu ? texteDuLieu : tr("catalogue.intro.personnalisable")}
+          />
+        </div>
       )
     }
     <div class="mt-3 space-y-3">

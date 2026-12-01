@@ -883,6 +883,13 @@
       "when": 1795370000000,
       "tag": "0126_affiche_stand_mulhouse_ligne2_traduite",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1795380000000,
+      "tag": "0127_seo_ciel_etoile_et_accessoires",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,11 @@
 import type { APIRoute } from "astro";
 import { LANGUE_DEFAUT, lien, type Langue } from "../i18n/utils.ts";
+import { api } from "../lib/api.ts";
 import { RAYONS_FUSIONNES } from "../lib/anciennes-adresses.ts";
 import {
   GENRES,
+  LIEU_MIN,
+  adresseDuLieu,
   adresseDuRayon,
   languesDuContenu,
   planDuSite,
@@ -66,6 +69,10 @@ export const GET: APIRoute = async ({ site }) => {
     });
   }
 
+  // API muette sur les lieux : le plan part sans eux plutôt que de tomber.
+  const lieux = plan.genres.personnalisable > 0
+    ? await api.villes("personnalisable").catch(() => [])
+    : [];
   const partout = languesDuContenu(null);
   const entrees: Entree[] = [
     { chemin: "/", langues: partout },
@@ -76,6 +83,16 @@ export const GET: APIRoute = async ({ site }) => {
       langues: partout,
     })),
     { chemin: "/contact", langues: partout },
+    // La carte cadeau (01/12, audit SEO) : indexable, traduite partout, et
+    // pourtant absente du plan.
+    { chemin: "/carte-cadeau", langues: partout },
+    // Les pages de lieu (01/12, Alexandra : « je vois pas memory line dans
+    // google ») : un lieu qui a au moins LIEU_MIN affiches personnalisables
+    // (affiches.astro, pageDeLieu). Leur texte est celui de l'interface,
+    // traduite partout.
+    ...lieux
+      .filter((v) => v.nombre >= LIEU_MIN)
+      .map((v) => ({ chemin: adresseDuLieu(v.nom), langues: partout })),
     // Les rayons fusionnés (frontpage, « Tout voir »…) redirigent : seule la
     // page qui les remplace figure au plan.
     ...plan.rayons

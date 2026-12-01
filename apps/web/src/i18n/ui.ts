@@ -79,9 +79,12 @@ export const ui = {
     "pied.credit.apres": "par",
     "pied.baseline": "Votre affiche prête en 2 minutes.",
 
-    "meta.titre": "Memory Line | Affiches personnalisées de villes & paysages",
+    // 01/12 (Alexandra : « je le trouve encore faible quand on cherche
+    // affiche personnalisée, je vois pas memory line dans google ») : le mot
+    // cherché en tête, et ce qui distingue la boutique (la famille).
+    "meta.titre": "Affiche personnalisée de votre famille | Memory Line",
     "meta.description":
-      "Affiches personnalisées de villes, paysages et thèmes. Composez la vôtre en quelques minutes, imprimée en A4 ou A3.",
+      "Votre famille en personnages devant votre ville, une plage ou la montagne, avec vos prénoms et une date. Vous la voyez avant de commander. A4 ou A3.",
 
     "accueil.surtitre": "Affiches personnalisées",
     "accueil.titre": "Votre ville, votre histoire, sur un mur.",
@@ -916,7 +919,23 @@ export const ui = {
     "seo.description.catalogue":
       "Toutes les affiches Memory Line : affiches personnalisées de villes et de paysages, et affiches décoratives prêtes à imprimer. Impression en A4 ou A3.",
     "seo.description.personnalisable":
-      "Composez votre affiche personnalisée : choisissez une ville ou un paysage, ajoutez vos personnages et votre texte. Impression en A4 ou A3.",
+      "Affiches personnalisées de villes, de plages et de montagne : votre famille en personnages, vos prénoms et une date. Imprimées en A4 ou A3.",
+    // Les pages de lieu et le texte des affiches personnalisables (01/12,
+    // Alexandra : « je vois pas memory line dans google »). Liens écrits
+    // [texte](lieu:NOM) ou [texte](/chemin) : TexteAvecLiens.astro.
+    "seo.titre.lieu": "Affiche personnalisée {lieu}",
+    "catalogue.lieu.h1": "{lieu} : affiches personnalisées",
+    "catalogue.lieu.intro":
+      "{lieu} en {n} affiches à personnaliser : ajoutez votre famille en personnages, vos prénoms et une date. Impression en A4 ou A3.",
+    "catalogue.intro.personnalisable":
+      "Chaque affiche se compose en ligne : votre famille en personnages, vos prénoms et une date, devant le lieu de votre choix. [Paris](lieu:PARIS), [Strasbourg](lieu:STRASBOURG), [Mulhouse](lieu:MULHOUSE), [Colmar](lieu:COLMAR), [Amiens](lieu:AMIENS), la [Côte d'Opale](lieu:CÔTE D'OPALE), la [montagne](lieu:MONTAGNE)… Choisissez votre lieu dans la liste ci-dessous.\n\nPour une date qui compte, le [ciel étoilé](/affiches/ciel-etoile). Pour un lieu qui n'y est pas encore, [votre photo en affiche](/affiches/affiche-a-partir-de-votre-photo).",
+    "produit.voisines.voir_lieu": "{lieu} : toutes les affiches",
+    "ciel.meta_repli":
+      "Le ciel étoilé d'une date qui compte, au-dessus du lieu de votre choix, avec vos textes et vos personnages. Imprimé en A4 ou A3.",
+    "carte.page.titre_seo": "Affiche personnalisée à offrir",
+    "accueil.intro_titre": "Composer votre affiche personnalisée",
+    "accueil.intro":
+      "Choisissez d'abord un lieu : une rue de [Paris](lieu:PARIS), les ponts couverts de [Strasbourg](lieu:STRASBOURG), une plage de la [Côte d'Opale](lieu:CÔTE D'OPALE) ou un village de [montagne](lieu:MONTAGNE). Ajoutez ensuite votre famille en personnages, avec leurs vêtements, leur coiffure et même vos animaux.\n\nÉcrivez jusqu'à trois lignes : un lieu, des prénoms, une date. Vous voyez l'affiche telle qu'elle sera imprimée avant de la commander, en A4 ou en A3. Pour une naissance, un mariage, une crémaillère ou Noël.\n\nVotre lieu n'y est pas ? [Envoyez une photo](/affiches/affiche-a-partir-de-votre-photo), nous en faisons une affiche. Et si vous hésitez, [offrez une carte cadeau](/carte-cadeau).",
     "seo.description.prete_a_imprimer":
       "Affiches décoratives prêtes à imprimer : villes, régions et messages à accrocher chez soi ou à offrir. Impression en A4 ou A3.",
     "seo.description.rayon.personnalisable":
@@ -925,7 +944,7 @@ export const ui = {
       "{rayon} : affiches décoratives prêtes à imprimer, à accrocher chez soi ou à offrir. Impression en A4 ou A3.",
     "seo.description.rayon.mixte":
       "{rayon} : affiches Memory Line, personnalisées ou prêtes à imprimer, à accrocher chez soi ou à offrir. Impression en A4 ou A3.",
-    "accueil.h1": "Affiches personnalisées de villes et de paysages",
+    "accueil.h1": "Affiches personnalisées : votre famille, votre ville",
     "produit.description_titre": "À propos de cette affiche",
     "produit.fil_ariane": "Fil d'Ariane",
     "produit.voisines.titre_rayon": "Dans la même collection",
@@ -1971,6 +1990,20 @@ export const ui = {
     "seo.description.rayon.mixte":
       "{rayon}: Memory Line posters, personalised or ready to print, to hang at home or give as a gift. Printed in A4 or A3.",
     "accueil.h1": "Personalised city and landscape posters",
+    // 01/12 : pages de lieu, textes d'introduction (voir le français).
+    "seo.titre.lieu": "Personalised poster {lieu}",
+    "catalogue.lieu.h1": "{lieu}: personalised posters",
+    "catalogue.lieu.intro":
+      "{lieu} in {n} posters to personalise: add your family as characters, your names and a date. Printed in A4 or A3.",
+    "catalogue.intro.personnalisable":
+      "Each poster is designed online: your family as characters, your names and a date, in front of the place you choose. [Paris](lieu:PARIS), [Strasbourg](lieu:STRASBOURG), [Mulhouse](lieu:MULHOUSE), [Colmar](lieu:COLMAR), [Amiens](lieu:AMIENS), the [Opal Coast](lieu:CÔTE D'OPALE), the [mountains](lieu:MONTAGNE)… Pick your place from the list below.\n\nFor a date that matters, the [starry sky](/affiches/ciel-etoile). For a place that isn't here yet, [your photo as a poster](/affiches/affiche-a-partir-de-votre-photo).",
+    "produit.voisines.voir_lieu": "{lieu}: all posters",
+    "ciel.meta_repli":
+      "The starry sky of a date that matters, above the place of your choice, with your text and your characters. Printed in A4 or A3.",
+    "carte.page.titre_seo": "A personalised poster to give",
+    "accueil.intro_titre": "Designing your personalised poster",
+    "accueil.intro":
+      "First choose a place: a street in [Paris](lieu:PARIS), the covered bridges of [Strasbourg](lieu:STRASBOURG), a beach on the [Opal Coast](lieu:CÔTE D'OPALE) or a village in the [mountains](lieu:MONTAGNE). Then add your family as characters, with their clothes, their hair and even your pets.\n\nWrite up to three lines: a place, names, a date. You see the poster exactly as it will be printed before you order it, in A4 or A3. For a birth, a wedding, a housewarming or Christmas.\n\nYour place isn't here? [Send a photo](/affiches/affiche-a-partir-de-votre-photo) and we turn it into a poster. And if you can't decide, [give a gift card](/carte-cadeau).",
     "produit.description_titre": "About this poster",
     "produit.fil_ariane": "Breadcrumb",
     "produit.voisines.titre_rayon": "From the same collection",
@@ -3029,6 +3062,20 @@ export const ui = {
     "seo.description.rayon.mixte":
       "{rayon}: Poster von Memory Line, personalisiert oder druckfertig, für Ihr Zuhause oder als Geschenk. Druck in A4 oder A3.",
     "accueil.h1": "Personalisierte Poster von Städten und Landschaften",
+    // 01/12 : pages de lieu, textes d'introduction (voir le français).
+    "seo.titre.lieu": "Personalisiertes Poster {lieu}",
+    "catalogue.lieu.h1": "{lieu}: personalisierte Poster",
+    "catalogue.lieu.intro":
+      "{lieu} in {n} Postern zum Personalisieren: Fügen Sie Ihre Familie als Figuren, Ihre Vornamen und ein Datum hinzu. Gedruckt in A4 oder A3.",
+    "catalogue.intro.personnalisable":
+      "Jedes Poster gestalten Sie online: Ihre Familie als Figuren, Ihre Vornamen und ein Datum, vor dem Ort Ihrer Wahl. [Paris](lieu:PARIS), [Straßburg](lieu:STRASBOURG), [Mülhausen](lieu:MULHOUSE), [Colmar](lieu:COLMAR), [Amiens](lieu:AMIENS), die [Opalküste](lieu:CÔTE D'OPALE), die [Berge](lieu:MONTAGNE)… Wählen Sie Ihren Ort in der Liste unten.\n\nFür ein Datum, das zählt, der [Sternenhimmel](/affiches/ciel-etoile). Für einen Ort, der noch fehlt, [Ihr Foto als Poster](/affiches/affiche-a-partir-de-votre-photo).",
+    "produit.voisines.voir_lieu": "{lieu}: alle Poster",
+    "ciel.meta_repli":
+      "Der Sternenhimmel eines besonderen Datums über dem Ort Ihrer Wahl, mit Ihren Texten und Figuren. Gedruckt in A4 oder A3.",
+    "carte.page.titre_seo": "Ein personalisiertes Poster schenken",
+    "accueil.intro_titre": "Ihr personalisiertes Poster gestalten",
+    "accueil.intro":
+      "Wählen Sie zuerst einen Ort: eine Straße in [Paris](lieu:PARIS), die gedeckten Brücken von [Straßburg](lieu:STRASBOURG), einen Strand an der [Opalküste](lieu:CÔTE D'OPALE) oder ein Dorf in den [Bergen](lieu:MONTAGNE). Fügen Sie dann Ihre Familie als Figuren hinzu, mit Kleidung, Frisur und sogar Ihren Haustieren.\n\nSchreiben Sie bis zu drei Zeilen: einen Ort, Vornamen, ein Datum. Sie sehen das Poster so, wie es gedruckt wird, bevor Sie es bestellen, in A4 oder A3. Zur Geburt, zur Hochzeit, zum Einzug oder zu Weihnachten.\n\nIhr Ort ist nicht dabei? [Senden Sie ein Foto](/affiches/affiche-a-partir-de-votre-photo), wir machen ein Poster daraus. Und wenn Sie unschlüssig sind, [verschenken Sie einen Gutschein](/carte-cadeau).",
     "produit.description_titre": "Über dieses Poster",
     "produit.fil_ariane": "Brotkrümelnavigation",
     "produit.voisines.titre_rayon": "Aus derselben Kollektion",
@@ -4070,6 +4117,20 @@ export const ui = {
     "seo.description.rayon.mixte":
       "{rayon}: poster Memory Line, personalizzati o pronti da stampare, da appendere a casa o da regalare. Stampa in A4 o A3.",
     "accueil.h1": "Poster personalizzati di città e paesaggi",
+    // 01/12 : pages de lieu, textes d'introduction (voir le français).
+    "seo.titre.lieu": "Poster personalizzato {lieu}",
+    "catalogue.lieu.h1": "{lieu}: poster personalizzati",
+    "catalogue.lieu.intro":
+      "{lieu} in {n} poster da personalizzare: aggiungi la tua famiglia come personaggi, i vostri nomi e una data. Stampato in A4 o A3.",
+    "catalogue.intro.personnalisable":
+      "Ogni poster si crea online: la tua famiglia come personaggi, i vostri nomi e una data, davanti al luogo che preferisci. [Parigi](lieu:PARIS), [Strasburgo](lieu:STRASBOURG), [Mulhouse](lieu:MULHOUSE), [Colmar](lieu:COLMAR), [Amiens](lieu:AMIENS), la [Costa d'Opale](lieu:CÔTE D'OPALE), la [montagna](lieu:MONTAGNE)… Scegli il tuo luogo nell'elenco qui sotto.\n\nPer una data importante, il [cielo stellato](/affiches/ciel-etoile). Per un luogo che non c'è ancora, [la tua foto in un poster](/affiches/affiche-a-partir-de-votre-photo).",
+    "produit.voisines.voir_lieu": "{lieu}: tutti i poster",
+    "ciel.meta_repli":
+      "Il cielo stellato di una data importante, sopra il luogo che preferisci, con i tuoi testi e i tuoi personaggi. Stampato in A4 o A3.",
+    "carte.page.titre_seo": "Un poster personalizzato da regalare",
+    "accueil.intro_titre": "Creare il tuo poster personalizzato",
+    "accueil.intro":
+      "Scegli prima un luogo: una via di [Parigi](lieu:PARIS), i ponti coperti di [Strasburgo](lieu:STRASBOURG), una spiaggia della [Costa d'Opale](lieu:CÔTE D'OPALE) o un villaggio di [montagna](lieu:MONTAGNE). Poi aggiungi la tua famiglia come personaggi, con vestiti, capelli e perfino i vostri animali.\n\nScrivi fino a tre righe: un luogo, dei nomi, una data. Vedi il poster come sarà stampato prima di ordinarlo, in A4 o A3. Per una nascita, un matrimonio, una casa nuova o Natale.\n\nIl tuo luogo non c'è? [Invia una foto](/affiches/affiche-a-partir-de-votre-photo), ne facciamo un poster. E se sei indeciso, [regala una carta regalo](/carte-cadeau).",
     "produit.description_titre": "Informazioni su questo poster",
     "produit.fil_ariane": "Percorso di navigazione",
     "produit.voisines.titre_rayon": "Dalla stessa collezione",
@@ -5109,6 +5170,20 @@ export const ui = {
     "seo.description.rayon.mixte":
       "{rayon}: láminas Memory Line, personalizadas o listas para imprimir, para colgar en casa o regalar. Impresión en A4 o A3.",
     "accueil.h1": "Láminas personalizadas de ciudades y paisajes",
+    // 01/12 : pages de lieu, textes d'introduction (voir le français).
+    "seo.titre.lieu": "Lámina personalizada {lieu}",
+    "catalogue.lieu.h1": "{lieu}: láminas personalizadas",
+    "catalogue.lieu.intro":
+      "{lieu} en {n} láminas para personalizar: añade a tu familia como personajes, vuestros nombres y una fecha. Impresa en A4 o A3.",
+    "catalogue.intro.personnalisable":
+      "Cada lámina se diseña en línea: tu familia como personajes, vuestros nombres y una fecha, delante del lugar que elijas. [París](lieu:PARIS), [Estrasburgo](lieu:STRASBOURG), [Mulhouse](lieu:MULHOUSE), [Colmar](lieu:COLMAR), [Amiens](lieu:AMIENS), la [Costa de Ópalo](lieu:CÔTE D'OPALE), la [montaña](lieu:MONTAGNE)… Elige tu lugar en la lista de abajo.\n\nPara una fecha especial, el [cielo estrellado](/affiches/ciel-etoile). Para un lugar que aún no está, [tu foto en lámina](/affiches/affiche-a-partir-de-votre-photo).",
+    "produit.voisines.voir_lieu": "{lieu}: todas las láminas",
+    "ciel.meta_repli":
+      "El cielo estrellado de una fecha especial, sobre el lugar que elijas, con tus textos y tus personajes. Impresa en A4 o A3.",
+    "carte.page.titre_seo": "Una lámina personalizada para regalar",
+    "accueil.intro_titre": "Diseñar tu lámina personalizada",
+    "accueil.intro":
+      "Elige primero un lugar: una calle de [París](lieu:PARIS), los puentes cubiertos de [Estrasburgo](lieu:STRASBOURG), una playa de la [Costa de Ópalo](lieu:CÔTE D'OPALE) o un pueblo de [montaña](lieu:MONTAGNE). Después añade a tu familia como personajes, con su ropa, su peinado e incluso vuestras mascotas.\n\nEscribe hasta tres líneas: un lugar, nombres, una fecha. Ves la lámina tal como se imprimirá antes de pedirla, en A4 o A3. Para un nacimiento, una boda, una casa nueva o Navidad.\n\n¿Tu lugar no está? [Envía una foto](/affiches/affiche-a-partir-de-votre-photo) y la convertimos en lámina. Y si dudas, [regala una tarjeta regalo](/carte-cadeau).",
     "produit.description_titre": "Sobre esta lámina",
     "produit.fil_ariane": "Ruta de navegación",
     "produit.voisines.titre_rayon": "De la misma colección",
@@ -6050,6 +6125,20 @@ export const ui = {
     "seo.description.rayon.prete_a_imprimer": "{rayon}：すぐに飾れるデザインポスター。お部屋に飾っても、贈り物にも。A4またはA3でプリント。",
     "seo.description.rayon.mixte": "{rayon}：Memory Lineのポスター（パーソナライズ、またはすぐに飾れるデザイン）。お部屋に飾っても、贈り物にも。A4またはA3でプリント。",
     "accueil.h1": "街と風景のパーソナライズポスター",
+    // 01/12 : pages de lieu, textes d'introduction (voir le français).
+    "seo.titre.lieu": "{lieu}のパーソナライズポスター",
+    "catalogue.lieu.h1": "{lieu}：パーソナライズポスター",
+    "catalogue.lieu.intro":
+      "{lieu}のポスター{n}点。ご家族をキャラクターにして、お名前と日付を入れられます。A4またはA3でプリント。",
+    "catalogue.intro.personnalisable":
+      "ポスターはオンラインで作れます。お好きな場所を背景に、ご家族のキャラクター、お名前、日付を入れましょう。[パリ](lieu:PARIS)、[ストラスブール](lieu:STRASBOURG)、[ミュルーズ](lieu:MULHOUSE)、[コルマール](lieu:COLMAR)、[アミアン](lieu:AMIENS)、[オパール海岸](lieu:CÔTE D'OPALE)、[山](lieu:MONTAGNE)…… 下のリストから場所をお選びください。\n\n大切な日には[星空](/affiches/ciel-etoile)を。まだない場所は[お手持ちの写真からポスターに](/affiches/affiche-a-partir-de-votre-photo)。",
+    "produit.voisines.voir_lieu": "{lieu}：すべてのポスター",
+    "ciel.meta_repli":
+      "大切な日の星空を、お好きな場所の上に。テキストとキャラクターも入れられます。A4またはA3でプリント。",
+    "carte.page.titre_seo": "パーソナライズポスターを贈る",
+    "accueil.intro_titre": "パーソナライズポスターの作り方",
+    "accueil.intro":
+      "まず場所を選びます。[パリ](lieu:PARIS)の通り、[ストラスブール](lieu:STRASBOURG)の屋根付き橋、[オパール海岸](lieu:CÔTE D'OPALE)の砂浜、[山](lieu:MONTAGNE)の村など。次に、ご家族をキャラクターで加え、服や髪型、ペットまで選べます。\n\nテキストは3行まで。場所、お名前、日付などを入れられます。印刷されるとおりのポスターを、ご注文前に確認できます。サイズはA4またはA3。出産、結婚、新居、クリスマスの贈り物に。\n\nご希望の場所がない場合は、[写真を送っていただければ](/affiches/affiche-a-partir-de-votre-photo)ポスターにします。迷ったら[ギフトカード](/carte-cadeau)を。",
     "produit.description_titre": "このポスターについて",
     "produit.fil_ariane": "パンくずリスト",
     "produit.voisines.titre_rayon": "同じコレクション",
@@ -6982,6 +7071,20 @@ export const ui = {
     "seo.description.rayon.prete_a_imprimer": "{rayon}：现成设计的装饰海报，适合家居装饰或作为礼物。提供A4或A3印刷。",
     "seo.description.rayon.mixte": "{rayon}：Memory Line 海报，个性化或现成设计，适合家居装饰或作为礼物。提供A4或A3印刷。",
     "accueil.h1": "城市与风景个性化海报",
+    // 01/12 : pages de lieu, textes d'introduction (voir le français).
+    "seo.titre.lieu": "{lieu}个性化海报",
+    "catalogue.lieu.h1": "{lieu}：个性化海报",
+    "catalogue.lieu.intro":
+      "{lieu}共{n}款可定制海报：加入您的家人人物、名字和日期。提供A4或A3印刷。",
+    "catalogue.intro.personnalisable":
+      "每张海报都可在线设计：在您选择的地点前，加入家人人物、名字和日期。[巴黎](lieu:PARIS)、[斯特拉斯堡](lieu:STRASBOURG)、[米卢斯](lieu:MULHOUSE)、[科尔马](lieu:COLMAR)、[亚眠](lieu:AMIENS)、[蛋白石海岸](lieu:CÔTE D'OPALE)、[山区](lieu:MONTAGNE)…… 请在下方列表中选择地点。\n\n纪念重要的日子，可选[星空](/affiches/ciel-etoile)。还没有的地点，可用[您的照片制作海报](/affiches/affiche-a-partir-de-votre-photo)。",
+    "produit.voisines.voir_lieu": "{lieu}：全部海报",
+    "ciel.meta_repli":
+      "重要日子的星空，在您选择的地点上方，配上您的文字和人物。提供A4或A3印刷。",
+    "carte.page.titre_seo": "送一张个性化海报",
+    "accueil.intro_titre": "设计您的个性化海报",
+    "accueil.intro":
+      "先选择一个地点：[巴黎](lieu:PARIS)的街道、[斯特拉斯堡](lieu:STRASBOURG)的廊桥、[蛋白石海岸](lieu:CÔTE D'OPALE)的海滩，或[山区](lieu:MONTAGNE)的村庄。然后加入您的家人人物，可选择服装、发型，甚至宠物。\n\n最多写三行文字：地点、名字、日期。下单前即可看到海报的印刷效果，尺寸为A4或A3。适合出生、婚礼、乔迁或圣诞节。\n\n没有您想要的地点？[发送一张照片](/affiches/affiche-a-partir-de-votre-photo)，我们为您制作成海报。拿不定主意？[送一张礼品卡](/carte-cadeau)。",
     "produit.description_titre": "关于这张海报",
     "produit.fil_ariane": "页面导航",
     "produit.voisines.titre_rayon": "同系列海报",

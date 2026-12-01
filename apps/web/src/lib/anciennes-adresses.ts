@@ -79,7 +79,14 @@ export const FICHES_RETIREES: Record<string, string> = {
   // STRASBOURG : redirection déjà posée dans Shopify vers Colmar (relevée par
   // l'audit) ; les autres redirections Shopify restent à exporter de son
   // back-office et à saisir dans la table « Redirections ».
-  "strasbourg-affiche-personnalisee": "/affiches/colmar-affiche-personnalisee",
+  // 01/12 (audit SEO, Alexandra : « je vois pas memory line dans google ») :
+  // l'ancienne fiche Colmar n'existe plus non plus (/products/colmar-affiche-
+  // personnalisee finissait en 404, après un saut) ; Strasbourg et Colmar
+  // mènent à la première des fiches Colmar actuelles.
+  "strasbourg-affiche-personnalisee": "/affiches/colmar-1-affiche-personnalisee",
+  "colmar-affiche-personnalisee": "/affiches/colmar-1-affiche-personnalisee",
+  // LE TRÉPORT Plage (copie Shopify, 01/12, même relevé) : la vue du port.
+  "le-treport-plage-affiche-personnalisee-copie": "/affiches/le-treport-port-affiche-personnalisee",
 };
 
 /**

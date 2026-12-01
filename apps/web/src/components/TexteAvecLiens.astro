@@ -1,0 +1,71 @@
+---
+/**
+ * Un texte du dictionnaire avec des liens dedans (01/12, Alexandra : « j'aimerais
+ * que tu améliores le SEO, je le trouve encore faible quand on cherche affiche
+ * personnalisée, je vois pas memory line dans google »).
+ *
+ * Les textes d'introduction de l'accueil et des affiches personnalisables
+ * mènent vers des lieux et des fiches : c'est par ces liens, écrits dans une
+ * phrase, que Google comprend de quoi parle la page d'arrivée. Le lien s'écrit
+ * dans le texte comme « [Paris](lieu:PARIS) » ou « [carte cadeau](/carte-cadeau) » :
+ * - « lieu:NOM » mène à la page de ce lieu (referencement.ts, adresseDuLieu) ;
+ * - un chemin commençant par « / » mène à cette page, dans la langue de la page.
+ * Rien n'est injecté en HTML : le texte reste du texte, échappé par Astro.
+ *
+ * Un paragraphe par ligne vide (« \n\n »).
+ */
+import { lien, type Langue } from "../i18n/utils.ts";
+import { adresseDuLieu } from "../lib/referencement.ts";
+
+interface Props {
+  texte: string;
+  langue: Langue;
+  /** Classes du paragraphe. */
+  class?: string;
+}
+
+const { texte, langue, class: classes } = Astro.props;
+
+type Morceau = { texte: string; href?: string };
+
+function morceaux(ligne: string): Morceau[] {
+  const sortie: Morceau[] = [];
+  let reste = 0;
+  // La cible peut porter des espaces : « lieu:CÔTE D'OPALE ».
+  for (const m of ligne.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
+    if (m.index! > reste) sortie.push({ texte: ligne.slice(reste, m.index) });
+    const cible = m[2]!;
+    const href = cible.startsWith("lieu:")
+      ? lien(langue, adresseDuLieu(cible.slice(5)))
+      : cible.startsWith("/")
+        ? lien(langue, cible)
+        : undefined;
+    sortie.push({ texte: m[1]!, href });
+    reste = m.index! + m[0].length;
+  }
+  if (reste < ligne.length) sortie.push({ texte: ligne.slice(reste) });
+  return sortie;
+}
+
+const paragraphes = texte
+  .split(/\n\s*\n/)
+  .map((p) => p.trim())
+  .filter(Boolean)
+  .map(morceaux);
+---
+
+{
+  paragraphes.map((p) => (
+    <p class={classes}>
+      {p.map((m) =>
+        m.href ? (
+          <a href={m.href} class="underline decoration-ink/30 underline-offset-2 hover:text-terracotta">
+            {m.texte}
+          </a>
+        ) : (
+          m.texte
+        ),
+      )}
+    </p>
+  ))
+}

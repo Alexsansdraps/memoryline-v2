@@ -58,11 +58,16 @@ const [titre, intro, point1, point2, point3, description, montantsSaisis] = awai
   setting("carte_cadeau.montants", ""),
 ]);
 const montants = montantsProposes(montantsSaisis);
+/*
+ * Le titre Google dit ce qu'on offre (01/12, Alexandra : « je le trouve encore
+ * faible quand on cherche affiche personnalisée ») : « Carte cadeau – Affiche
+ * personnalisée à offrir | Memory Line », et non plus « Carte cadeau » seul.
+ */
 ---
 
 <Base
   langue={langue}
-  title={titreDePage(titre)}
+  title={titreDePage(titre, tr("carte.page.titre_seo"))}
   description={description}
   path={lien(langue, "/carte-cadeau")}
   image="/carte-cadeau/partage.jpg"
