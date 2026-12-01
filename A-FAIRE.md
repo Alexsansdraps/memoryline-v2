@@ -1,19 +1,23 @@
-# À faire — Memory Line (ménage du 01/12 au soir)
+# À faire — Memory Line (01/12 au soir, après la mise en ligne)
 
 Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mise en ligne de `main` (ou, exceptionnellement, d'une étiquette `prod-…` quand `main` contenait du travail non vérifié). L'historique et le détail de chaque travail sont dans `git log` et dans les commentaires du code (versions longues de ce fichier : `git show 97c2ef9:A-FAIRE.md`, `git show 5b09d99:A-FAIRE.md`, `git show 108d185:A-FAIRE.md`).
 
 ## 0. État au 01/12 au soir
 
-- **En prod** : `9bacd73` (étiquette `prod-01-12-17h20`).
-- **Sur `main`, fait le 01/12 au soir, PAS en prod** (attend le « mets en prod » d'Alexandra, avec `d945535` ci-dessous ; mail `apps/api/nouveautes/2026-12-01-1830.md`) : les ombres du ciel comme les autres personnages (§ 1 point 1, avec le dessin borné au-dessus des personnages) ; « 3 derniers jours » ; défilement infini du BO et de la page des affiches ; noms des pièces traduisibles (migration 0133). Compilé et testé au minimum (tsc, astro check, 26 tests du ciel, 100 du BO), RIEN au navigateur : ce qu'Alexandra doit tester est dans `travaux/a-faire-01-12/ciel/BILAN.md` et `travaux/a-faire-01-12/bo/BILAN.md`.
-- **Sur `main`, PAS encore en prod** (Alexandra le mettra en ligne elle-même) : `d945535`. Il apporte :
-  - les repères Canva au glisser d'un personnage : centre de l'affiche, écart égal à celui de deux autres, milieu de deux voisins, traits roses ;
-  - les autres personnages figés quand on en déplace un ;
-  - un personnage ajouté qui ne se pose jamais sur un autre ;
-  - le retrait du bouton ⇄ du ciel.
-
-  Son mail de nouveautés (`2026-12-01-1745.md`) partira avec lui.
-- **Mis en ligne le 01/12** (détail dans `git log`) :
+- **En prod** : tout `main` (étiquette `prod-01-12-soir`), mis en ligne le 01/12 vers 20 h 15 après la fermeture du marché, sur la demande d'Alexandra (« tu pourras mettre tout en prod dès que c'est terminé »), avec un seul mail de nouveautés (`2026-12-01-1830.md`). Ce soir-là sont partis :
+  - **personnages** : repères Canva au glisser (centre de l'affiche, écarts égaux, milieu de deux voisins, traits roses), les autres figés, un ajout jamais par-dessus un autre, plus de ⇄ sur le ciel ;
+  - **ciel étoilé** : chaque ombre se glisse et a son curseur de taille, « Taille des personnages » sous l'aperçu à gauche, le dessin reste au-dessus des personnages ;
+  - **BO** : « 3 derniers jours » ; défilement infini (Clients, Affiches IA, Produits, Personnages) et listes lues en entier ; noms des pièces traduisibles (migration 0133) ;
+  - **site** : défilement infini dans les rayons d'affiches ;
+  - **montage** : l'affiche « à partir de votre photo » fait un montage de 2 à 7 photos (l'ancien mur de photos ; migration 0134, produit « Mur de photos » archivé). Une photo seule reste l'affiche IA.
+- **À tester par Alexandra** : rien n'a été essayé au navigateur. Compilé ; 670 tests de l'API sur 685 passent sur base jetable, et les 3 échecs viennent de la base vide et du conteneur.
+  - Ciel : glisser une ombre sur la tablette ; « Modifier » depuis le panier.
+  - BO › Clients : cocher et exporter des lignes arrivées en descendant. BO › Produits : un tri de colonne.
+  - Montage :
+    - 2, 3, 5 puis 7 photos choisies d'un coup ;
+    - le lien « Plusieurs photos ? » au stand, puis « Une seule photo ? » ;
+    - « Modifier » d'un montage depuis le panier.
+- **Mis en ligne le 01/12 après-midi** (détail dans `git log`) :
   - **Site** :
     - SEO : pages par lieu, textes des fiches et des rayons, rayon Accessoires masqué, fichier de validation Search Console.
     - Style « papeterie » sur le site.
@@ -31,9 +35,7 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
     - Bordereaux réels (référence unique par demande).
     - Suivi des colis : webhook signé, commandes passées seules à Envoyée puis Livrée, mails « expédié », « point relais », « livré ».
     - Margaux a activé le suivi, et le premier avis est arrivé (commande 202, en transit).
-- **En brouillon au BO, donc invisibles pour les clients** (à publier quand Margaux le veut) :
-  - l'affiche du stand de Mulhouse (`mulhouse-marche-de-noel-affiche-personnalisee`) ;
-  - le mur de photos (`mur-de-photos` : vérifier son prix, repris de l'affiche photo, et lui mettre une image).
+- **En brouillon au BO, donc invisible pour les clients** (à publier quand Margaux le veut) : l'affiche du stand de Mulhouse (`mulhouse-marche-de-noel-affiche-personnalisee`).
 - Marché de Noël de Mulhouse : du 20/11 au 27/12, 11 h – 20 h.
 - **Vérifications** (Alexandra, 30/11 et 01/12 : « c'est moi qui vérifie », « non relis rien ») : compiler et tests rapides seulement, sans parcours au navigateur ni agents de relecture. Alexandra teste le front.
 - **Abandonnés** (ne plus proposer) :
@@ -47,48 +49,18 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
 
 ## 1. Ce qui RESTE pour Claude (code)
 
-1. **FAIT le 01/12 au soir (sur `main`, à tester)** — **Ciel étoilé : les ombres comme les autres personnages**. Était à reprendre EN PREMIER : arrêté le 01/12 vers 17 h (« arrête et mets dans à faire »).
-   - **Demandé** (Alexandra, 01/12) :
-     - glisser chaque ombre SUR SA LIGNE seulement : souris et doigt, pas de haut ni de bas, chevauchement permis ;
-     - des repères comme Canva : `calerPersonnage` et `creerReperes().montrerEcarts`, déjà dans `packages/configurator/src/components/reperes-alignement.ts` ;
-     - au premier glisser, les autres ombres figées à leur place ;
-     - une ombre ajoutée qui ne se pose jamais sur une autre (place libre la plus proche, comme `eviterLesPersonnagesPoses` dans `store.ts`) ;
-     - un curseur de taille SOUS CHAQUE ombre de la liste (0,7–1,3) ;
-     - le curseur « Taille des personnages » à GAUCHE, sous l'aperçu, comme sur l'affiche personnalisée ;
-     - ne pas remettre le ⇄.
-   - **Commencé** : `travaux/ciel-ombres/ombres-deplacables-01-12.patch` (`git apply` depuis la racine). Il ne couvre que le serveur, il est inachevé et rien n'est vérifié : `milieux` par scène et `boites` rendues par `placerSilhouettes` (`ciel-silhouettes.ts`), début de `placesSilhouettes` dans `ciel.ts`.
-   - **Reste côté API** :
-     - validation stricte dans `lireReglagesCiel` ;
-     - `echellesSilhouettes` par scène ;
-     - éviter les ombres posées ;
-     - prompt JSON et liste `garde` de GET reglages ;
-     - boîtes dans la réponse de POST /ia/ciel ;
-     - test d'empreinte « absent = rendu identique ».
-   - **Reste côté site** : poignées sur l'aperçu à partir des boîtes, fantôme, redessin au lâcher, repères, curseurs, phrase d'aide `ciel.*` dans les 7 langues.
-   - **Défaut connu du glisser du dessin** (relecture du 01/12, non corrigé) : glissé tout en bas, le cercle peut passer sous les collines, ce qui cache la ville et les coordonnées, et sous les têtes des personnages. Borner le bas du dessin au-dessus de la bande des personnages (`basDeLaPlace`), côté site et côté API.
-   - À surveiller : les tablettes du stand partagent sans doute la même adresse, donc le même compteur `CIELS_PAR_MINUTE` (120 par minute).
-2. **FAIT le 01/12 au soir (sur `main`, à tester)** — **« 3 derniers jours » dans les périodes des chiffres** (01/12, sur la capture « Chiffres de Marché de Noël Mulhouse »).
-   - Une ligne à ajouter dans `PERIODES` (`apps/admin/src/lib/periode-liste.ts`), entre « Aujourd'hui » et « 7 derniers jours » : `{ jours: 3, label: "3 derniers jours", compare: "aux 3 jours précédents" }`.
-   - La liste sert à `OrderStats.astro` et `OrderTable.astro`.
-   - Vérifier que l'API accepte 3 jours, et compléter `apps/admin/tests/periode-liste.test.mjs`.
-3. **FAIT le 01/12 au soir (sur `main`, à tester ; restent la recherche du site en pages et le tableau de bord 7/30/90 jours, non demandés)** — **Défilement infini dans le BO**. Fait seulement pour la page du stand (30/11, « vérifie tous les écrans »). Reste :
-   - BO Clients (50 par page, API plafonnée à 200) ;
-   - BO IA (60, API à 200) ;
-   - BO Personnages (pages de 6) ;
-   - listes plafonnées par l'API : produits, menu et collections à 1 000, cartes cadeaux à 500, promotions à 60 ;
-   - `affiches-demo.ts` (`.limit(200)`) ;
-   - page des affiches du site (réglage « affiches par page »).
-4. **Page /mulhouse de la tablette** : sa liste a été remise le 01/12 depuis la sauvegarde du 30/11 au soir (200 affiches, dont 196 visibles). Une affiche créée depuis ne s'y trouve pas : Margaux l'ajoute au BO (Pages › mulhouse).
-5. **Vitesse** : passe « 4G lente » ; relancer PageSpeed après le changement d'image de l'accueil, qu'Alexandra fait elle-même. Au 17/11 : SEO, accessibilité et bonnes pratiques à 100, performance à 78.
-6. **Japonais et chinois, restes** :
-   - FAIT le 01/12 au soir : les noms des pièces se traduisent au BO › Pièces (migration 0133) ;
-   - un texte ja/zh tapé sur l'affiche ne s'imprime pas (polices d'impression : après le marché).
-7. **À la demande seulement** :
-   - mur de photos : paysage, réglages d'arrondi et d'espace, rouvrir un mur depuis le panier ;
+Tout ce qui était prévu le 01/12 après-midi est fait et en prod depuis le 01/12 au soir (§ 0). Reste :
+
+1. **Page /mulhouse de la tablette** : sa liste a été remise le 01/12 depuis la sauvegarde du 30/11 au soir (200 affiches, dont 196 visibles). Une affiche créée depuis ne s'y trouve pas : Margaux l'ajoute au BO (Pages › mulhouse).
+2. **Vitesse** : passe « 4G lente » ; relancer PageSpeed après le changement d'image de l'accueil, qu'Alexandra fait elle-même. Au 17/11 : SEO, accessibilité et bonnes pratiques à 100, performance à 78.
+3. **Japonais et chinois** : un texte ja/zh tapé sur l'affiche ne s'imprime pas (polices d'impression : après le marché).
+4. **Non demandés, pas faits** : la recherche du site reste en pages ; le tableau de bord du BO garde 7/30/90 jours (sans « 3 derniers jours ») ; les tablettes du stand partagent sans doute la même adresse, donc le même compteur `CIELS_PAR_MINUTE` (120 par minute).
+5. **À la demande seulement** :
+   - montage de l'affiche photo (l'ancien mur de photos) : paysage, réglages d'arrondi et d'espace ; « Modifier » depuis le panier rouvre le format et le nombre, pas les photos (effacées du serveur au bout de 6 h) ;
    - « Reprendre les affiches de la page d'un stand » dans les affiches de démonstration ;
    - un bouton « Replacer automatiquement » les personnages (`replacerAutomatiquement` existe dans le module, sans bouton) ;
    - les idées en réserve (§ 4).
-8. **En attente d'un autre** :
+6. **En attente d'un autre** :
    - import Shopify (les deux CSV d'Alexandra, § 7) ;
    - « Continuer avec Google » :
      - identifiant client de Margaux : origine `https://memoryline.fr`, redirection `https://memoryline.fr/api/compte/google/retour`, marche à suivre https://claude.ai/artifact/Nvgds4ofJy18vtSGZhVLZ8 ;
@@ -108,8 +80,9 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
 
 ## 3. Règles
 
-- **Mise en ligne** : seulement sur un « mets en prod » d'Alexandra pour CE lot, jamais déduit d'un « vas-y » ou d'un « dépêche ». Le 01/12, une mise en ligne sans ce mot a été bloquée par le garde-fou.
+- **Mise en ligne** : seulement sur un « mets en prod » d'Alexandra pour CE lot, À TOUTE HEURE (plus de « hotfix » direct le soir), jamais déduit d'un « vas-y » ou d'un « dépêche ». Le 01/12, une mise en ligne sans ce mot a été bloquée par le garde-fou, et Alexandra a dit vers 19 h 45 : « Tu mets pas des trucs en prod n'importe comment, là, ça va pas. »
   - Avant : lui dire ce qui part et ce qui a été vérifié.
+  - Un seul mail de nouveautés par mise en ligne : fondre les fichiers pas encore envoyés en un seul.
   - Pendant l'ouverture du marché, vérifier d'abord qu'il n'y a aucune activité : `docker compose -f docker-compose.prod.yml logs --since 15m api | grep -iE 'cart|checkout|commande' | grep -vc '\[sendcloud\]'`. Les avis SendCloud contiennent « commande » mais ne sont pas des achats.
   - Recette : § 8.
 - **« Touche pas aux commandes »** (21/11) : ni données, ni logique (stand, caisse, factures, paiement, panier) sans demande explicite. On note, on ne corrige pas.
@@ -137,7 +110,7 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
 
 ## 5. À faire avec Margaux
 
-- **Publier** au BO l'affiche du stand et le mur de photos quand elle le veut (§ 0, « En brouillon »).
+- **Publier** au BO l'affiche du stand quand elle le veut (§ 0, « En brouillon »).
 - **Pixel Meta** :
   - dans Events Manager, DÉSACTIVER la « Correspondance avancée automatique » ;
   - ne PAS ajouter aussi le pixel dans GTM ;
@@ -216,7 +189,7 @@ ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "tar -xzf ~/memoryl
 ```
 - **Ce que fait `mettre-en-ligne.sh`** : la sauvegarde, la construction, les migrations et le redémarrage. Il efface aussi du serveur les fichiers retirés du dépôt.
 - **Après chaque mise en ligne**, étiqueter le commit (`git tag prod-JJ-MM-HHhMM <commit> && git push origin <étiquette>`).
-- **`travaux/`** (fichiers de travail, captures) ne part PAS sur le serveur depuis le 30/11 : il est exclu de l'archive et de `.dockerignore`.
+- **`travaux/`** (fichiers de travail, captures) ne part PAS sur le serveur depuis le 30/11 : il est exclu de l'archive et de `.dockerignore`. Les dossiers « à faire » (`a-faire-01-12`, `finir-a-faire`) ont été supprimés le 01/12 à la demande d'Alexandra ; le générateur de la liste des emojis est passé dans `packages/configurator/scripts`.
 - **Nouveautés** : avant chaque mise en ligne, écrire `apps/api/nouveautes/AAAA-MM-JJ-HHMM.md` et le commiter. Il est au tutoiement, sans jargon, et dit ce qui change pour Margaux et ses clients et où le trouver au BO. Si elle a une action à faire, elle va en tête et en gras.
   - `mettre-en-ligne.sh` l'envoie à la boutique à la fin, avec une copie à Alexandra.
   - Un fichier déjà envoyé à la main commence par `<!-- envoyé : 2026-11-30 -->`.
@@ -234,7 +207,7 @@ ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "tar -xzf ~/memoryl
 - **Migration écrite à la main** :
   - son `when` dans `drizzle/meta/_journal.json` doit dépasser le plus grand `when` du journal, et son entrée va en dernier ;
   - drizzle 0.38 n'applique que les migrations dont le `when` dépasse celui de la dernière appliquée, et saute les autres sans rien dire (« ✓ Migrations appliquées » quand même). Le 20/11, une entrée glissée au milieu avec un `when` trop grand a dû être renommée et remise en fin de liste (`0110_affiches_demo`) ;
-  - une autre session peut écrire une migration en même temps : relire la fin du journal juste avant. La dernière est la 0132.
+  - une autre session peut écrire une migration en même temps : relire la fin du journal juste avant. La dernière est la 0134.
 - **Essais à l'écran** : Chrome sans écran piloté par script (CDP), jamais en prenant la main sur l'écran.
 - **Compte d'essai du BO local** : le recréer avec `pnpm --filter @memoryline/api run create-admin <email> <mdp> owner`.
 
