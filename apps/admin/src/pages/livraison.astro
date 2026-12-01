@@ -85,6 +85,12 @@ function lisible(e: unknown): string {
 
 let flash: string | null = null;
 let flashErreur = false;
+/**
+ * 01/12 : ce que l'envoi visait, pour rouvrir la bonne fiche au retour
+ * (Alexandra : « C le bordel, essaie de me condenser ça » — les modes sont
+ * désormais repliés). Lu seulement, rien n'est envoyé de plus.
+ */
+let dernierEnvoi: { action: string; mode: number | null } | null = null;
 
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
@@ -99,6 +105,17 @@ if (Astro.request.method === "POST") {
       : f.get("archiver")
         ? "mode-archiver"
         : f.get("_action");
+  {
+    const a = String(action ?? "grille");
+    const brut =
+      a === "mode" || a === "mode-ordre"
+        ? f.get("id")
+        : f.has("methodId")
+          ? f.get("methodId")
+          : null;
+    const n = brut === null ? NaN : Number(brut);
+    dernierEnvoi = { action: a, mode: Number.isFinite(n) ? n : null };
+  }
   try {
     if (action === "mode-traductions" || action === "mode-traduire") {
       // Chaque mode a son bloc : le formulaire ne porte que les cases du
@@ -161,7 +178,7 @@ if (Astro.request.method === "POST") {
         notePreparation: String(f.get("notePreparation") || ""),
       });
       flash =
-        "Mode créé. Il est décoché : fixez ses tarifs plus bas, puis cochez « Proposé ».";
+        "Mode créé. Il est décoché : fixez ses tarifs dans sa fiche ci-dessous, puis cochez « Proposé ».";
     } else if (action === "mode-archiver") {
       const restaurer = f.get("archived") === "false";
       const { commandes } = await api.archiverModeLivraison(
@@ -175,7 +192,7 @@ if (Astro.request.method === "POST") {
             commandes > 0
               ? ` Les ${commandes} commande${commandes > 1 ? "s" : ""} parties avec lui continuent de l'afficher.`
               : ""
-          } Sa grille est gardée entière ; vous pouvez le restaurer plus bas.`;
+          } Sa grille est gardée entière ; vous pouvez le restaurer dans « Archives », en bas.`;
     } else if (action === "mode-supprimer" || action === "tarif-supprimer") {
       // Refusé pour un mode qui a servi à une commande : la phrase de l'API
       // s'affiche telle quelle, sans « Erreur : », et il reste archivé.
@@ -303,7 +320,7 @@ function messageArchivage(m: { name: string }): string {
   return [
     `Archiver le mode « ${m.name} » ?`,
     "Il ne sera plus proposé au client. Sa grille tarifaire est gardée entière, et les commandes déjà parties avec lui continuent de l'afficher — rien n'est supprimé.",
-    "Vous pourrez le restaurer quand vous voudrez, dans « Modes archivés ».",
+    "Vous pourrez le restaurer quand vous voudrez, dans « Archives », en bas de page.",
   ].join("\n\n");
 }
 
@@ -354,10 +371,59 @@ const resumeOuverture = (etapes: { fait: boolean }[]) => {
  * qui pourrait différer d'un tri.
  */
 const ordreModes = modesActifs.map((m) => m.id);
+
+/*
+ * 01/12 — Alexandra : « C le bordel, essaie de me condenser ça ».
+ *
+ * L'écran devient une LISTE : une ligne par mode (son état sur le site, ses
+ * prix par zone), qu'on déplie pour la régler. La fiche dépliée regroupe
+ * tout ce qui concerne ce mode — réglages, ordre, traductions ET ses grilles
+ * tarifaires, une par zone, côte à côte — au lieu de répartir le même mode
+ * entre « Modes » en haut et « Tarifs par poids » vingt écrans plus bas.
+ * Les formulaires, leurs champs et leurs actions sont ceux d'avant : seule
+ * la présentation a changé.
+ */
+
+/** Ce que dit la ligne d'un mode, repliée : est-il vraiment sur le site ? */
+function etatMode(m: ModeBO): { texte: string; classe: string; reste: number } {
+  const reste = m.ouverture
+    ? m.ouverture.filter((e) => !e.fait).length
+    : (m.masqueRaisons ?? []).length;
+  if (reste === 0) return { texte: "Visible", classe: "bg-green-100 text-green-800", reste };
+  if (m.active)
+    return { texte: "Proposé, pas visible", classe: "bg-amber-100 text-amber-900", reste };
+  return { texte: "Pas proposé", classe: "bg-bo-bg text-bo-muted", reste };
+}
+
+/**
+ * La fiche à rouvrir après un envoi : celle du mode qu'on vient de toucher
+ * (ses réglages, son ordre, ses traductions ou l'une de ses grilles). Un mode
+ * tout juste créé n'a pas encore d'identifiant connu ici : c'est le plus
+ * récent de la liste. Le message s'affiche alors DANS la fiche, sous les
+ * yeux, et la page y descend — refermée, on perdait le fil.
+ */
+let modeOuvert: number | null = null;
+if (Astro.request.method === "POST" && !error) {
+  if (tradMode) modeOuvert = tradMode.id;
+  else if (dernierEnvoi?.action === "mode-creer")
+    modeOuvert = modesActifs.reduce<number | null>(
+      (max, m) => (max === null || m.id > max ? m.id : max),
+      null,
+    );
+  else if (dernierEnvoi?.mode != null) modeOuvert = dernierEnvoi.mode;
+  if (modeOuvert != null && !modesActifs.some((m) => m.id === modeOuvert)) modeOuvert = null;
+}
+
+/** Les modes proposés et ceux réellement visibles, pour l'en-tête de la liste. */
+const nbProposes = modesActifs.filter((m) => m.active).length;
+const nbVisibles = modesActifs.filter((m) => etatMode(m).reste === 0).length;
 ---
 
 <Admin title="Livraison">
-  {flash && (
+  {/* 01/12 — Alexandra : « C le bordel, essaie de me condenser ça ».
+      Le message d'un envoi s'affiche en haut, SAUF s'il concerne un mode :
+      il est alors dans sa fiche, rouverte, là où l'on regarde. */}
+  {flash && modeOuvert == null && (
     <p
       class={`mb-4 text-sm rounded px-3 py-2 border ${
         flashErreur ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200"
@@ -368,738 +434,829 @@ const ordreModes = modesActifs.map((m) => m.id);
   )}
   {error && <p class="mb-4 text-red-600 text-sm">API injoignable : {error}</p>}
 
-  <p class="mb-3 text-sm text-bo-muted max-w-3xl">
-    Ce que le client peut choisir au moment de payer, et combien ça lui coûte.
-    Le prix dépend du <strong>mode</strong>, de la <strong>zone</strong> et du
-    <strong>poids du colis</strong> : c'est le croisement des trois, dans les
-    grilles plus bas, qui décide.
-  </p>
-  {/* Les modes préparés d'avance arrivent décochés et sans prix. Sans cette
-      explication, la liste a l'air de s'être remplie toute seule. */}
-  <p class="mb-6 rounded border border-bo-border bg-bo-surface px-3 py-2 text-sm text-bo-muted max-w-3xl">
-    Tous les transporteurs qu'une boutique d'affiches peut ouvrir sont déjà là,
-    <strong>décochés et sans prix</strong> : Colissimo, Mondial Relay, Relais
-    Colis, Chronopost, Colis Privé, DPD, GLS, Shop2Shop, UPS et DHL, à domicile
-    et en point relais. Rien n'apparaît sur le site tant que vous ne les avez
-    pas cochés. Le jour où vous signez un contrat, il n'y a qu'à <strong
-      >saisir le prix</strong
-    > dans la grille, puis cocher « Proposé » — aucun développeur à appeler.
-    Chaque mode dit lui-même, sous « Ce qu'il reste à faire pour l'ouvrir », ce
-    qui lui manque encore et ce qui est déjà fait.
-  </p>
-  <p class="mb-6 text-sm text-bo-muted max-w-3xl">
-    Pas de <strong>lettre suivie</strong> : une affiche part roulée dans un tube
-    ou sous pli rigide, c'est un colis. Un affranchissement de lettre ne
-    couvrirait ni l'épaisseur, ni le cadre, ni la casse.
-  </p>
+  {/* L'introduction tient en une ligne ; le reste se déplie. */}
+  <div class="mb-4 max-w-4xl text-sm text-bo-muted">
+    <p>
+      Ce que le client peut choisir en payant, et à quel prix : le port croise
+      le <strong>mode</strong>, la <strong>zone</strong> et le
+      <strong>poids du colis</strong>.
+    </p>
+    <details class="mt-1">
+      <summary class="cursor-pointer text-xs text-bo-accent">En savoir plus</summary>
+      <div class="mt-2 space-y-2 rounded border border-bo-border bg-bo-surface px-3 py-2 text-xs">
+        {/* Les modes préparés d'avance arrivent décochés et sans prix. Sans
+            cette explication, la liste a l'air de s'être remplie toute seule. */}
+        <p>
+          Tous les transporteurs qu'une boutique d'affiches peut ouvrir sont
+          déjà là, <strong>décochés et sans prix</strong> : Colissimo, Mondial
+          Relay, Relais Colis, Chronopost, Colis Privé, DPD, GLS, Shop2Shop, UPS
+          et DHL, à domicile et en point relais. Rien n'apparaît sur le site
+          tant que vous ne les avez pas cochés. Le jour où vous signez un
+          contrat, il n'y a qu'à <strong>saisir le prix</strong> dans la grille,
+          puis cocher « Proposé » — aucun développeur à appeler. Chaque mode
+          dit lui-même, sous « Ce qu'il reste à faire pour l'ouvrir », ce qui
+          lui manque encore et ce qui est déjà fait.
+        </p>
+        <p>
+          Pas de <strong>lettre suivie</strong> : une affiche part roulée dans
+          un tube ou sous pli rigide, c'est un colis. Un affranchissement de
+          lettre ne couvrirait ni l'épaisseur, ni le cadre, ni la casse.
+        </p>
+        <p>
+          <strong>Tarifs par poids.</strong> Pour chaque mode et chaque zone,
+          une grille : « de tel poids à tel poids, tel prix ». Le poids du colis
+          est calculé à partir du poids des affiches
+          (<a class="underline" href={url("/collections")}>collections</a> et
+          fiches produit) et de celui des
+          <a class="underline" href={url("/cadres")}>cadres</a>. La borne haute
+          est <strong>exclue</strong> : une tranche « 0 → 250 » couvre jusqu'à
+          249 g, et la suivante commence à 250. Laissez la borne haute vide
+          pour « sans limite ». <strong>Un poids qu'aucune tranche ne couvre
+          fait disparaître le mode</strong> du tunnel de commande — la note
+          sous chaque grille dit ce qui est couvert.
+        </p>
+        <p>
+          <strong>Les prix ne sont jamais devinés.</strong> Ni Colissimo ni
+          Mondial Relay ne publient de tarifs interrogeables : les boutons
+          « Reprendre les tranches… » ne remplissent que les
+          <strong>bornes de poids</strong> habituelles du transporteur, pour
+          éviter de les retaper. Les <strong>prix</strong>, eux, se recopient
+          depuis votre grille contractuelle.
+        </p>
+      </div>
+    </details>
+  </div>
 
   {/* ------------------------------------------------------------------ */}
-  {/* Modes                                                               */}
+  {/* Modes et tarifs : une ligne par mode, la fiche se déplie            */}
   {/* ------------------------------------------------------------------ */}
-  {/* Chaque mode dit lui-même s'il sort sur le site : un avertissement
-      général ne disait pas LEQUEL des modes était masqué, ni pourquoi. */}
+  <section id="modes" class="mb-6 rounded-lg border border-bo-border bg-bo-surface text-sm">
+    <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-bo-border px-4 py-2.5">
+      <h3 class="font-semibold">Modes de livraison et tarifs</h3>
+      <span class="text-xs text-bo-muted">
+        {modesActifs.length} modes · {nbProposes} proposés · {nbVisibles} visibles sur le site
+      </span>
+      <span class="w-full text-xs text-bo-muted">
+        Cliquez un mode pour le régler, avec ses tranches de poids par zone.
+        Ordre de la liste = ordre vu par le client.
+      </span>
+    </header>
+    {erreurStandard && (
+      <p class="border-b border-bo-border px-4 py-2 text-xs text-bo-muted">
+        Bornes habituelles indisponibles : {erreurStandard} Les tranches restent
+        saisissables à la main.
+      </p>
+    )}
 
-  <h3 class="font-semibold mb-3">Modes de livraison</h3>
-  <section class="mb-8 space-y-3">
-    {modesActifs.map((m) => (
-      <Fragment>
-      <form
-        id={`mode-${m.id}`}
-        method="POST"
-        class="bg-bo-surface border border-bo-border rounded-lg p-4 text-sm"
-      >
-        <input type="hidden" name="_action" value="mode" />
-        <input type="hidden" name="id" value={m.id} />
+    {/* L'en-tête des colonnes de la liste (écran large seulement). */}
+    <div class="hidden border-b border-bo-border bg-bo-bg px-4 py-1.5 text-xs text-bo-muted md:grid md:grid-cols-[1rem_minmax(0,15rem)_minmax(0,13rem)_minmax(0,1fr)_13rem] md:gap-3">
+      <span></span>
+      <span>Nom vu par le client</span>
+      <span>Nature · transporteur</span>
+      <span>Tranches par zone</span>
+      <span>Sur le site</span>
+    </div>
+
+    <div class="divide-y divide-bo-border">
+      {modesActifs.map((m) => {
+        const etat = etatMode(m);
+        const ouvert = modeOuvert === m.id;
+        return (
+          <details
+            id={`fiche-mode-${m.id}`}
+            class="group"
+            open={ouvert}
+          >
+            <summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-bo-bg md:grid md:grid-cols-[1rem_minmax(0,15rem)_minmax(0,13rem)_minmax(0,1fr)_13rem] [&::-webkit-details-marker]:hidden">
+              <span class="text-bo-muted transition-transform group-open:rotate-90" aria-hidden="true">▸</span>
+              <span class="truncate font-medium">{m.name}</span>
+              <span class="truncate text-xs text-bo-muted">
+                {libelleNature(m.kind)}
+                {m.carrier ? ` · ${NOM_TRANSPORTEUR[m.carrier] ?? m.carrier}` : ""}
+              </span>
+              <span class="flex flex-wrap gap-1 text-xs">
+                {cat.zones.map((z) => {
+                  const nb = grille(m.id, z.id).length;
+                  return (
+                    <span
+                      class={`rounded px-1.5 py-0.5 ${
+                        nb ? "bg-bo-bg" : "text-bo-muted"
+                      }`}
+                      title={retire(m.id, z.id) ? "Mode retiré de cette zone" : undefined}
+                    >
+                      {z.name} <strong>{nb || "—"}</strong>
+                    </span>
+                  );
+                })}
+              </span>
+              <span class="flex items-center gap-1.5 text-xs">
+                <span class={`whitespace-nowrap rounded px-1.5 py-0.5 font-medium ${etat.classe}`}>{etat.texte}</span>
+                {etat.reste > 0 && m.active && (
+                  <span class="whitespace-nowrap text-bo-muted">{etat.reste} à faire</span>
+                )}
+              </span>
+            </summary>
+
+            <div class="space-y-3 border-t border-bo-border bg-bo-bg/40 px-4 py-3">
+              {ouvert && flash && (
+                <p
+                  class={`rounded px-3 py-2 border ${
+                    flashErreur ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200"
+                  }`}
+                >
+                  {flash}
+                </p>
+              )}
+
+              {/* L'ordre des modes, dans son propre formulaire : imbriquer
+                  deux formulaires est interdit, et l'ordre n'a rien à voir
+                  avec le reste de la fiche — le déplacer ne doit pas
+                  enregistrer une saisie en cours par surprise. 01/12 : le
+                  formulaire est vide à l'écran ; ses deux boutons sont posés
+                  dans le pied de la fiche, rattachés à lui par form=…, pour
+                  tenir sur une seule ligne avec « Archiver ». */}
+              <form id={`ordre-mode-${m.id}`} method="POST" hidden>
+                <input type="hidden" name="_action" value="mode-ordre" />
+                <input type="hidden" name="id" value={m.id} />
+                <input type="hidden" name="libelle" value={m.name} />
+                {ordreModes.map((id) => (
+                  <input type="hidden" name="ordre" value={id} />
+                ))}
+              </form>
+
+              <form
+                id={`mode-${m.id}`}
+                method="POST"
+                class="rounded border border-bo-border bg-bo-surface p-3"
+              >
+                <input type="hidden" name="_action" value="mode" />
+                <input type="hidden" name="id" value={m.id} />
+                <div class="flex flex-wrap items-end gap-3">
+                  <label class="block">
+                    <span class="text-bo-muted text-xs">Nom vu par le client</span>
+                    <input
+                      name="name"
+                      value={m.name}
+                      class="mt-1 block w-52 border border-bo-border rounded px-2 py-1"
+                    />
+                  </label>
+                  {m.kind !== "pickup" && (
+                    <label class="block flex-1 min-w-[220px]">
+                      <span class="text-bo-muted text-xs">Précision (délai…)</span>
+                      <input
+                        name="description"
+                        value={m.description ?? ""}
+                        class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
+                      />
+                    </label>
+                  )}
+                  {/* Le transporteur se change ici : un mode préparé pour
+                      Relais Colis peut finir chez Chronopost si c'est ce
+                      contrat-là qui se signe. Un mode sans transporteur — un
+                      retrait sur place — n'en a pas besoin, et le champ absent
+                      laisse l'API tranquille. */}
+                  {m.kind !== "pickup" && (
+                    <label class="block">
+                      <span class="text-bo-muted text-xs">Transporteur</span>
+                      <select
+                        name="carrier"
+                        class="mt-1 block w-52 border border-bo-border rounded px-2 py-1"
+                      >
+                        {m.kind !== "relay" && (
+                          <option value="" selected={!m.carrier}>
+                            Aucun
+                          </option>
+                        )}
+                        {transporteurs.map((t) => (
+                          <option value={t.code} selected={m.carrier === t.code}>
+                            {t.nom}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label class="flex items-center gap-2 pb-1.5">
+                    <input type="checkbox" name="active" checked={m.active} />
+                    <span>Proposé</span>
+                  </label>
+                  <button class="rounded bg-bo-accent text-white px-3 py-1.5">
+                    Enregistrer
+                  </button>
+                </div>
+
+                {/* Retrait sur place : un texte libre sur plusieurs lignes,
+                    montré sous le mode à la caisse (demande de la boutique :
+                    « me laisser mettre une description, pouvoir passer à la
+                    ligne »). Les endroits eux-mêmes — le chalet, l'atelier —
+                    sont des lieux de retrait, réglés sur leur propre écran. */}
+                {m.kind === "pickup" && (
+                  <>
+                    <label class="mt-3 block">
+                      <span class="text-bo-muted text-xs">
+                        Texte affiché à la caisse, sous « {m.name} » — les
+                        retours à la ligne sont gardés. Les adresses se règlent
+                        dans <a class="underline" href={url("/livraison/lieux")}>Lieux
+                        de retrait</a>.
+                      </span>
+                      <textarea
+                        name="description"
+                        rows="3"
+                        maxlength="1000"
+                        placeholder={"Votre commande vous attend sous 48 h.\nPensez à votre numéro de commande."}
+                        class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
+                      >{m.description ?? ""}</textarea>
+                    </label>
+                    {/* L'ancien « Où retirer » : la caisse ne l'affiche plus.
+                        Gardé tel quel (champ caché) pour ne rien effacer, et
+                        montré tant qu'il porte un texte, pour qu'on le recopie
+                        là où il sert. */}
+                    {m.pickupLocation?.trim() && (
+                      <p class="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+                        Ancien texte, plus affiché à la caisse : « {m.pickupLocation} ».
+                        Recopiez ce qui doit rester ci-dessus ou dans un lieu de retrait.
+                      </p>
+                    )}
+                  </>
+                )}
+                <input type="hidden" name="pickupLocation" value={m.pickupLocation ?? ""} />
+
+                {/* Votre propre remarque sur ce mode : le nom de votre
+                    interlocuteur, une date de rendez-vous, un piège à ne pas
+                    oublier. Jamais montrée au client. */}
+                <label class="mt-3 block">
+                  <span class="text-bo-muted text-xs">
+                    Votre note sur ce mode — jamais vue par le client
+                  </span>
+                  <textarea
+                    name="notePreparation"
+                    rows="1"
+                    placeholder="Devis demandé le 3 mars, relancer Mme X…"
+                    class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
+                  >{m.notePreparation ?? ""}</textarea>
+                </label>
+
+                {/* L'état RÉEL, et ce qu'il faut faire pour en changer.
+                    « Proposé » coché ne suffit pas à faire apparaître un mode
+                    sur le site : la liste dit TOUT d'un coup — contrat, prix,
+                    carte des points, case à cocher. Calculée par l'API ; si
+                    elle ne la donne pas encore (API pas redémarrée), on
+                    retombe sur les raisons seules. Un mode coché qui
+                    n'apparaît pourtant pas l'ouvre d'office. */}
+                {m.ouverture ? (
+                  <details
+                    class={`mt-3 rounded border px-3 py-1.5 text-xs ${
+                      toutEstFait(m.ouverture)
+                        ? "border-green-200 bg-green-50"
+                        : "border-amber-200 bg-amber-50"
+                    }`}
+                    open={m.active && !toutEstFait(m.ouverture)}
+                  >
+                    <summary class="cursor-pointer">
+                      <strong>
+                        {toutEstFait(m.ouverture)
+                          ? "Visible sur le site : les clients peuvent le choisir."
+                          : "Pas encore visible sur le site."}
+                      </strong>{" "}
+                      {resumeOuverture(m.ouverture)}
+                    </summary>
+                    <ul class="mt-2 space-y-1">
+                      {m.ouverture.map((e) => (
+                        <li class="flex gap-2">
+                          <span
+                            class={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-semibold ${
+                              e.fait
+                                ? "bg-green-100 text-green-800"
+                                : "bg-amber-100 text-amber-900"
+                            }`}
+                          >
+                            {e.fait ? "FAIT" : "À FAIRE"}
+                          </span>
+                          <span>
+                            <strong>{e.titre}</strong> — {e.detail}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : (m.masqueRaisons ?? []).length > 0 ? (
+                  <div class="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs">
+                    <p>
+                      <strong>Pas visible sur le site.</strong> Il manque :
+                    </p>
+                    <ul class="mt-1 list-disc space-y-0.5 pl-4">
+                      {(m.masqueRaisons ?? []).map((r) => (
+                        <li>{r}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p class="mt-3 text-xs text-green-700">
+                    Visible sur le site : les clients peuvent le choisir.
+                  </p>
+                )}
+
+                <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-bo-muted">
+                  <span>
+                    {libelleNature(m.kind)} · identifiant <code>{m.slug}</code>
+                    {m.carrier
+                      ? ` · ${NOM_TRANSPORTEUR[m.carrier] ?? m.carrier}`
+                      : ""}
+                  </span>
+                  <span class="ml-auto">Ordre chez le client :</span>
+                  <button
+                    form={`ordre-mode-${m.id}`}
+                    name="sens"
+                    value="haut"
+                    disabled={ordreModes[0] === m.id}
+                    class="rounded border border-bo-border px-2 py-0.5 hover:border-bo-accent hover:text-bo-accent disabled:opacity-40"
+                    aria-label={`Remonter ${m.name}`}
+                  >
+                    ↑ Monter
+                  </button>
+                  <button
+                    form={`ordre-mode-${m.id}`}
+                    name="sens"
+                    value="bas"
+                    disabled={ordreModes[ordreModes.length - 1] === m.id}
+                    class="rounded border border-bo-border px-2 py-0.5 hover:border-bo-accent hover:text-bo-accent disabled:opacity-40"
+                    aria-label={`Descendre ${m.name}`}
+                  >
+                    ↓ Descendre
+                  </button>
+                  {/* Son propre champ, et non `_action` : le formulaire en
+                      porte déjà un, caché, et c'est le premier envoyé qui
+                      compte. */}
+                  <input type="hidden" name="libelle" value={m.name} />
+                  <input type="hidden" name="archived" value="true" />
+                  <button
+                    type="submit"
+                    name="archiver"
+                    value="1"
+                    formnovalidate
+                    data-archiver={messageArchivage(m)}
+                    class="ml-2 rounded border border-bo-border px-2 py-0.5 hover:border-bo-accent hover:text-bo-accent"
+                  >
+                    Archiver
+                  </button>
+                </p>
+              </form>
+
+              {/* Les grilles du mode, une par zone, côte à côte. Chacune
+                  part entière en un seul POST, comme avant. */}
+              <div class="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+                {cat.zones.map((z) => {
+                  const lignes = grille(m.id, z.id);
+                  const franco = lignes[0]?.freeFromCents ?? null;
+                  const transporteur = m.carrier ?? "";
+                  return (
+                    <form
+                      method="POST"
+                      class="js-grille rounded border border-bo-border bg-bo-surface p-3"
+                    >
+                      <input type="hidden" name="methodId" value={m.id} />
+                      <input type="hidden" name="zoneId" value={z.id} />
+
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-medium">Tarifs · {z.name}</span>
+                        <label class="flex items-center gap-1.5 text-xs text-bo-muted">
+                          Offert dès (€)
+                          <input
+                            name="freeFrom"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={franco == null ? "" : (franco / 100).toFixed(2)}
+                            placeholder="jamais"
+                            class="block w-20 border border-bo-border rounded px-2 py-0.5 text-sm text-bo-ink"
+                          />
+                        </label>
+                      </div>
+
+                      <table class="mt-2 w-full text-sm">
+                        <thead class="text-left text-xs text-bo-muted">
+                          <tr>
+                            <th class="py-0.5 pr-2 font-medium">De (g, inclus)</th>
+                            <th class="py-0.5 pr-2 font-medium">À (g, exclu)</th>
+                            <th class="py-0.5 pr-2 font-medium">Prix (€)</th>
+                            <th class="py-0.5"></th>
+                          </tr>
+                        </thead>
+                        <tbody class="js-lignes">
+                          {lignes.map((t) => (
+                            <tr class="js-ligne">
+                              <td class="py-0.5 pr-2">
+                                <input
+                                  name="min"
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={t.minWeightGrams}
+                                  class="w-full border border-bo-border rounded px-2 py-0.5"
+                                />
+                              </td>
+                              <td class="py-0.5 pr-2">
+                                <input
+                                  name="max"
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={t.maxWeightGrams ?? ""}
+                                  placeholder="sans limite"
+                                  class="w-full border border-bo-border rounded px-2 py-0.5"
+                                />
+                              </td>
+                              <td class="py-0.5 pr-2">
+                                <input
+                                  name="price"
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={(t.priceCents / 100).toFixed(2)}
+                                  class="w-full border border-bo-border rounded px-2 py-0.5"
+                                />
+                              </td>
+                              <td class="py-0.5 text-right">
+                                <button
+                                  type="button"
+                                  class="js-retirer-ligne rounded border border-bo-border px-1.5 py-0.5 text-xs text-bo-muted hover:border-red-300 hover:text-red-700"
+                                  title="Retirer cette tranche de la grille — elle sera archivée à l'enregistrement, et restaurable plus bas"
+                                  aria-label="Retirer cette tranche"
+                                >
+                                  ✕
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+
+                      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          class="js-ajouter-ligne rounded border border-bo-border px-2 py-1 text-xs"
+                        >
+                          + Tranche
+                        </button>
+                        {standard && transporteur && NOM_TRANSPORTEUR[transporteur] && (
+                          <button
+                            type="button"
+                            class="js-standard rounded border border-bo-border px-2 py-1 text-xs"
+                            data-transporteur={transporteur}
+                            title="Ne remplit que les bornes de poids ; les prix restent à saisir"
+                          >
+                            Reprendre les tranches {NOM_TRANSPORTEUR[transporteur]}
+                          </button>
+                        )}
+                        <button class="ml-auto rounded bg-bo-accent text-white px-3 py-1 text-xs">
+                          Enregistrer la grille
+                        </button>
+                      </div>
+                      <p class="mt-1.5 text-xs text-bo-muted">
+                        {lignes.length === 0
+                          ? "Aucune tranche enregistrée."
+                          : `${lignes.length} tranche(s) · de ${formatPrice(
+                              Math.min(...lignes.map((t) => t.priceCents)),
+                            )} à ${formatPrice(
+                              Math.max(...lignes.map((t) => t.priceCents)),
+                            )}`}
+                      </p>
+                      <p class="js-couverture mt-1 text-xs"></p>
+                      {retire(m.id, z.id) && (
+                        <p class="mt-1 text-xs text-bo-muted">
+                          Ce mode a été retiré de cette zone. Enregistrer une
+                          grille ici le remet en service ; laissez-la vide pour
+                          qu'il reste retiré.
+                        </p>
+                      )}
+                    </form>
+                  );
+                })}
+              </div>
+
+              {/* Ce que le client étranger lit à la caisse, puis dans ses
+                  courriels et sur sa facture. Son propre formulaire : rien
+                  ne s'imbrique dans la fiche du mode. */}
+              <Traductions
+                ancre={`traductions-mode-${m.id}`}
+                titre={m.kind === "pickup"
+                  ? "Traductions du nom et du texte affiché à la caisse"
+                  : "Traductions du nom et de la précision"}
+                aide="Ce que le client lit en choisissant ce mode, dans sa langue — et ce que redisent son courriel de confirmation et sa facture. Une case vide affiche le français. Les bordereaux et vos écrans gardent le nom français."
+                champs={CHAMPS_MODE}
+                elements={[elementMode(m)]}
+                disposition="langues"
+                propositions={tradMode?.id === m.id ? tradMode.etat.propositions : undefined}
+                saisies={tradMode?.id === m.id ? tradMode.etat.saisies : undefined}
+                actionEnregistrer="mode-traductions"
+                actionProposer="mode-traduire"
+                ouvert={tradMode?.id === m.id}
+                classe="bg-bo-surface"
+              />
+            </div>
+          </details>
+        );
+      })}
+    </div>
+
+    {/* Créer un mode. Il naît décoché : un mode sans tarif afficherait
+        0 € de port au client. Replié : il sert rarement. */}
+    <details class="border-t border-bo-border">
+      <summary class="cursor-pointer px-4 py-2 text-bo-accent hover:bg-bo-bg">
+        + Ajouter un mode
+      </summary>
+      <form method="POST" class="border-t border-dashed border-bo-border px-4 py-3">
+        <input type="hidden" name="_action" value="mode-creer" />
         <div class="flex flex-wrap items-end gap-3">
           <label class="block">
             <span class="text-bo-muted text-xs">Nom vu par le client</span>
             <input
               name="name"
-              value={m.name}
+              required
+              placeholder="Point relais Chronopost"
               class="mt-1 block w-52 border border-bo-border rounded px-2 py-1"
             />
           </label>
-          {m.kind !== "pickup" && (
-            <label class="block flex-1 min-w-[260px]">
-              <span class="text-bo-muted text-xs">Précision (délai…)</span>
-              <input
-                name="description"
-                value={m.description ?? ""}
-                class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
-              />
-            </label>
-          )}
-          <label class="flex items-center gap-2 pb-1.5">
-            <input type="checkbox" name="active" checked={m.active} />
-            <span>Proposé</span>
-          </label>
-          <button class="rounded bg-bo-accent text-white px-3 py-1.5">
-            Enregistrer
-          </button>
-        </div>
-
-        {/* Retrait sur place : un texte libre sur plusieurs lignes, montré
-            sous le mode à la caisse (demande de la boutique : « me laisser
-            mettre une description, pouvoir passer à la ligne »). Les
-            endroits eux-mêmes — le chalet, l'atelier — sont des lieux de
-            retrait, réglés sur leur propre écran. */}
-        {m.kind === "pickup" && (
-          <>
-            <label class="mt-3 block">
-              <span class="text-bo-muted text-xs">
-                Texte affiché à la caisse, sous « {m.name} »
-              </span>
-              <textarea
-                name="description"
-                rows="4"
-                maxlength="1000"
-                placeholder={"Votre commande vous attend sous 48 h.\nPensez à votre numéro de commande."}
-                class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
-              >{m.description ?? ""}</textarea>
-              <span class="mt-1 block text-xs text-bo-muted">
-                Passez à la ligne autant que vous voulez : la caisse garde vos
-                retours à la ligne. Où venir chercher la commande se règle
-                dans <a class="underline" href={url("/livraison/lieux")}>Lieux
-                de retrait</a> — le client choisit l'un d'eux en payant.
-              </span>
-            </label>
-            {/* L'ancien « Où retirer » : la caisse ne l'affiche plus. Gardé
-                tel quel (champ caché) pour ne rien effacer, et montré tant
-                qu'il porte un texte, pour qu'on le recopie là où il sert. */}
-            {m.pickupLocation?.trim() && (
-              <p class="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                Ancien texte, plus affiché à la caisse : « {m.pickupLocation} ».
-                Recopiez ce qui doit rester dans le texte ci-dessus ou dans un
-                lieu de retrait.
-              </p>
-            )}
-          </>
-        )}
-        <input type="hidden" name="pickupLocation" value={m.pickupLocation ?? ""} />
-
-        {/* Le transporteur se change ici : un mode préparé pour Relais Colis
-            peut finir chez Chronopost si c'est ce contrat-là qui se signe.
-            Un mode sans transporteur — un retrait sur place — n'en a pas
-            besoin, et le champ absent laisse l'API tranquille. */}
-        {m.kind !== "pickup" && (
-          <label class="mt-3 block">
-            <span class="text-bo-muted text-xs">Transporteur</span>
+          <label class="block">
+            <span class="text-bo-muted text-xs">Nature</span>
             <select
-              name="carrier"
-              class="mt-1 block w-64 border border-bo-border rounded px-2 py-1"
+              name="kind"
+              class="mt-1 block w-44 border border-bo-border rounded px-2 py-1"
             >
-              {m.kind !== "relay" && (
-                <option value="" selected={!m.carrier}>
-                  Aucun
-                </option>
-              )}
-              {transporteurs.map((t) => (
-                <option value={t.code} selected={m.carrier === t.code}>
-                  {t.nom}
+              {natures.map((n) => (
+                <option value={n.code} title={n.aide}>
+                  {n.nom}
                 </option>
               ))}
             </select>
           </label>
-        )}
-
-        {/* Votre propre remarque sur ce mode, à côté de la liste calculée
-            plus bas : le nom de votre interlocuteur, une date de rendez-vous,
-            un piège à ne pas oublier. Écrite pour vous, jamais montrée au
-            client — videz-la le jour où elle n'a plus lieu d'être. */}
+          <label class="block">
+            <span class="text-bo-muted text-xs">Transporteur</span>
+            <select
+              name="carrier"
+              class="mt-1 block w-56 border border-bo-border rounded px-2 py-1"
+            >
+              <option value="">Aucun</option>
+              {transporteurs.map((t) => (
+                <option value={t.code}>
+                  {t.nom}
+                  {t.integre ? "" : " — intégration à écrire"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="block flex-1 min-w-[200px]">
+            <span class="text-bo-muted text-xs">Précision (délai…)</span>
+            <input
+              name="description"
+              class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
+            />
+          </label>
+          <button class="rounded bg-bo-accent text-white px-3 py-1.5">
+            Ajouter
+          </button>
+        </div>
         <label class="mt-3 block">
           <span class="text-bo-muted text-xs">
             Votre note sur ce mode — jamais vue par le client
           </span>
-          <textarea
+          <input
             name="notePreparation"
-            rows="2"
-            placeholder="Devis demandé le 3 mars, relancer Mme X…"
+            placeholder="Contrat demandé, devis attendu…"
             class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
-          >{m.notePreparation ?? ""}</textarea>
+          />
         </label>
-
-        {/* L'état RÉEL, et ce qu'il faut faire pour en changer.
-
-            « Proposé » coché ne suffit pas à faire apparaître un mode sur le
-            site : sans cette liste, on coche, on ne voit rien, et on cherche
-            l'erreur ailleurs. Elle dit TOUT d'un coup — contrat, prix, carte
-            des points, case à cocher — parce que la question est « qu'est-ce
-            qu'il me reste à faire », et que n'en montrer qu'un obligeait à
-            revenir trois fois pour découvrir le suivant.
-
-            Un repli, et non une liste toujours ouverte : dépliée pour quinze
-            modes, la page ne se lirait plus. Il reste que tout est là, sur le
-            même écran, sans rien aller chercher ailleurs — et un mode coché
-            qui n'apparaît pourtant pas s'ouvre tout seul, parce que celui-là
-            est une surprise à expliquer tout de suite.
-            La liste est calculée par l'API — c'est elle qui sait quels
-            comptes transporteurs sont branchés. Si elle ne la donne pas
-            encore (API pas redémarrée), on retombe sur les raisons seules,
-            plutôt que d'afficher un écran vide. */}
-        {m.ouverture ? (
-          <details
-            class={`mt-3 rounded border px-3 py-2 text-xs ${
-              toutEstFait(m.ouverture)
-                ? "border-green-200 bg-green-50"
-                : "border-amber-200 bg-amber-50"
-            }`}
-            open={m.active && !toutEstFait(m.ouverture)}
-          >
-            <summary class="cursor-pointer">
-              <strong>
-                {toutEstFait(m.ouverture)
-                  ? "Visible sur le site : les clients peuvent le choisir."
-                  : "Pas encore visible sur le site."}
-              </strong>{" "}
-              {resumeOuverture(m.ouverture)}
-            </summary>
-            <ul class="mt-2 space-y-1.5">
-              {m.ouverture.map((e) => (
-                <li class="flex gap-2">
-                  <span
-                    class={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-semibold ${
-                      e.fait
-                        ? "bg-green-100 text-green-800"
-                        : "bg-amber-100 text-amber-900"
-                    }`}
-                  >
-                    {e.fait ? "FAIT" : "À FAIRE"}
-                  </span>
-                  <span>
-                    <strong>{e.titre}</strong> — {e.detail}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : (m.masqueRaisons ?? []).length > 0 ? (
-          <div class="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs">
+        <p class="mt-2 text-xs text-bo-muted">
+          La nature (adresse, point relais ou rien) ne se change plus ensuite ;
+          un point relais demande un transporteur.
+        </p>
+        <details class="mt-1 text-xs text-bo-muted">
+          <summary class="cursor-pointer text-bo-accent">En savoir plus</summary>
+          <div class="mt-1 space-y-1.5">
             <p>
-              <strong>Pas visible sur le site.</strong> Il manque :
+              Un <strong>point relais</strong> demande un transporteur : c'est
+              lui qui fournit la liste des points où le client choisit. Les
+              transporteurs marqués « intégration à écrire » peuvent être
+              préparés dès maintenant (tarifs, zones), mais leur mode restera
+              masqué du site tant que la recherche de points n'existe pas —
+              proposer un point relais qu'on ne sait pas transmettre
+              reviendrait à vendre une livraison impossible.
             </p>
-            <ul class="mt-1 list-disc space-y-0.5 pl-4">
-              {(m.masqueRaisons ?? []).map((r) => (
-                <li>{r}</li>
-              ))}
-            </ul>
+            <p>
+              La <strong>nature</strong> se choisit ici une fois pour toutes :
+              elle décide de ce qu'on demande au client — une adresse, un point
+              relais, ou rien. La changer ensuite laisserait des commandes avec
+              une adresse et sans point de retrait ; en cas d'erreur, créez
+              l'autre mode et archivez celui-ci, rien n'est perdu.
+            </p>
+            <p>
+              Pour un <strong>marché de Noël</strong>, pas besoin d'un mode à
+              part : ajoutez le chalet dans
+              <a class="underline" href={url("/livraison/lieux")}>Lieux de retrait</a>,
+              avec son adresse et ses horaires. « Retrait sur place » le
+              propose alors au moment de payer, à côté des autres lieux actifs.
+              Sans aucun lieu actif, le retrait ne s'affiche pas à la caisse.
+            </p>
           </div>
-        ) : (
-          <p class="mt-3 text-xs text-green-700">
-            Visible sur le site : les clients peuvent le choisir.
-          </p>
-        )}
-        <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-bo-muted">
-          <span>
-            {libelleNature(m.kind)} · identifiant <code>{m.slug}</code>
-            {m.carrier
-              ? ` · ${NOM_TRANSPORTEUR[m.carrier] ?? m.carrier}`
-              : ""}
-          </span>
-          {/* Son propre champ, et non `_action` : le formulaire en porte
-              déjà un, caché, et c'est le premier envoyé qui compte. */}
-          <input type="hidden" name="libelle" value={m.name} />
-          <input type="hidden" name="archived" value="true" />
-          <button
-            type="submit"
-            name="archiver"
-            value="1"
-            formnovalidate
-            data-archiver={messageArchivage(m)}
-            class="ml-auto rounded border border-bo-border px-2 py-1 hover:border-bo-accent hover:text-bo-accent"
-          >
-            Archiver
-          </button>
-        </p>
+        </details>
       </form>
-
-      {/* L'ordre des modes, dans son propre formulaire : imbriquer deux
-          formulaires est interdit, et l'ordre n'a rien à voir avec le reste
-          de la fiche — le déplacer ne doit pas enregistrer une saisie en
-          cours par surprise. */}
-      <form method="POST" class="-mt-1 flex items-center gap-2 px-4 text-xs text-bo-muted">
-        <input type="hidden" name="_action" value="mode-ordre" />
-        <input type="hidden" name="id" value={m.id} />
-        <input type="hidden" name="libelle" value={m.name} />
-        {ordreModes.map((id) => (
-          <input type="hidden" name="ordre" value={id} />
-        ))}
-        <span>Ordre d'affichage chez le client :</span>
-        <button
-          name="sens"
-          value="haut"
-          disabled={ordreModes[0] === m.id}
-          class="rounded border border-bo-border px-2 py-0.5 hover:border-bo-accent hover:text-bo-accent disabled:opacity-40"
-          aria-label={`Remonter ${m.name}`}
-        >
-          ↑ Monter
-        </button>
-        <button
-          name="sens"
-          value="bas"
-          disabled={ordreModes[ordreModes.length - 1] === m.id}
-          class="rounded border border-bo-border px-2 py-0.5 hover:border-bo-accent hover:text-bo-accent disabled:opacity-40"
-          aria-label={`Descendre ${m.name}`}
-        >
-          ↓ Descendre
-        </button>
-      </form>
-
-      {/* Ce que le client étranger lit à la caisse, puis dans ses courriels
-          et sur sa facture. Son propre formulaire, comme l'ordre : rien ne
-          s'imbrique dans la fiche du mode. */}
-      <Traductions
-        ancre={`traductions-mode-${m.id}`}
-        titre={m.kind === "pickup"
-          ? "Traductions du nom et du texte affiché à la caisse"
-          : "Traductions du nom et de la précision"}
-        aide="Ce que le client lit en choisissant ce mode, dans sa langue — et ce que redisent son courriel de confirmation et sa facture. Une case vide affiche le français. Les bordereaux et vos écrans gardent le nom français."
-        champs={CHAMPS_MODE}
-        elements={[elementMode(m)]}
-        disposition="langues"
-        propositions={tradMode?.id === m.id ? tradMode.etat.propositions : undefined}
-        saisies={tradMode?.id === m.id ? tradMode.etat.saisies : undefined}
-        actionEnregistrer="mode-traductions"
-        actionProposer="mode-traduire"
-        ouvert={tradMode?.id === m.id}
-        classe="ml-4 bg-bo-surface"
-      />
-      </Fragment>
-    ))}
-
-    {/* ---------------------------------------------------------------- */}
-    {/* Les modes archivés                                                */}
-    {/* ---------------------------------------------------------------- */}
-    {modesArchives.length > 0 && (
-      <div class="pt-2">
-        <h4 class="mb-1 text-sm font-semibold">Modes archivés</h4>
-        <p class="mb-2 max-w-3xl text-xs text-bo-muted">
-          Retirés du tunnel de commande et de la liste ci-dessus. Leur grille
-          tarifaire est gardée entière, et les commandes parties avec eux
-          continuent de les nommer. « Restaurer » rend le mode et sa grille ;
-          il revient décoché. « Supprimer définitivement » l'efface pour de
-          bon, avec sa grille, s'il n'a servi à aucune commande.
-        </p>
-        <div class="space-y-2 opacity-70">
-          {modesArchives.map((m) => (
-            <form
-              id={`mode-${m.id}`}
-              method="POST"
-              class="flex flex-wrap items-center gap-4 rounded-lg border border-bo-border bg-bo-surface p-3 text-sm"
-            >
-              <input type="hidden" name="_action" value="mode-archiver" />
-              <input type="hidden" name="id" value={m.id} />
-              <input type="hidden" name="libelle" value={m.name} />
-              <input type="hidden" name="archived" value="false" />
-              <div class="min-w-48 flex-1">
-                <p class="font-medium">{m.name}</p>
-                <p class="text-xs text-bo-muted">
-                  {libelleNature(m.kind)} · identifiant{" "}
-                  <code>{m.slug}</code>
-                  {m.carrier
-                    ? ` · ${NOM_TRANSPORTEUR[m.carrier] ?? m.carrier}`
-                    : ""}
-                </p>
-              </div>
-              <button
-                type="submit"
-                name="archiver"
-                value="1"
-                formnovalidate
-                class="text-sm text-bo-accent hover:underline"
-              >
-                Restaurer
-              </button>
-              <button
-                type="submit"
-                name="supprimer"
-                value="mode"
-                formnovalidate
-                data-supprimer={`Supprimer définitivement « ${m.name} » ? C'est sans retour.`}
-                class="text-sm text-red-700 hover:underline"
-              >
-                Supprimer définitivement
-              </button>
-            </form>
-          ))}
-        </div>
-      </div>
-    )}
-
-    {/* Créer un mode. Il naît décoché : un mode sans tarif afficherait
-        0 € de port au client. */}
-    <form
-      method="POST"
-      class="bg-bo-surface border border-dashed border-bo-border rounded-lg p-4 text-sm"
-    >
-      <input type="hidden" name="_action" value="mode-creer" />
-      <p class="mb-3 font-medium">Ajouter un mode</p>
-      <div class="flex flex-wrap items-end gap-3">
-        <label class="block">
-          <span class="text-bo-muted text-xs">Nom vu par le client</span>
-          <input
-            name="name"
-            required
-            placeholder="Point relais Chronopost"
-            class="mt-1 block w-52 border border-bo-border rounded px-2 py-1"
-          />
-        </label>
-        <label class="block">
-          <span class="text-bo-muted text-xs">Nature</span>
-          <select
-            name="kind"
-            class="mt-1 block w-44 border border-bo-border rounded px-2 py-1"
-          >
-            {natures.map((n) => (
-              <option value={n.code} title={n.aide}>
-                {n.nom}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label class="block">
-          <span class="text-bo-muted text-xs">Transporteur</span>
-          <select
-            name="carrier"
-            class="mt-1 block w-56 border border-bo-border rounded px-2 py-1"
-          >
-            <option value="">Aucun</option>
-            {transporteurs.map((t) => (
-              <option value={t.code}>
-                {t.nom}
-                {t.integre ? "" : " — intégration à écrire"}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label class="block flex-1 min-w-[220px]">
-          <span class="text-bo-muted text-xs">Précision (délai…)</span>
-          <input
-            name="description"
-            class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
-          />
-        </label>
-        <button class="rounded bg-bo-accent text-white px-3 py-1.5">
-          Ajouter
-        </button>
-      </div>
-      <label class="mt-3 block">
-        <span class="text-bo-muted text-xs">
-          Votre note sur ce mode — jamais vue par le client
-        </span>
-        <input
-          name="notePreparation"
-          placeholder="Contrat demandé, devis attendu…"
-          class="mt-1 block w-full border border-bo-border rounded px-2 py-1"
-        />
-      </label>
-      <p class="mt-2 text-xs text-bo-muted">
-        Un <strong>point relais</strong> demande un transporteur : c'est lui
-        qui fournit la liste des points où le client choisit. Les
-        transporteurs marqués « intégration à écrire » peuvent être préparés
-        dès maintenant (tarifs, zones), mais leur mode restera masqué du site
-        tant que la recherche de points n'existe pas — proposer un point
-        relais qu'on ne sait pas transmettre reviendrait à vendre une
-        livraison impossible.
-      </p>
-      <p class="mt-2 text-xs text-bo-muted">
-        La <strong>nature</strong> se choisit ici une fois pour toutes : elle
-        décide de ce qu'on demande au client — une adresse, un point relais,
-        ou rien. La changer ensuite laisserait des commandes avec une adresse
-        et sans point de retrait ; en cas d'erreur, créez l'autre mode et
-        archivez celui-ci, rien n'est perdu.
-      </p>
-      <p class="mt-2 text-xs text-bo-muted">
-        Pour un <strong>marché de Noël</strong>, pas besoin d'un mode à part :
-        ajoutez le chalet dans
-        <a class="underline" href={url("/livraison/lieux")}>Lieux de retrait</a>,
-        avec son adresse et ses horaires. « Retrait sur place » le propose
-        alors au moment de payer, à côté des autres lieux actifs. Sans aucun
-        lieu actif, le retrait ne s'affiche pas à la caisse.
-      </p>
-    </form>
+    </details>
   </section>
-
-  {/* ------------------------------------------------------------------ */}
-  {/* Grilles tarifaires                                                  */}
-  {/* ------------------------------------------------------------------ */}
-  <h3 class="font-semibold mb-1">Tarifs par poids</h3>
-  <p class="mb-2 text-sm text-bo-muted max-w-3xl">
-    Pour chaque mode et chaque zone, une grille : « de tel poids à tel poids,
-    tel prix ». Le poids du colis est calculé à partir du poids des affiches
-    (<a class="underline" href={url("/collections")}>collections</a> et fiches
-    produit) et de celui des
-    <a class="underline" href={url("/cadres")}> cadres</a>.
-  </p>
-  <p class="mb-2 text-sm text-bo-muted max-w-3xl">
-    La borne haute est <strong>exclue</strong> : une tranche « 0 → 250 » couvre
-    jusqu'à 249 g, et la suivante commence à 250. Laissez la borne haute vide
-    pour « sans limite ». <strong>Un poids qu'aucune tranche ne couvre fait
-    disparaître le mode</strong> du tunnel de commande — la note sous chaque
-    grille dit ce qui est couvert.
-  </p>
-  <p class="mb-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm max-w-3xl">
-    <strong>Les prix ne sont jamais devinés.</strong> Ni Colissimo ni Mondial
-    Relay ne publient de tarifs interrogeables : les boutons « Reprendre les
-    tranches… » ne remplissent que les <strong>bornes de poids</strong>
-    habituelles du transporteur, pour éviter de les retaper. Les
-    <strong>prix</strong>, eux, se recopient depuis votre grille contractuelle.
-  </p>
-  {erreurStandard && (
-    <p class="mb-4 text-sm text-bo-muted max-w-3xl">
-      Bornes habituelles indisponibles : {erreurStandard} Les tranches restent
-      saisissables à la main.
-    </p>
-  )}
-
-  <section class="mb-8 space-y-6">
-    {cat.zones.map((z) => (
-      <div class="bg-bo-surface border border-bo-border rounded-lg overflow-hidden">
-        <div class="bg-bo-bg px-4 py-2 text-sm font-medium">{z.name}</div>
-        <div class="divide-y divide-bo-border">
-          {modesActifs.map((m) => {
-            const lignes = grille(m.id, z.id);
-            const franco = lignes[0]?.freeFromCents ?? null;
-            const transporteur = m.carrier ?? "";
-            return (
-              <form method="POST" class="js-grille p-4 text-sm">
-                <input type="hidden" name="methodId" value={m.id} />
-                <input type="hidden" name="zoneId" value={z.id} />
-
-                <div class="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <span class="font-medium">{m.name}</span>
-                    <span class="ml-2 text-xs text-bo-muted">
-                      {libelleNature(m.kind)}
-                      {m.carrier ? ` · ${NOM_TRANSPORTEUR[m.carrier] ?? m.carrier}` : ""}
-                      {!m.active && " · mode désactivé partout"}
-                    </span>
-                  </div>
-                  <label class="block">
-                    <span class="text-bo-muted text-xs">
-                      Offert à partir de (€)
-                    </span>
-                    <input
-                      name="freeFrom"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={franco == null ? "" : (franco / 100).toFixed(2)}
-                      placeholder="jamais"
-                      class="mt-1 block w-32 border border-bo-border rounded px-2 py-1"
-                    />
-                  </label>
-                </div>
-
-                <table class="mt-3 w-full text-sm">
-                  <thead class="text-left text-bo-muted">
-                    <tr>
-                      <th class="w-36 px-3 py-1 font-medium">De (g, inclus)</th>
-                      <th class="w-36 px-3 py-1 font-medium">À (g, exclu)</th>
-                      <th class="w-32 px-3 py-1 font-medium">Prix (€)</th>
-                      <th class="px-3 py-1"></th>
-                    </tr>
-                  </thead>
-                  <tbody class="js-lignes">
-                    {lignes.map((t) => (
-                      <tr class="js-ligne">
-                        <td class="px-3 py-1">
-                          <input
-                            name="min"
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={t.minWeightGrams}
-                            class="w-28 border border-bo-border rounded px-2 py-1"
-                          />
-                        </td>
-                        <td class="px-3 py-1">
-                          <input
-                            name="max"
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={t.maxWeightGrams ?? ""}
-                            placeholder="sans limite"
-                            class="w-28 border border-bo-border rounded px-2 py-1"
-                          />
-                        </td>
-                        <td class="px-3 py-1">
-                          <input
-                            name="price"
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={(t.priceCents / 100).toFixed(2)}
-                            class="w-24 border border-bo-border rounded px-2 py-1"
-                          />
-                        </td>
-                        <td class="px-3 py-1 text-right">
-                          <button
-                            type="button"
-                            class="js-retirer-ligne rounded border border-bo-border px-2 py-1 text-xs text-bo-muted hover:border-red-300 hover:text-red-700"
-                            title="Retirer cette tranche de la grille — elle sera archivée à l'enregistrement, et restaurable plus bas"
-                            aria-label="Retirer cette tranche"
-                          >
-                            ✕
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                <div class="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    class="js-ajouter-ligne rounded border border-bo-border px-3 py-1.5 text-xs"
-                  >
-                    + Ajouter une tranche
-                  </button>
-                  {standard && transporteur && NOM_TRANSPORTEUR[transporteur] && (
-                    <button
-                      type="button"
-                      class="js-standard rounded border border-bo-border px-3 py-1.5 text-xs"
-                      data-transporteur={transporteur}
-                      title="Ne remplit que les bornes de poids ; les prix restent à saisir"
-                    >
-                      Reprendre les tranches {NOM_TRANSPORTEUR[transporteur]}
-                    </button>
-                  )}
-                  <button class="rounded bg-bo-accent text-white px-3 py-1.5">
-                    Enregistrer la grille
-                  </button>
-                  <span class="text-xs text-bo-muted">
-                    {lignes.length === 0
-                      ? "aucune tranche enregistrée"
-                      : `${lignes.length} tranche(s) · de ${formatPrice(
-                          Math.min(...lignes.map((t) => t.priceCents)),
-                        )} à ${formatPrice(
-                          Math.max(...lignes.map((t) => t.priceCents)),
-                        )}`}
-                  </span>
-                </div>
-
-                <p class="js-couverture mt-2 text-xs"></p>
-                {retire(m.id, z.id) && (
-                  <p class="mt-1 text-xs text-bo-muted">
-                    Ce mode a été retiré de cette zone. Enregistrer une grille
-                    ici le remet en service ; laissez-la vide pour qu'il reste
-                    retiré.
-                  </p>
-                )}
-              </form>
-            );
-          })}
-        </div>
-      </div>
-    ))}
-  </section>
-
-  {/* ------------------------------------------------------------------ */}
-  {/* Les tranches archivées                                              */}
-  {/* ------------------------------------------------------------------ */}
-  {tarifsArchives.length > 0 && (
-    <section class="mb-8">
-      <h3 class="mb-1 font-semibold">Tranches archivées</h3>
-      <p class="mb-3 max-w-3xl text-sm text-bo-muted">
-        Les tranches retirées d'une grille ne sont pas effacées : elles
-        attendent ici, avec leur prix. « Restaurer » remet la tranche dans sa
-        grille — refusé si une autre tranche a repris la même borne de poids
-        depuis, car deux prix pour un même colis ne se départagent pas.
-        « Supprimer définitivement » l'efface pour de bon : les commandes ont
-        figé leur port, aucune ne la cite.
-      </p>
-      <div class="space-y-2 opacity-70">
-        {tarifsArchives.map((t) => (
-          <form
-            method="POST"
-            class="flex flex-wrap items-center gap-4 rounded-lg border border-bo-border bg-bo-surface p-3 text-sm"
-          >
-            <input type="hidden" name="_action" value="tarif-restaurer" />
-            <input type="hidden" name="id" value={t.id} />
-            <input
-              type="hidden"
-              name="libelle"
-              value={`${nomMode(t.methodId)} · ${nomZone(t.zoneId)} · ${bornes(t.minWeightGrams, t.maxWeightGrams)}`}
-            />
-            <div class="min-w-56 flex-1">
-              <p class="font-medium">
-                {nomMode(t.methodId)} · {nomZone(t.zoneId)}
-              </p>
-              <p class="text-xs text-bo-muted">
-                {bornes(t.minWeightGrams, t.maxWeightGrams)} ·{" "}
-                {formatPrice(t.priceCents)}
-                {t.freeFromCents != null
-                  ? ` · offert à partir de ${formatPrice(t.freeFromCents)}`
-                  : ""}
-              </p>
-            </div>
-            <button class="text-sm text-bo-accent hover:underline">
-              Restaurer
-            </button>
-            <button
-              type="submit"
-              name="supprimer"
-              value="tarif"
-              data-supprimer={`Supprimer définitivement « ${nomMode(t.methodId)} · ${nomZone(t.zoneId)} · ${bornes(t.minWeightGrams, t.maxWeightGrams)} » ? C'est sans retour.`}
-              class="text-sm text-red-700 hover:underline"
-            >
-              Supprimer définitivement
-            </button>
-          </form>
-        ))}
-      </div>
-    </section>
-  )}
 
   {/* ------------------------------------------------------------------ */}
   {/* Zones                                                               */}
   {/* ------------------------------------------------------------------ */}
-  <h3 class="font-semibold mb-1">Zones</h3>
-  <p class="mb-3 text-sm text-bo-muted max-w-3xl">
-    Les pays qui partagent les mêmes tarifs, en codes à deux lettres (FR, BE,
-    CH…). Une zone <strong>sans aucun pays</strong> est la zone de repli :
-    elle prend tous les pays que les autres ne citent pas — sans elle, un
-    client d'un pays oublié ne pourrait pas commander.
-  </p>
-  <section class="space-y-3">
-    {cat.zones.map((z) => (
-      <form
-        id={`zone-${z.id}`}
-        method="POST"
-        class="bg-bo-surface border border-bo-border rounded-lg p-4 text-sm"
-      >
-        <input type="hidden" name="_action" value="zone" />
-        <input type="hidden" name="id" value={z.id} />
-        <div class="flex flex-wrap items-end gap-3">
-          <label class="block">
-            <span class="text-bo-muted text-xs">Nom</span>
+  <section id="zones" class="mb-6 rounded-lg border border-bo-border bg-bo-surface text-sm">
+    <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-bo-border px-4 py-2.5">
+      <h3 class="font-semibold">Zones</h3>
+      <span class="text-xs text-bo-muted">
+        Pays en codes à deux lettres (FR, BE, CH…) ; une zone sans pays prend
+        tous les autres.
+      </span>
+      <details class="w-full text-xs text-bo-muted">
+        <summary class="cursor-pointer text-bo-accent">En savoir plus</summary>
+        <p class="mt-1">
+          Les pays qui partagent les mêmes tarifs. Une zone
+          <strong>sans aucun pays</strong> est la zone de repli : elle prend
+          tous les pays que les autres ne citent pas — sans elle, un client
+          d'un pays oublié ne pourrait pas commander.
+        </p>
+      </details>
+    </header>
+    <div class="divide-y divide-bo-border">
+      {cat.zones.map((z) => (
+        <form
+          id={`zone-${z.id}`}
+          method="POST"
+          class="flex flex-wrap items-center gap-3 px-4 py-2"
+        >
+          <input type="hidden" name="_action" value="zone" />
+          <input type="hidden" name="id" value={z.id} />
+          <label class="flex items-center gap-2">
+            <span class="sr-only">Nom</span>
             <input
               name="name"
               value={z.name}
-              class="mt-1 block w-44 border border-bo-border rounded px-2 py-1"
+              aria-label="Nom de la zone"
+              class="block w-44 border border-bo-border rounded px-2 py-1 font-medium"
             />
           </label>
-          <label class="block flex-1 min-w-[300px]">
-            <span class="text-bo-muted text-xs">
+          <label class="flex flex-1 min-w-[260px] items-center gap-2">
+            <span class="shrink-0 text-xs text-bo-muted">
               Pays ({(z.countries ?? []).length})
             </span>
             <input
               name="countries"
               value={(z.countries ?? []).join(", ")}
               placeholder="vide = zone de repli"
-              class="mt-1 block w-full border border-bo-border rounded px-2 py-1 font-mono text-xs"
+              class="block w-full border border-bo-border rounded px-2 py-1 font-mono text-xs"
             />
           </label>
-          <button class="rounded bg-bo-accent text-white px-3 py-1.5">
+          <button class="rounded bg-bo-accent text-white px-3 py-1">
             Enregistrer
           </button>
-        </div>
-      </form>
-    ))}
+        </form>
+      ))}
+    </div>
   </section>
 
-  <script is:inline define:vars={{ STANDARD: standard }}>
+  {/* ------------------------------------------------------------------ */}
+  {/* Archives : modes et tranches retirés, repliés                       */}
+  {/* ------------------------------------------------------------------ */}
+  {(modesArchives.length > 0 || tarifsArchives.length > 0) && (
+    <details id="archives" class="mb-6 rounded-lg border border-bo-border bg-bo-surface text-sm">
+      <summary class="cursor-pointer px-4 py-2.5">
+        <span class="font-semibold">Archives</span>
+        <span class="ml-2 text-xs text-bo-muted">
+          {modesArchives.length} mode(s), {tarifsArchives.length} tranche(s) —
+          restaurables ; rien n'y est facturé
+        </span>
+      </summary>
+      <div class="space-y-4 border-t border-bo-border px-4 py-3">
+        {modesArchives.length > 0 && (
+          <div>
+            <h4 class="mb-1 text-sm font-semibold">Modes archivés</h4>
+            <p class="mb-2 text-xs text-bo-muted">
+              Gardés avec leur grille ; « Restaurer » les rend décochés.
+              « Supprimer définitivement » n'est possible que pour un mode
+              qui n'a servi à aucune commande.
+            </p>
+            <div class="divide-y divide-bo-border rounded border border-bo-border opacity-80">
+              {modesArchives.map((m) => (
+                <form
+                  id={`mode-${m.id}`}
+                  method="POST"
+                  class="flex flex-wrap items-center gap-4 px-3 py-1.5"
+                >
+                  <input type="hidden" name="_action" value="mode-archiver" />
+                  <input type="hidden" name="id" value={m.id} />
+                  <input type="hidden" name="libelle" value={m.name} />
+                  <input type="hidden" name="archived" value="false" />
+                  <div class="min-w-48 flex-1">
+                    <span class="font-medium">{m.name}</span>
+                    <span class="ml-2 text-xs text-bo-muted">
+                      {libelleNature(m.kind)} · identifiant{" "}
+                      <code>{m.slug}</code>
+                      {m.carrier
+                        ? ` · ${NOM_TRANSPORTEUR[m.carrier] ?? m.carrier}`
+                        : ""}
+                    </span>
+                  </div>
+                  <button
+                    type="submit"
+                    name="archiver"
+                    value="1"
+                    formnovalidate
+                    class="text-sm text-bo-accent hover:underline"
+                  >
+                    Restaurer
+                  </button>
+                  <button
+                    type="submit"
+                    name="supprimer"
+                    value="mode"
+                    formnovalidate
+                    data-supprimer={`Supprimer définitivement « ${m.name} » ? C'est sans retour.`}
+                    class="text-sm text-red-700 hover:underline"
+                  >
+                    Supprimer définitivement
+                  </button>
+                </form>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tarifsArchives.length > 0 && (
+          <div>
+            <h4 class="mb-1 text-sm font-semibold">Tranches archivées</h4>
+            <p class="mb-2 text-xs text-bo-muted">
+              Retirées d'une grille, gardées avec leur prix. « Restaurer » est
+              refusé si une autre tranche a repris la même borne depuis.
+            </p>
+            <div class="divide-y divide-bo-border rounded border border-bo-border opacity-80">
+              {tarifsArchives.map((t) => (
+                <form
+                  method="POST"
+                  class="flex flex-wrap items-center gap-4 px-3 py-1.5"
+                >
+                  <input type="hidden" name="_action" value="tarif-restaurer" />
+                  <input type="hidden" name="id" value={t.id} />
+                  <input
+                    type="hidden"
+                    name="libelle"
+                    value={`${nomMode(t.methodId)} · ${nomZone(t.zoneId)} · ${bornes(t.minWeightGrams, t.maxWeightGrams)}`}
+                  />
+                  <div class="min-w-56 flex-1">
+                    <span class="font-medium">
+                      {nomMode(t.methodId)} · {nomZone(t.zoneId)}
+                    </span>
+                    <span class="ml-2 text-xs text-bo-muted">
+                      {bornes(t.minWeightGrams, t.maxWeightGrams)} ·{" "}
+                      {formatPrice(t.priceCents)}
+                      {t.freeFromCents != null
+                        ? ` · offert à partir de ${formatPrice(t.freeFromCents)}`
+                        : ""}
+                    </span>
+                  </div>
+                  <button class="text-sm text-bo-accent hover:underline">
+                    Restaurer
+                  </button>
+                  <button
+                    type="submit"
+                    name="supprimer"
+                    value="tarif"
+                    data-supprimer={`Supprimer définitivement « ${nomMode(t.methodId)} · ${nomZone(t.zoneId)} · ${bornes(t.minWeightGrams, t.maxWeightGrams)} » ? C'est sans retour.`}
+                    class="text-sm text-red-700 hover:underline"
+                  >
+                    Supprimer définitivement
+                  </button>
+                </form>
+              ))}
+            </div>
+            <details class="mt-1 text-xs text-bo-muted">
+              <summary class="cursor-pointer text-bo-accent">En savoir plus</summary>
+              <p class="mt-1">
+                Les tranches retirées d'une grille ne sont pas effacées : elles
+                attendent ici, avec leur prix. « Restaurer » remet la tranche
+                dans sa grille — refusé si une autre tranche a repris la même
+                borne de poids depuis, car deux prix pour un même colis ne se
+                départagent pas. « Supprimer définitivement » l'efface pour de
+                bon : les commandes ont figé leur port, aucune ne la cite.
+              </p>
+            </details>
+          </div>
+        )}
+      </div>
+    </details>
+  )}
+
+  <script
+    is:inline
+    define:vars={{
+      STANDARD: standard,
+      CIBLE: modeOuvert == null ? null : `fiche-mode-${modeOuvert}`,
+    }}
+  >
     // Une grille se compose à l'écran : on ajoute et on retire des lignes, et
     // la note de couverture dit tout de suite ce qui restera sans mode de
     // livraison. Le tout part en un seul POST — la grille entière remplace
@@ -1112,11 +1269,13 @@ const ordreModes = modesActifs.map((m) => m.id);
         : `${g} g`;
     }
 
+    // 01/12 : mêmes cases que les lignes de la grille, resserrées (Alexandra :
+    // « C le bordel, essaie de me condenser ça »).
     const LIGNE = `
-      <td class="px-3 py-1"><input name="min" type="number" min="0" step="1" value="" class="w-28 border border-bo-border rounded px-2 py-1" /></td>
-      <td class="px-3 py-1"><input name="max" type="number" min="0" step="1" value="" placeholder="sans limite" class="w-28 border border-bo-border rounded px-2 py-1" /></td>
-      <td class="px-3 py-1"><input name="price" type="number" min="0" step="0.01" value="" class="w-24 border border-bo-border rounded px-2 py-1" /></td>
-      <td class="px-3 py-1 text-right"><button type="button" class="js-retirer-ligne rounded border border-bo-border px-2 py-1 text-xs text-bo-muted hover:border-red-300 hover:text-red-700" title="Retirer cette tranche de la grille — elle sera archivée à l'enregistrement, et restaurable plus bas" aria-label="Retirer cette tranche">✕</button></td>`;
+      <td class="py-0.5 pr-2"><input name="min" type="number" min="0" step="1" value="" class="w-full border border-bo-border rounded px-2 py-0.5" /></td>
+      <td class="py-0.5 pr-2"><input name="max" type="number" min="0" step="1" value="" placeholder="sans limite" class="w-full border border-bo-border rounded px-2 py-0.5" /></td>
+      <td class="py-0.5 pr-2"><input name="price" type="number" min="0" step="0.01" value="" class="w-full border border-bo-border rounded px-2 py-0.5" /></td>
+      <td class="py-0.5 text-right"><button type="button" class="js-retirer-ligne rounded border border-bo-border px-1.5 py-0.5 text-xs text-bo-muted hover:border-red-300 hover:text-red-700" title="Retirer cette tranche de la grille — elle sera archivée à l'enregistrement, et restaurable plus bas" aria-label="Retirer cette tranche">✕</button></td>`;
 
     for (const form of document.querySelectorAll("form.js-grille")) {
       const corps = form.querySelector(".js-lignes");
@@ -1248,6 +1407,13 @@ const ordreModes = modesActifs.map((m) => m.id);
         if (!confirm(bouton.getAttribute("data-archiver"))) e.preventDefault();
       });
     }
+    // 01/12 : après un envoi qui touchait un mode, la page redescend à sa
+    // fiche, rouverte — sauf si l'adresse vise déjà un autre endroit (un
+    // résultat de recherche). Alexandra : « C le bordel, essaie de me
+    // condenser ça » — les modes sont désormais repliés.
+    if (CIBLE && !location.hash)
+      document.getElementById(CIBLE)?.scrollIntoView({ block: "start" });
+
     // Supprimer définitivement un mode ou une tranche archivés : sans retour,
     // donc demandé une dernière fois.
     for (const bouton of document.querySelectorAll("[data-supprimer]")) {
