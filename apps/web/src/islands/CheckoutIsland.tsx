@@ -13,6 +13,7 @@ import {
   createSignal,
   createEffect,
   onMount,
+  onCleanup,
   untrack,
   Show,
   For,
@@ -129,6 +130,11 @@ import {
   type SuggestionAdresse,
 } from "../lib/api.ts";
 import CarteRelais from "./CarteRelais.tsx";
+import {
+  brancherSuggestionsAdresse,
+  creerChercheur,
+  paysAvecSuggestions,
+} from "../lib/saisie-adresse.ts";
 import { apercuAbsolu, urlApercu } from "../lib/ia.ts";
 // « catalogue » est déjà, ici, celui de la livraison.
 import {
@@ -948,9 +954,18 @@ export default function CheckoutIsland(props: {
   const [suggestions, setSuggestions] = createSignal<SuggestionAdresse[]>([]);
   const [suggestionActive, setSuggestionActive] = createSignal(-1);
   /** La base ne couvre que la France (Monaco et outre-mer compris). */
-  const adressesConnues = () => pays() === "FR" || pays() === "MC";
-  let minuterieSuggestions: ReturnType<typeof setTimeout> | undefined;
-  let derniereSuggestion = 0;
+  const adressesConnues = () => paysAvecSuggestions(pays());
+  // Le rythme des suggestions (délai, requête annulée si l'on retape) est
+  // partagé avec la ligne « Adresse » de la livraison (01/12, Alexandra :
+  // « normaliser les adresses des gens quand ils la tapent ») : saisie-adresse.ts.
+  const chercheurRelais = creerChercheur({
+    surResultat: (_etat, liste) => {
+      // Service indisponible ou rien trouvé : le champ reste un simple code postal.
+      setSuggestions(liste);
+      setSuggestionActive(-1);
+    },
+  });
+  onCleanup(() => chercheurRelais.annuler());
 
   /**
    * « Me localiser » : la position du téléphone ou de l'ordinateur sert de
@@ -968,7 +983,7 @@ export default function CheckoutIsland(props: {
   function meLocaliser() {
     if (!localisable() || localisation() === "en_cours") return;
     setLocalisation("en_cours");
-    clearTimeout(minuterieSuggestions);
+    chercheurRelais.annuler();
     setSuggestions([]);
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
@@ -999,30 +1014,18 @@ export default function CheckoutIsland(props: {
     setLocalisation("repos");
     // L'adresse choisie ne vaut plus dès qu'on retouche le texte.
     setDepartRelais(null);
-    clearTimeout(minuterieSuggestions);
-    if (!adressesConnues() || v.trim().length < 3) {
+    if (!adressesConnues()) {
+      chercheurRelais.annuler();
       setSuggestions([]);
       return;
     }
     // Un quart de seconde après la dernière touche : assez pour ne pas
     // interroger la base à chaque lettre, assez peu pour paraître immédiat.
-    minuterieSuggestions = setTimeout(async () => {
-      const numero = ++derniereSuggestion;
-      try {
-        const liste = await browserApi.suggestionsAdresse(v);
-        if (numero !== derniereSuggestion) return;
-        setSuggestions(liste);
-        setSuggestionActive(-1);
-      } catch {
-        // Service indisponible : le champ reste un simple code postal.
-        setSuggestions([]);
-      }
-    }, 250);
+    chercheurRelais.saisir(v);
   }
 
   function choisirSuggestion(s: SuggestionAdresse) {
-    clearTimeout(minuterieSuggestions);
-    derniereSuggestion++;
+    chercheurRelais.annuler();
     setSuggestions([]);
     setCpRecherche(s.label);
     setDepartRelais({
@@ -1059,7 +1062,7 @@ export default function CheckoutIsland(props: {
     e?.preventDefault();
     const saisie = cpRecherche().trim();
     if (!saisie) return;
-    clearTimeout(minuterieSuggestions);
+    chercheurRelais.annuler();
     setSuggestions([]);
     const numero = ++derniereRecherche;
     setRelaisEtat("recherche");
@@ -2378,20 +2381,56 @@ export default function CheckoutIsland(props: {
                       </div>
                     </div>
                   </Show>
-                  <label class="block">
-                    <span class="text-sm font-medium">
-                      {tr("livraison.adresse")}
-                    </span>
-                    <input
-                      type="text"
-                      value={adresse().line1}
-                      onInput={(e) =>
-                        setAdresse({ ...adresse(), line1: e.currentTarget.value })
-                      }
-                      class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
-                      placeholder={tr("livraison.adresse_exemple")}
-                    />
-                  </label>
+                  {/* Les adresses proposées pendant la frappe (01/12,
+                      Alexandra : « ils mettent leur numéro + rue et ça lui
+                      propose le reste et penser que parfois ça peut ne pas
+                      matcher ») : en France et à Monaco, choisir écrit la rue
+                      normalisée, le code postal et la ville ; sans choix, la
+                      saisie libre vaut comme avant (saisie-adresse.ts). */}
+                  <div class="relative">
+                    <label class="block">
+                      <span class="text-sm font-medium">
+                        {tr("livraison.adresse")}
+                      </span>
+                      <input
+                        type="text"
+                        value={adresse().line1}
+                        onInput={(e) =>
+                          setAdresse({ ...adresse(), line1: e.currentTarget.value })
+                        }
+                        ref={(champ) => {
+                          const conteneur = champ.parentElement?.parentElement;
+                          if (!conteneur) return;
+                          const s = brancherSuggestionsAdresse(champ, {
+                            conteneur,
+                            pays,
+                            // La ligne 2 (complément) et le téléphone restent
+                            // tels quels ; une commune seule laisse la rue tapée.
+                            appliquer: (c) =>
+                              setAdresse({
+                                ...adresse(),
+                                line1: c.line1 ?? adresse().line1,
+                                postalCode: c.postalCode || adresse().postalCode,
+                                city: c.city || adresse().city,
+                              }),
+                            textes: {
+                              liste: tr("adresse.suggestions"),
+                              introuvable: tr("adresse.introuvable"),
+                            },
+                          });
+                          // Changer de pays ferme la liste ; hors France et
+                          // Monaco, plus rien n'est proposé.
+                          createEffect(() => {
+                            pays();
+                            s.fermer();
+                          });
+                          onCleanup(s.detruire);
+                        }}
+                        class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                        placeholder={tr("livraison.adresse_exemple")}
+                      />
+                    </label>
+                  </div>
                   <label class="block">
                     <span class="text-sm font-medium">
                       {tr("livraison.complement")}

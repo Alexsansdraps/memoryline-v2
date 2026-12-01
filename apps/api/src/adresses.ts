@@ -18,6 +18,15 @@ export interface SuggestionAdresse {
   ville: string;
   latitude: number;
   longitude: number;
+  /**
+   * Ce qui s'écrit sur la ligne « Adresse » : « 12 Rue de la Paix », numéro
+   * et voie bien écrits (01/12, Alexandra : « normaliser les adresses des gens
+   * quand ils la tapent »). Pour une commune seule, c'est son nom : la caisse
+   * ne l'écrit alors pas dans la rue (voir `genre`).
+   */
+  rue?: string;
+  /** « housenumber », « street », « locality » (lieu-dit) ou « municipality ». */
+  genre?: string;
 }
 
 /** La Géoplateforme d'abord ; l'ancienne adresse en secours tant qu'elle vit. */
@@ -29,7 +38,13 @@ const SERVICES = [
 interface ReponseBan {
   features?: {
     geometry?: { coordinates?: [number, number] };
-    properties?: { label?: string; postcode?: string; city?: string };
+    properties?: {
+      label?: string;
+      postcode?: string;
+      city?: string;
+      name?: string;
+      type?: string;
+    };
   }[];
 }
 
@@ -60,6 +75,8 @@ export async function suggererAdresses(saisie: string): Promise<SuggestionAdress
             ville: p.city ?? "",
             latitude: latitude!,
             longitude: longitude!,
+            ...(p.name ? { rue: p.name } : {}),
+            ...(p.type ? { genre: p.type } : {}),
           },
         ];
       });

@@ -63,6 +63,11 @@ export {
   reprendreCartId,
   versLePanier,
 } from "./api-navigateur.ts";
+// Les suggestions d'adresses vivent dans leur module (01/12, Alexandra :
+// « normaliser les adresses des gens quand ils la tapent ») : le carnet
+// d'adresses du compte les charge sans ce fichier.
+import { chercherAdresses, type SuggestionAdresse } from "./saisie-adresse.ts";
+export type { SuggestionAdresse } from "./saisie-adresse.ts";
 
 /** Transforme un chemin /assets/... en URL absolue chargeable par le navigateur. */
 /**
@@ -371,15 +376,6 @@ export interface PointRelais {
   horaires?: string;
   latitude?: string;
   longitude?: string;
-}
-
-/** Une adresse proposée pendant la frappe. */
-export interface SuggestionAdresse {
-  label: string;
-  codePostal: string;
-  ville: string;
-  latitude: number;
-  longitude: number;
 }
 
 export interface Collection {
@@ -1026,10 +1022,8 @@ export const browserApi = {
     return browserGet<PointRelais[]>(`/shipping/relay-points?${p.toString()}`);
   },
   /** Adresses françaises qui commencent comme la saisie (Base Adresse Nationale). */
-  suggestionsAdresse: (q: string) =>
-    browserGet<SuggestionAdresse[]>(
-      `/shipping/adresses?q=${encodeURIComponent(q)}`,
-    ),
+  suggestionsAdresse: (q: string, signal?: AbortSignal): Promise<SuggestionAdresse[]> =>
+    chercherAdresses(q, signal),
   /** L'adresse d'une position (« Me localiser ») ; null hors de France. */
   adresseDuLieu: (latitude: number, longitude: number) =>
     browserGet<SuggestionAdresse | null>(

@@ -1512,7 +1512,10 @@ export function mountCompteRoutes(app: Hono): void {
       isDefaultShipping: parDefaut,
       isDefaultBilling: parDefaut,
     };
-    if (!valeurs.line1 || !valeurs.city || !valeurs.postalCode)
+    // 01/12 (Alexandra : « tout sauf complément d'adresse ne doit pas pouvoir
+    // être vide !! même avec des espaces ») : le téléphone aussi. `texte`
+    // retire déjà les espaces, une saisie blanche vaut vide.
+    if (!valeurs.line1 || !valeurs.city || !valeurs.postalCode || !valeurs.phone)
       return c.json({ error: "Adresse incomplète" }, 400);
 
     const id = Number(b.id ?? 0);

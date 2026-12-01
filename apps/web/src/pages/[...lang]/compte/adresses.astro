@@ -199,17 +199,29 @@ const paysEdite = edite
               class={champ}
             />
           </label>
-          <label class="block">
-            <span class="text-sm font-medium">{tr("livraison.adresse")}</span>
-            <input
-              type="text"
-              name="line1"
-              value={edite?.line1 ?? ""}
-              required
-              autocomplete="address-line1"
-              class={champ}
-            />
-          </label>
+          {/* Les adresses proposées pendant la frappe (01/12, Alexandra :
+              « ils mettent leur numéro + rue et ça lui propose le reste et
+              penser que parfois ça peut ne pas matcher ») : le script du bas
+              de page, la même liste qu'à la caisse (saisie-adresse.ts). */}
+          <div
+            class="relative"
+            data-saisie-adresse
+            data-liste={tr("adresse.suggestions")}
+            data-introuvable={tr("adresse.introuvable")}
+          >
+            <label class="block">
+              <span class="text-sm font-medium">{tr("livraison.adresse")}</span>
+              <input
+                type="text"
+                name="line1"
+                value={edite?.line1 ?? ""}
+                required
+                pattern={".*\\S.*"}
+                autocomplete="address-line1"
+                class={champ}
+              />
+            </label>
+          </div>
           <label class="block">
             <span class="text-sm font-medium">{tr("livraison.complement")}</span>
             <input
@@ -227,6 +239,8 @@ const paysEdite = edite
                 type="text"
                 name="postalCode"
                 value={edite?.postalCode ?? ""}
+                required
+                pattern={".*\\S.*"}
                 autocomplete="postal-code"
                 class={champ}
               />
@@ -238,6 +252,7 @@ const paysEdite = edite
                 name="city"
                 value={edite?.city ?? ""}
                 required
+                pattern={".*\\S.*"}
                 autocomplete="address-level2"
                 class={champ}
               />
@@ -259,6 +274,8 @@ const paysEdite = edite
               type="tel"
               name="phone"
               value={edite?.phone ?? ""}
+              required
+              pattern={".*\\S.*"}
               autocomplete="tel"
               class={champ}
             />
@@ -296,3 +313,33 @@ const paysEdite = edite
     )
   }
 </CompteCadre>
+
+<script>
+  // 01/12, Alexandra : « normaliser les adresses des gens quand ils la
+  // tapent ». Choisir une suggestion écrit la rue, le code postal et la
+  // ville ; le complément n'est jamais touché, et sans choix rien ne change.
+  import { brancherSuggestionsAdresse } from "../../../lib/saisie-adresse.ts";
+
+  const conteneur = document.querySelector<HTMLElement>("[data-saisie-adresse]");
+  const formulaire = conteneur?.closest("form");
+  const champ = conteneur?.querySelector<HTMLInputElement>('input[name="line1"]');
+  if (conteneur && formulaire && champ) {
+    const pays = formulaire.querySelector<HTMLSelectElement>('select[name="country"]');
+    const cp = formulaire.querySelector<HTMLInputElement>('input[name="postalCode"]');
+    const ville = formulaire.querySelector<HTMLInputElement>('input[name="city"]');
+    const s = brancherSuggestionsAdresse(champ, {
+      conteneur,
+      pays: () => pays?.value ?? "",
+      appliquer: (c) => {
+        if (c.line1) champ.value = c.line1;
+        if (cp && c.postalCode) cp.value = c.postalCode;
+        if (ville && c.city) ville.value = c.city;
+      },
+      textes: {
+        liste: conteneur.dataset.liste ?? "",
+        introuvable: conteneur.dataset.introuvable ?? "",
+      },
+    });
+    pays?.addEventListener("change", () => s.fermer());
+  }
+</script>
