@@ -36,6 +36,18 @@
   --color-sage: #6b7a5e;
 }
 
+/* 02/12, Alexandra : « sur la partie personnalisation d'affiche, remettre le
+   design comme avant (comme hier) ». La fenêtre de personnalisation garde le
+   blanc pur, le gris et l'encre d'avant le 01/12 ; le reste du site garde
+   le papier. */
+.ml-modal-panel,
+.ml-cfg-root {
+  --color-paper: #ffffff;
+  --color-paper-deep: #f3f3f3;
+  --color-ink: #121212;
+  --color-ink-soft: rgba(18, 18, 18, 0.75);
+}
+
 /* Titres : Inter, poids normal, très légèrement espacés — la signature
    typographique de memoryline.fr, où rien n'est en gras sauf la navigation.
    (01/12, Alexandra : « remet les polices comme elles étaient », « enfin tu
@@ -132,12 +144,9 @@ h4 {
    ombre du site est celle de l'affiche, posée comme une feuille de papier
    (PosterPreview du configurateur). On vide la seule ombre des classes
    Tailwind, sans toucher aux anneaux (ring-*) qui partagent la propriété. */
-.shadow,
-.shadow-sm,
-.shadow-md,
-.shadow-lg,
-.shadow-xl,
-.shadow-2xl {
+:is(.shadow, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl):not(
+    :is(.ml-modal-panel, .ml-cfg-root) *
+  ) {
   --tw-shadow: 0 0 #0000;
 }
 
