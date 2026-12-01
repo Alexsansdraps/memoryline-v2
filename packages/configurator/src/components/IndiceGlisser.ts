@@ -24,8 +24,8 @@ import { createEffect, createMemo, on, onCleanup } from "solid-js";
  * « move », et un contour pointillé fin de la couleur du texte (lisible sur
  * un fond clair comme sur une photo sombre).
  *   - à la souris : le contour au survol ;
- *   - sur tablette et téléphone (pas de survol, doigt) : le contour EN
- *     PERMANENCE, tant que l'aperçu est à l'écran — tablette du stand comprise.
+ *   - sur tablette et téléphone : AUCUN contour (01/12, Alexandra :
+ *     « enleve les rectangle en tablette ») ; l’astuce et l’animation suffisent.
  * Un `outline` ne prend aucune place : la ligne ne bouge pas d'un pixel.
  * La classe n'est posée que dans l'aperçu où l'on glisse ; l'affiche du
  * panier et l'impression ne la voient jamais.
@@ -40,9 +40,6 @@ const FEUILLE_GLISSABLE = `
 }
 @media (hover: hover) and (pointer: fine) {
   .${CLASSE_LIGNE_GLISSABLE}:hover { outline-color: currentColor; }
-}
-@media (hover: none), (pointer: coarse) {
-  .${CLASSE_LIGNE_GLISSABLE} { outline-color: currentColor; }
 }
 .${CLASSE_LIGNE_GLISSABLE}:focus-visible { outline: 2px solid #9c1616; }
 `;
