@@ -421,8 +421,8 @@ async function agregatsClients(
  */
 async function originesClients(
   ids?: number[],
-): Promise<Map<number, { canal: string; stand: string | null }>> {
-  const out = new Map<number, { canal: string; stand: string | null }>();
+): Promise<Map<number, { canal: string; stand: string | null; site: boolean }>> {
+  const out = new Map<number, { canal: string; stand: string | null; site: boolean }>();
   if (ids && !ids.length) return out;
   const conditions = [
     isNotNull(schema.orders.customerId),
@@ -444,7 +444,9 @@ async function originesClients(
     .orderBy(desc(schema.orders.createdAt));
   for (const r of rows) {
     if (r.customerId == null) continue;
-    out.set(r.customerId, { canal: r.channel, stand: r.stand ?? null });
+    // « site » : au moins UNE commande sur le site, quelle que soit la première.
+    const site = (out.get(r.customerId)?.site ?? false) || r.channel === "web";
+    out.set(r.customerId, { canal: r.channel, stand: r.stand ?? null, site });
   }
   return out;
 }
@@ -645,6 +647,8 @@ async function lireClientsBo(f: FiltresClientsBo) {
       origine: o?.canal ?? null,
       /** Le nom du stand, quand la première commande y a été prise. */
       origineStand: o?.stand ?? null,
+      /** N'a commandé qu'au stand, sans compte : la fiche tapée sur la tablette. */
+      standSeul: !!o && !o.site && !r.compte,
       commandes: a.commandes,
       caCents: a.caCents,
       derniereCommande: a.derniereCommande
@@ -673,6 +677,13 @@ async function lireClientsBo(f: FiltresClientsBo) {
   // (originesClients), la colonne « Vient de » de l'écran.
   if (segment === "site") liste = liste.filter((l) => l.origine === "web");
   if (segment === "stand") liste = liste.filter((l) => l.origine === "salon");
+  // 01/12, Alexandra : « nettoyer les clients qui ont un nom n'importe comment
+  // qui vient du marché de Noël ». Les fiches tapées sur la tablette du stand
+  // (« Fydgdyg »…) noyaient la liste. « Tous » ne les montre plus ; l'onglet
+  // « Venues d'un stand » et la recherche les retrouvent. Rien n'est effacé :
+  // elles portent de vraies ventes. Qui a un compte ou une commande sur le
+  // site reste dans « Tous ».
+  if (!segment && !(f.q ?? "").trim()) liste = liste.filter((l) => !l.standSeul);
   return liste;
 }
 

@@ -27,7 +27,9 @@ const params = Astro.url.searchParams;
 
 /** Les segments sont ceux de l'API ; l'onglet ne fait que les nommer. */
 const ONGLETS: { cle: string; label: string; segment?: string }[] = [
-  { cle: "tous", label: "Tous" },
+  // « Tous » sans les fiches tapées au stand seulement (01/12) : elles sont
+  // dans « Venues d'un stand » et la recherche les trouve.
+  { cle: "tous", label: "Tous (hors fiches du stand)" },
   { cle: "compte", label: "Avec compte", segment: "compte" },
   { cle: "fideles", label: "Fidèles", segment: "fideles" },
   { cle: "inactifs", label: "Inactifs > 90 jours", segment: "inactifs" },
