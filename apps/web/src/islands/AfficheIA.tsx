@@ -194,6 +194,17 @@ export interface AfficheIAProps {
    * main, dans l'appareil qui affiche la page.
    */
   stand?: boolean;
+  /**
+   * Le montage (01/12, Alexandra : « si la personne ajoute plusieurs photos
+   * ça fait un montage ») : la fiche accepte plusieurs photos d'un coup et
+   * montre le lien « Plusieurs photos ? » ; le montage se fait ailleurs
+   * (AffichePhoto.tsx, MurDePhotos.tsx).
+   */
+  montage?: boolean;
+  /** Plusieurs photos choisies d'un coup, ou le lien du montage (avec la photo déjà choisie). */
+  onMontage?: (fichiers: File[]) => void;
+  /** Ouvrir la fenêtre dès l'arrivée (retour du montage, 01/12). */
+  ouvrirDEmblee?: boolean;
 }
 
 /** Étapes du parcours, dans l'ordre où le client les traverse. */
@@ -1695,6 +1706,21 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * relire son style, son sens, de changer de photo ou d'ajouter une
    * précision, c'est lui qui décide.
    */
+  /**
+   * Les photos choisies d'un coup — champ, glisser-déposer (01/12) : sur
+   * l'affiche photo qui propose le montage, plusieurs photos SONT un montage,
+   * sa fenêtre prend le relais (AffichePhoto.tsx). Une seule : l'affiche IA.
+   * La liste est copiée AVANT que le champ soit remis à zéro.
+   */
+  function photosChoisies(liste: File[]) {
+    if (props.montage && props.onMontage && !modeCiel() && liste.length > 1) {
+      props.onMontage(liste);
+      return;
+    }
+    const f = liste[0];
+    if (f) void choisirPhoto(f);
+  }
+
   async function choisirPhoto(fichier: File) {
     /*
      * On ne contrôle plus le POIDS ici : `envoyerPhoto` réduit la photo avant
@@ -2039,7 +2065,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     }
     fermer();
   }
-  onMount(() => window.addEventListener("keydown", surTouche));
+  onMount(() => {
+    window.addEventListener("keydown", surTouche);
+    // Retour du montage par « Une seule photo ? » (01/12) : la fenêtre est déjà ouverte.
+    if (props.ouvrirDEmblee) ouvrir();
+  });
   onCleanup(() => {
     window.removeEventListener("keydown", surTouche);
     verrouillerDefilement(false);
@@ -3822,12 +3852,13 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                       ref={champFichier}
                       type="file"
                       accept={TYPES_PHOTO.join(",")}
+                      multiple={!!props.montage}
                       class="sr-only"
                       disabled={occupe()}
                       onChange={(e) => {
-                        const f = e.currentTarget.files?.[0];
+                        const l = [...(e.currentTarget.files ?? [])];
                         e.currentTarget.value = "";
-                        if (f) void choisirPhoto(f);
+                        photosChoisies(l);
                       }}
                     />
                   </div>
@@ -3849,21 +3880,21 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   onDrop={(e) => {
                     e.preventDefault();
                     setSurvol(false);
-                    const f = e.dataTransfer?.files?.[0];
-                    if (f) void choisirPhoto(f);
+                    photosChoisies([...(e.dataTransfer?.files ?? [])]);
                   }}
                 >
                   <input
                     ref={champFichier}
                     type="file"
                     accept={TYPES_PHOTO.join(",")}
+                    multiple={!!props.montage}
                     class="sr-only"
                     disabled={occupe()}
                     onChange={(e) => {
-                      const f = e.currentTarget.files?.[0];
+                      const l = [...(e.currentTarget.files ?? [])];
                       // Remise à zéro : rechoisir LE MÊME fichier doit relancer.
                       e.currentTarget.value = "";
-                      if (f) void choisirPhoto(f);
+                      photosChoisies(l);
                     }}
                   />
                   <span class="text-sm font-medium">
@@ -3879,6 +3910,24 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     </span>
                   </Show>
                 </label>
+              </Show>
+
+              {/* Le montage (01/12, Alexandra : « si la personne ajoute
+                  plusieurs photos ça fait un montage en gros ») : plusieurs
+                  photos choisies d'un coup y mènent déjà, ce lien le dit, au
+                  stand comme sur le site. La photo déjà choisie part avec. */}
+              <Show when={props.montage && props.onMontage && !modeCiel()}>
+                <button
+                  type="button"
+                  class="mt-3 text-sm font-medium underline underline-offset-4 hover:text-ink-soft disabled:opacity-60"
+                  disabled={occupe() || !!composer()}
+                  onClick={() => {
+                    const f = photoOriginale();
+                    props.onMontage?.(f ? [f] : []);
+                  }}
+                >
+                  {tr("ia.montage")}
+                </button>
               </Show>
 
               {/* Le recadrage (30/11, Alexandra : « pouvoir redimensionner

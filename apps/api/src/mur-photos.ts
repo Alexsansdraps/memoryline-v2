@@ -315,7 +315,10 @@ export function mountMurPhotosRoutes(app: Hono): void {
         ? await db.select().from(schema.products).where(eq(schema.products.id, productId))
         : [];
       if (!produit) return c.json({ error: "Affiche introuvable" }, 404);
-      if (!produit.photoWallEnabled) return c.json({ error: "Cette affiche n'est pas un mur de photos" }, 400);
+      // 01/12 : `photoWallEnabled` est porté par l'affiche « à partir de votre
+      // photo » (son montage, 0134) ; l'ancien « Mur de photos » est archivé.
+      if (!produit.photoWallEnabled || produit.status === "archived")
+        return c.json({ error: "Cette affiche n'est pas un mur de photos" }, 400);
       // Relecture du 30/11 : sans panier, le mur ne se rattacherait jamais à
       // sa commande au paiement (rattacherGenerationsAuPanier) et la pleine
       // définition ne serait jamais servie. Le site l'envoie toujours.

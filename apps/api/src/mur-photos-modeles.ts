@@ -62,17 +62,41 @@ function enRangees(rangees: { poids: number; cases: number[] }[]): CaseMur[] {
 }
 
 /**
- * Les quatre modèles (30/11). L'ordre de la liste est celui des vignettes ;
- * l'ordre des cases est celui des photos envoyées (de gauche à droite, de
- * haut en bas).
+ * Les modèles (30/11 ; « trois » et « cinq » le 01/12). L'ordre de la liste
+ * est celui des vignettes ; l'ordre des cases est celui des photos envoyées
+ * (de gauche à droite, de haut en bas).
+ *
+ * 01/12 : le mur devient le MONTAGE de l'affiche « à partir de votre photo »
+ * (Alexandra : « si la personne ajoute plusieurs photos ça fait un montage
+ * […] max 7 ») : un modèle pour chaque nombre de 2 à 7, que le site choisit
+ * d'après les photos ajoutées, sans case vide.
  */
 export const MODELES_MUR: readonly ModeleMur[] = [
   { id: "deux", nombre: 2, cases: enRangees([{ poids: 1, cases: [1] }, { poids: 1, cases: [1] }]) },
+  {
+    // Une large en haut, deux en dessous.
+    id: "trois",
+    nombre: 3,
+    cases: enRangees([
+      { poids: 1.2, cases: [1] },
+      { poids: 1, cases: [1, 1] },
+    ]),
+  },
   {
     id: "quatre",
     nombre: 4,
     cases: enRangees([
       { poids: 1, cases: [1, 1] },
+      { poids: 1, cases: [1, 1] },
+    ]),
+  },
+  {
+    // Deux en haut, une large au milieu, deux en bas.
+    id: "cinq",
+    nombre: 5,
+    cases: enRangees([
+      { poids: 1, cases: [1, 1] },
+      { poids: 1.2, cases: [1] },
       { poids: 1, cases: [1, 1] },
     ]),
   },

@@ -29,7 +29,7 @@ import ProductConfigurator, {
 } from "../../../islands/ProductConfigurator.tsx";
 import AddToCartButton, { LIBELLES_AJOUT } from "../../../islands/AddToCartButton.tsx";
 import AfficheIA from "../../../islands/AfficheIA.tsx";
-import MurDePhotos from "../../../islands/MurDePhotos.tsx";
+import AffichePhoto from "../../../islands/AffichePhoto.tsx";
 import VignetteAffiche from "../../../components/VignetteAffiche.astro";
 import { RAYONS_FUSIONNES } from "../../../lib/anciennes-adresses.ts";
 import { grilleProduits, sizesGrille, styleGrille } from "../../../lib/grille.ts";
@@ -761,11 +761,13 @@ const pageDuLieu =
         /* Une affiche IA n'est pas un autre genre de produit : c'est une
            affiche ordinaire dont la fiche remplace le configurateur par
            l'envoi d'une photo. Le drapeau prime donc sur le genre. */
-        /* Le mur de photos (30/11, « vas y mur de photos c bien fais ») : un
-           produit marqué IA aussi (sa ligne de panier est celle d'une affiche
-           IA), mais sa fiche ouvre le choix du modèle et des photos. */
-        product.photoWallEnabled ? (
-          <MurDePhotos
+        /* Le mur de photos (30/11) est devenu le 01/12 le MONTAGE de l'affiche
+           « à partir de votre photo » (Alexandra : « si la personne ajoute
+           plusieurs photos ça fait un montage en gros […] max 7 ») : une photo,
+           l'affiche IA ; plusieurs, le montage (AffichePhoto.tsx). Le produit
+           « Mur de photos » d'avant est archivé (migration 0134). */
+        product.aiEnabled && !product.skyEnabled && product.photoWallEnabled ? (
+          <AffichePhoto
             langue={langue}
             client:only="solid-js"
             sansPrix={sansPrix}
@@ -781,7 +783,7 @@ const pageDuLieu =
             }))}
           >
             <ActionEnAttente slot="fallback" libelle={tr("produit.personnaliser")} />
-          </MurDePhotos>
+          </AffichePhoto>
         ) : product.aiEnabled ? (
           <AfficheIA
             langue={langue}

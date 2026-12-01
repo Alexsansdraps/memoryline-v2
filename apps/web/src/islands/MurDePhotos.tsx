@@ -64,6 +64,15 @@ export interface MurDePhotosProps {
   sansPrix?: boolean;
   /** La tablette du stand : le relais du téléphone est toujours là. */
   stand?: boolean;
+  /**
+   * Montage de l'affiche « à partir de votre photo » (01/12, AffichePhoto.tsx) :
+   * les photos choisies là-bas, qui arrivent dans le montage dès l'ouverture.
+   */
+  photosDeDepart?: File[];
+  /** Ouvrir la fenêtre dès l'arrivée (01/12 : on vient de l'affiche photo). */
+  ouvrirDEmblee?: boolean;
+  /** Le lien « Une seule photo ? », qui ramène à l'affiche photo (01/12). */
+  onUnePhoto?: () => void;
 }
 
 type Onglet = "modele" | "photos" | "texte" | "format";
@@ -155,8 +164,11 @@ const NON_IMPRIMABLE = /[^\u0000-⓿]/gu;
 /** Combien d'envois de photo à la fois : le wifi d'un marché ne suit pas plus. */
 const ENVOIS_SIMULTANES = 2;
 
-/** Au plus 12 photos déposées : le plus grand modèle en prend 7. */
-const PHOTOS_MAX = 12;
+/**
+ * Au plus 7 photos (01/12, Alexandra : « max 7 jcrois comme dans mur ») : le
+ * plus grand modèle en prend 7 (12 déposées au plus avant le 01/12).
+ */
+const PHOTOS_MAX = 7;
 
 /** 30/11 : Alexandra ne veut plus d’avertissement « risque d’être floue ». */
 const AVERTIR_FLOU: boolean = false;
@@ -210,6 +222,22 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   const nombre = () => modele()?.nombre ?? 0;
   /** Des photos en trop se gardent, hors du modèle, pour les échanger (mur.photos.surplus). */
   const maxPhotos = () => PHOTOS_MAX;
+
+  /**
+   * Le modèle suit le nombre de photos (01/12, montage de l'affiche photo :
+   * « si la personne ajoute plusieurs photos ça fait un montage ») : un modèle
+   * par nombre, de 2 à 7, donc aucune case vide, tant que le client n'a pas
+   * choisi un modèle lui-même. Sans photo, celui de départ reste (sept).
+   */
+  let modeleALaMain = false;
+  createEffect(() => {
+    const n = photos().length;
+    const c = catalogue();
+    if (!c || n === 0 || modeleALaMain) return;
+    const voulu = Math.min(Math.max(n, 2), PHOTOS_MAX);
+    const m = c.modeles.find((x) => x.nombre === voulu);
+    if (m && m.id !== untrack(modeleId)) setModeleId(m.id);
+  });
   const texteNet = () => texte().replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
 
   /** La feuille entière, en pixels de 300 ppp : l'aperçu et le serveur tombent au même endroit. */
@@ -795,6 +823,18 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     setOuverte(false);
     document.body.style.overflow = "";
   }
+  /*
+   * Venu de l'affiche photo (01/12, AffichePhoto.tsx) : la fenêtre s'ouvre
+   * aussitôt, avec les photos choisies là-bas. Plusieurs : on regarde le
+   * modèle qu'elles remplissent ; aucune ou une : on en ajoute d'abord.
+   */
+  onMount(() => {
+    const depart = (props.photosDeDepart ?? []).slice(0, PHOTOS_MAX);
+    if (!props.ouvrirDEmblee && !depart.length) return;
+    ouvrir();
+    setVolet(depart.length > 1 ? "modele" : "photos");
+    if (depart.length) void ajouterFichiers(depart);
+  });
   function surTouche(e: KeyboardEvent) {
     if (e.key !== "Escape" || !ouverte()) return;
     if (recadree() != null) {
@@ -1443,17 +1483,32 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </For>
                     </div>
 
+                    {/* « Une seule photo ? » (01/12) : retour à l'affiche photo, sur
+                        les deux premières étapes, là où l'on choisit ses photos. */}
+                    <Show when={props.onUnePhoto && (volet() === "modele" || volet() === "photos")}>
+                      <button
+                        type="button"
+                        class="mt-3 text-sm font-medium underline underline-offset-4 hover:text-ink-soft"
+                        onClick={() => props.onUnePhoto?.()}
+                      >
+                        {tr("mur.une_photo")}
+                      </button>
+                    </Show>
+
                     {/* 1. Le modèle et le fond. */}
                     <div id={idEtape("modele")} hidden={volet() !== "modele"}>
                       <p class="mt-5 text-sm font-medium">{tr("mur.modele.titre")}</p>
-                      <div class="mt-3 grid grid-cols-4 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
+                      <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
                         <For each={catalogue()!.modeles}>
                           {(m) => (
                             <button
                               type="button"
                               role="radio"
                               aria-checked={modele()?.id === m.id}
-                              onClick={() => setModeleId(m.id)}
+                              onClick={() => {
+                                modeleALaMain = true;
+                                setModeleId(m.id);
+                              }}
                               data-mur-modele={m.id}
                               class="ml-choix border border-ink/20 p-2 text-center text-xs hover:border-ink/45"
                             >

@@ -2155,11 +2155,12 @@ export function mountIaRoutes(app: Hono): void {
     if (!produit) return c.json({ error: "Affiche introuvable" }, 404);
     if (!produit.aiEnabled)
       return c.json({ error: "Cette affiche ne se crée pas à partir d'une photo" }, 400);
-    // Le mur de photos (30/11) porte `aiEnabled` pour la suite (panier,
-    // impression), mais se compose sans IA (mur-photos.ts) : jamais d'appel
-    // payant au modèle pour lui.
-    if (produit.photoWallEnabled)
-      return c.json({ error: "Cette affiche ne se crée pas à partir d'une photo" }, 400);
+    // Le mur de photos (30/11) est devenu le 01/12 le MONTAGE de l'affiche
+    // « à partir de votre photo » (migration 0134, `photoWallEnabled` sur
+    // elle) : une photo seule passe ici, plusieurs passent par /ia/mur, sans
+    // IA. L'ancien produit « Mur de photos », archivé, ne crée plus rien.
+    if (produit.status === "archived")
+      return c.json({ error: "Affiche introuvable" }, 404);
 
     // basename() : le chemin vient du client, il ne désignera rien d'autre
     // qu'un fichier de data/assets/ia.
@@ -2421,6 +2422,9 @@ export function mountIaRoutes(app: Hono): void {
       productId: g.productId,
       apercu: g.previewPath ? `/ia/apercu/${g.publicId}` : null,
       createdAt: g.createdAt,
+      // Un montage de photos (01/12) : la fiche de l'affiche photo, rouverte
+      // depuis le panier, l'ouvre dans la fenêtre du montage (AffichePhoto.tsx).
+      mur: g.model === MODELE_MUR,
     });
   });
 
