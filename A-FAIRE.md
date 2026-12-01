@@ -10,13 +10,25 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
   - **BO** : « 3 derniers jours » ; défilement infini (Clients, Affiches IA, Produits, Personnages) et listes lues en entier ; noms des pièces traduisibles (migration 0133) ;
   - **site** : défilement infini dans les rayons d'affiches ;
   - **montage** : l'affiche « à partir de votre photo » fait un montage de 2 à 7 photos (l'ancien mur de photos ; migration 0134, produit « Mur de photos » archivé). Une photo seule reste l'affiche IA.
+- **Puis en prod** : `d5b255d` (étiquette `prod-01-12-22h30`, mail `2026-12-01-2200.md`), mis en ligne le 01/12 vers 22 h 25 sur son « met en prod après ». C'est le montage refait à sa demande (« enlève ça, permet juste d'en envoyer plus qu'une et de pouvoir supp même la premier », « faut que tout se fasse quand on selecte une image », « faut que ça soit opti ui et ux ») :
+  - plus de lien « Plusieurs photos ? » : une 2e photo (disque, glisser-déposer, téléphone) ouvre le montage, et chaque photo a sa croix, même la première ;
+  - dans le montage, tout se fait sur la photo choisie dans l'aperçu :
+    - glisser dans son cadre = recadrer, hors de son cadre = déplacer dans un autre cadre, pincement pour zoomer ;
+    - une barre au-dessus ou en dessous du cadre pour zoomer, tourner et retirer ;
+    - « Photo retirée. Annuler » pendant 6 s ;
+    - « + Ajouter une photo » dans un cadre vide ;
+  - plus de vignettes numérotées ni de panneau « Recadrer ← → Retirer » ;
+  - le relais du téléphone passe d'une fenêtre à l'autre sans rescanner.
 - **À tester par Alexandra** : rien n'a été essayé au navigateur. Compilé ; 670 tests de l'API sur 685 passent sur base jetable, et les 3 échecs viennent de la base vide et du conteneur.
   - Ciel : glisser une ombre sur la tablette ; « Modifier » depuis le panier.
   - BO › Clients : cocher et exporter des lignes arrivées en descendant. BO › Produits : un tri de colonne.
   - Montage :
-    - 2, 3, 5 puis 7 photos choisies d'un coup ;
-    - le lien « Plusieurs photos ? » au stand, puis « Une seule photo ? » ;
-    - « Modifier » d'un montage depuis le panier.
+    - une 2e photo ajoutée du disque, par glisser-déposer, puis du téléphone ; la croix de la première ;
+    - toucher une photo, la glisser dans un autre cadre, la recadrer, la pincer ;
+    - la barre (zoom, tourner, retirer) et « Annuler » ;
+    - téléphone tenu en largeur (la barre passe sur deux rangées) ;
+    - au stand, le téléphone reste connecté dans les deux sens, et « Créer l'affiche avec cette seule photo » ;
+    - « Modifier » d'un montage depuis le panier (il faut remettre les photos).
 - **Mis en ligne le 01/12 après-midi** (détail dans `git log`) :
   - **Site** :
     - SEO : pages par lieu, textes des fiches et des rayons, rayon Accessoires masqué, fichier de validation Search Console.
@@ -55,6 +67,12 @@ Tout ce qui était prévu le 01/12 après-midi est fait et en prod depuis le 01/
 2. **Vitesse** : passe « 4G lente » ; relancer PageSpeed après le changement d'image de l'accueil, qu'Alexandra fait elle-même. Au 17/11 : SEO, accessibilité et bonnes pratiques à 100, performance à 78.
 3. **Japonais et chinois** : un texte ja/zh tapé sur l'affiche ne s'imprime pas (polices d'impression : après le marché).
 4. **Non demandés, pas faits** : la recherche du site reste en pages ; le tableau de bord du BO garde 7/30/90 jours (sans « 3 derniers jours ») ; les tablettes du stand partagent sans doute la même adresse, donc le même compteur `CIELS_PAR_MINUTE` (120 par minute).
+   - **Restes connus du montage** (relecture du 01/12 au soir, laissés tels quels) :
+     - un relais transmis que la fenêtre suivante n'affiche jamais reste ouvert jusqu'à son expiration, 15 min au plus ;
+     - Suppr et Alt + flèches n'agissent que si le focus est sur la photo, pas sur un bouton de la barre ;
+     - les boutons secondaires du relais font 42 px de haut, pas 44 ;
+     - des branches mortes dans `ajouterFichiers` (`remplacer`/`cible`) et `echanger` (cadre vide) ;
+     - l'indice « glissez » repose sur le préfixe privé `ml-indice-glisser-` d'IndiceGlisser.
 5. **À la demande seulement** :
    - montage de l'affiche photo (l'ancien mur de photos) : paysage, réglages d'arrondi et d'espace ; « Modifier » depuis le panier rouvre le format et le nombre, pas les photos (effacées du serveur au bout de 6 h) ;
    - « Reprendre les affiches de la page d'un stand » dans les affiches de démonstration ;
