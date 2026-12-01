@@ -911,6 +911,13 @@
       "when": 1795410000000,
       "tag": "0130_fausses_adresses_du_stand",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1795420000000,
+      "tag": "0131_page_stand_mulhouse_affiches_remises",
+      "breakpoints": true
     }
   ]
 }

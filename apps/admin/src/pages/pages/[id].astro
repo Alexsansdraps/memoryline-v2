@@ -188,21 +188,37 @@ function numeros(v: unknown): number[] {
   return [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 }
 
-/** Le choix enregistré sur la page (son bloc « affiches »), ou rien de choisi. */
+/**
+ * Le choix enregistré sur la page (ses blocs « affiches »), ou rien de choisi.
+ *
+ * TOUS les blocs « affiches » de la page, réunis dans l'ordre (01/12) : la
+ * page du stand de Mulhouse en avait deux — l'affiche éphémère posée en tête
+ * par la migration 0121, puis la grande liste. L'écran ne lisait que le
+ * premier, et l'enregistrer (Margaux n'avait changé que le nom) remplaçait
+ * les deux par lui seul : la tablette s'est retrouvée vide.
+ */
 function choixDeLaPage(blocs: BlocPage[] | null | undefined): ChoixAffiches {
-  const b = (blocs ?? []).find((x) => x.type === "produits" && x.source === "affiches");
-  if (!b) return CHOIX_VIDE;
-  const sections = (Array.isArray(b.sections) ? b.sections : [])
-    .map((s) => ({
-      collection: String((s as Record<string, unknown>)?.collection ?? ""),
-      affiches: numeros((s as Record<string, unknown>)?.affiches),
-    }))
-    .filter((s) => s.affiches.length);
+  const lus = (blocs ?? []).filter((x) => x.type === "produits" && x.source === "affiches");
+  if (!lus.length) return CHOIX_VIDE;
+  const sectionsDe = (b: BlocPage) =>
+    (Array.isArray(b.sections) ? b.sections : [])
+      .map((s) => ({
+        collection: String((s as Record<string, unknown>)?.collection ?? ""),
+        affiches: numeros((s as Record<string, unknown>)?.affiches),
+      }))
+      .filter((s) => s.affiches.length);
+  const ordreDe = (b: BlocPage) =>
+    numeros(Array.isArray(b.references) && b.references.length ? b.references : [b.reference]);
+  const ordre = numeros(lus.flatMap(ordreDe));
+  // Des sections par collection seulement si chaque bloc en a : un bloc en
+  // simple liste ne doit pas perdre ses affiches en passant en sections.
+  const toutesEnSections = lus.every((b) => sectionsDe(b).length > 0);
+  const sections = toutesEnSections ? lus.flatMap(sectionsDe) : [];
   return {
     mode: sections.length ? "collections" : "liste",
-    ordre: numeros(Array.isArray(b.references) && b.references.length ? b.references : [b.reference]),
+    ordre,
     sections,
-    titres: b.titresSections !== false,
+    titres: lus[0]!.titresSections !== false,
   };
 }
 
