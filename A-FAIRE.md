@@ -5,6 +5,7 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
 ## 0. État au 01/12 au soir
 
 - **En prod** : `9bacd73` (étiquette `prod-01-12-17h20`).
+- **Sur `main`, fait le 01/12 au soir, PAS en prod** (attend le « mets en prod » d'Alexandra, avec `d945535` ci-dessous ; mail `apps/api/nouveautes/2026-12-01-1830.md`) : les ombres du ciel comme les autres personnages (§ 1 point 1, avec le dessin borné au-dessus des personnages) ; « 3 derniers jours » ; défilement infini du BO et de la page des affiches ; noms des pièces traduisibles (migration 0133). Compilé et testé au minimum (tsc, astro check, 26 tests du ciel, 100 du BO), RIEN au navigateur : ce qu'Alexandra doit tester est dans `travaux/a-faire-01-12/ciel/BILAN.md` et `travaux/a-faire-01-12/bo/BILAN.md`.
 - **Sur `main`, PAS encore en prod** (Alexandra le mettra en ligne elle-même) : `d945535`. Il apporte :
   - les repères Canva au glisser d'un personnage : centre de l'affiche, écart égal à celui de deux autres, milieu de deux voisins, traits roses ;
   - les autres personnages figés quand on en déplace un ;
@@ -46,7 +47,7 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
 
 ## 1. Ce qui RESTE pour Claude (code)
 
-1. **Ciel étoilé : les ombres comme les autres personnages**. À reprendre EN PREMIER : arrêté le 01/12 vers 17 h (« arrête et mets dans à faire »).
+1. **FAIT le 01/12 au soir (sur `main`, à tester)** — **Ciel étoilé : les ombres comme les autres personnages**. Était à reprendre EN PREMIER : arrêté le 01/12 vers 17 h (« arrête et mets dans à faire »).
    - **Demandé** (Alexandra, 01/12) :
      - glisser chaque ombre SUR SA LIGNE seulement : souris et doigt, pas de haut ni de bas, chevauchement permis ;
      - des repères comme Canva : `calerPersonnage` et `creerReperes().montrerEcarts`, déjà dans `packages/configurator/src/components/reperes-alignement.ts` ;
@@ -66,11 +67,11 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
    - **Reste côté site** : poignées sur l'aperçu à partir des boîtes, fantôme, redessin au lâcher, repères, curseurs, phrase d'aide `ciel.*` dans les 7 langues.
    - **Défaut connu du glisser du dessin** (relecture du 01/12, non corrigé) : glissé tout en bas, le cercle peut passer sous les collines, ce qui cache la ville et les coordonnées, et sous les têtes des personnages. Borner le bas du dessin au-dessus de la bande des personnages (`basDeLaPlace`), côté site et côté API.
    - À surveiller : les tablettes du stand partagent sans doute la même adresse, donc le même compteur `CIELS_PAR_MINUTE` (120 par minute).
-2. **« 3 derniers jours » dans les périodes des chiffres** (01/12, sur la capture « Chiffres de Marché de Noël Mulhouse »).
+2. **FAIT le 01/12 au soir (sur `main`, à tester)** — **« 3 derniers jours » dans les périodes des chiffres** (01/12, sur la capture « Chiffres de Marché de Noël Mulhouse »).
    - Une ligne à ajouter dans `PERIODES` (`apps/admin/src/lib/periode-liste.ts`), entre « Aujourd'hui » et « 7 derniers jours » : `{ jours: 3, label: "3 derniers jours", compare: "aux 3 jours précédents" }`.
    - La liste sert à `OrderStats.astro` et `OrderTable.astro`.
    - Vérifier que l'API accepte 3 jours, et compléter `apps/admin/tests/periode-liste.test.mjs`.
-3. **Défilement infini dans le BO**. Fait seulement pour la page du stand (30/11, « vérifie tous les écrans »). Reste :
+3. **FAIT le 01/12 au soir (sur `main`, à tester ; restent la recherche du site en pages et le tableau de bord 7/30/90 jours, non demandés)** — **Défilement infini dans le BO**. Fait seulement pour la page du stand (30/11, « vérifie tous les écrans »). Reste :
    - BO Clients (50 par page, API plafonnée à 200) ;
    - BO IA (60, API à 200) ;
    - BO Personnages (pages de 6) ;
@@ -80,7 +81,7 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
 4. **Page /mulhouse de la tablette** : sa liste a été remise le 01/12 depuis la sauvegarde du 30/11 au soir (200 affiches, dont 196 visibles). Une affiche créée depuis ne s'y trouve pas : Margaux l'ajoute au BO (Pages › mulhouse).
 5. **Vitesse** : passe « 4G lente » ; relancer PageSpeed après le changement d'image de l'accueil, qu'Alexandra fait elle-même. Au 17/11 : SEO, accessibilité et bonnes pratiques à 100, performance à 78.
 6. **Japonais et chinois, restes** :
-   - les noms des pièces du module n'ont pas de traduction au BO ;
+   - FAIT le 01/12 au soir : les noms des pièces se traduisent au BO › Pièces (migration 0133) ;
    - un texte ja/zh tapé sur l'affiche ne s'imprime pas (polices d'impression : après le marché).
 7. **À la demande seulement** :
    - mur de photos : paysage, réglages d'arrondi et d'espace, rouvrir un mur depuis le panier ;
