@@ -667,8 +667,11 @@ function placementsComposes(
     if (!c.placementManuel) return auto;
     // `bas` = bottomPct : sans lui on suppose un dessin qui remplit son cadre,
     // ce qui borne un peu plus court.
+    // Seul x est au client (01/12, Alexandra : « sur la même ligne seulement,
+    // pas de haut et bas ») : la hauteur reste celle de la composition, les
+    // pieds au sol avec les autres, même si le groupe change ensuite.
     const pose = bornerPlacement(
-      c,
+      { x: c.x, y: auto.y },
       auto.scale,
       personnage(c.characterId)?.bottomPct ?? 1,
     );

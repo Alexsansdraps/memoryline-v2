@@ -3388,19 +3388,15 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     aria-controls={idEtape(o)}
                     aria-current={vu() ? "step" : undefined}
                     onClick={() => allerA(o, true)}
-                    class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap px-3 py-1.5 text-[13px] font-semibold leading-tight transition-[filter] ${
-                      vu() ? "cursor-default" : "hover:brightness-95"
+                    // Le modèle des étapes de TOUTES les affiches (01/12,
+                    // Alexandra : « que les étapes soient comme le produit
+                    // affiche-a-partir-de-votre-photo était avant mais sur tous
+                    // les produits ») : cases droites, noire pour l'étape en
+                    // cours, grises sinon. Le module (packages/configurator,
+                    // index.tsx) et le mur de photos reprennent ces couleurs.
+                    class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold leading-tight transition-colors ${
+                      vu() ? "bg-ink text-paper" : "bg-ink/10 text-ink hover:bg-ink/15"
                     }`}
-                    // 01/12, Alexandra : « ça doit ressembler aux autres étapes,
-                    // j'aime bien l'étape de l'affiche personnalisée » : les
-                    // pastilles du module (packages/configurator, index.tsx).
-                    // Posées en style : la classe rounded-full est aplatie par
-                    // la feuille du site.
-                    style={{
-                      "border-radius": "9999px",
-                      background: vu() ? "#4f46e5" : "#e5e7eb",
-                      color: vu() ? "#fff" : "#374151",
-                    }}
                   >
                     <span class="min-w-0 overflow-hidden text-ellipsis">
                       {i() + 1}. {nomOnglet(o)}

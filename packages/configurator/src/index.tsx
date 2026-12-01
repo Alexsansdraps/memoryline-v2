@@ -1162,6 +1162,12 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
           // d'ordre replace tout le monde. Le panier et la commande dessinent
           // ensuite les places que ce module aura enregistrées.
           recomposer
+          // 01/12, Alexandra : « qu'on peut déplacer les personnages à la
+          // souris et au doigt SUR LA MÊME LIGNE seulement » : glissés de
+          // gauche à droite sur l'aperçu (PosterPreview, demarrerGlissement),
+          // leur place x est enregistrée (deplacerPersonnage).
+          deplacable={state.characters.length > 0}
+          onDeplace={deplacerPersonnage}
           etalon={etalon()}
           // Tels que l'hôte les donne : absents, le filigrane et le texte
           // restent, comme toujours (voir ConfiguratorProps).
@@ -1311,9 +1317,13 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
                   "box-sizing": "border-box",
                   padding: "6px 12px",
                   border: "none",
-                  "border-radius": "9999px",
-                  background: state.step === s ? "#4f46e5" : "#e5e7eb",
-                  color: state.step === s ? "#fff" : "#374151",
+                  // 01/12, Alexandra : « que les étapes soient comme le produit
+                  // affiche-a-partir-de-votre-photo était avant mais sur tous
+                  // les produits » : cases droites, noire pour l'étape en
+                  // cours, grises sinon (AfficheIA : bg-ink / bg-ink/10).
+                  "border-radius": "0",
+                  background: state.step === s ? "#121212" : "rgba(18, 18, 18, 0.1)",
+                  color: state.step === s ? "#fff" : "#121212",
                   "font-weight": "600",
                   "font-size": "13px",
                   "line-height": "1.2",

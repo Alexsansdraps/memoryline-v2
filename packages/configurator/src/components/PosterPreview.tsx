@@ -472,13 +472,15 @@ export function PosterPreview(props: {
     finDuGeste?.();
 
     const departX = evenement.clientX;
-    const departY = evenement.clientY;
     // Sans ça, glisser sur l'affiche surligne le titre au lieu de déplacer.
     const selectionAvant = document.body.style.userSelect;
     document.body.style.userSelect = "none";
     setGlisse(index);
     let aBouge = false;
 
+    // 01/12, Alexandra : « déplacer les personnages à la souris et au doigt
+    // SUR LA MÊME LIGNE seulement, pas de haut et bas », « comme on veut, même
+    // si ça se chevauche » : seul x suit le geste, les pieds restent au sol.
     const suivre = parImage((e: PointerEvent) => {
       aBouge = true;
       props.onDeplace?.(
@@ -486,7 +488,7 @@ export function PosterPreview(props: {
         bornerPlacement(
           {
             x: depart.x + (e.clientX - departX) / zone.largeur,
-            y: depart.y + (e.clientY - departY) / zone.hauteur,
+            y: depart.y,
           },
           depart.scale,
           bas,
@@ -577,6 +579,33 @@ export function PosterPreview(props: {
 
   const borne = (v: number) => Math.min(0.97, Math.max(0.03, v));
 
+  /**
+   * Les autres lignes encore dans l'empilement, avec leur place à l'écran
+   * (01/12, Alexandra : « enregistrer par défaut la place que les textes ont
+   * car si je bouge celui de Mulhouse l'autre remonte sur la place de
+   * Mulhouse et je dois le replacer »). Mesurées AVANT que la ligne prise
+   * quitte l'empilement, puis posées là où elles sont : plus rien ne remonte.
+   */
+  function lignesAFiger(
+    rang: number,
+    zone: NonNullable<ReturnType<typeof zoneEcran>>,
+  ): { rang: number; place: CentreLigne }[] {
+    const vues = new Set<number>();
+    const out: { rang: number; place: CentreLigne }[] = [];
+    bloc?.querySelectorAll<HTMLElement>("[data-rang-texte]").forEach((el) => {
+      const r = Number(el.dataset.rangTexte);
+      if (r === rang || vues.has(r) || el.getClientRects().length === 0) return;
+      vues.add(r);
+      const l = lignesADessiner()[r];
+      if (!l || placeDeLigne(l, r)) return;
+      out.push({ rang: r, place: centreDeLigne(r, el, zone) });
+    });
+    return out;
+  }
+  const figer = (lignes: { rang: number; place: CentreLigne }[]) => {
+    for (const f of lignes) props.onDeplaceLigne?.(f.rang, f.place);
+  };
+
   function attraperLigne(e: PointerEvent, rang: number) {
     if (!textesActifs() || !bloc || (e.pointerType === "mouse" && e.button !== 0)) return;
     const zone = zoneEcran();
@@ -609,9 +638,13 @@ export function PosterPreview(props: {
     const departY = e.clientY;
     let aBouge = false;
     const idPointeur = e.pointerId;
+    // Les autres lignes, mesurées tant que celle-ci est encore à sa place.
+    const aFiger = lignesAFiger(rang, zone);
     const poser = parImage((ev: PointerEvent) => {
       if (ev.pointerId !== idPointeur) return;
       if (!aBouge && Math.hypot(ev.clientX - departX, ev.clientY - departY) < 3) return;
+      // Au premier vrai mouvement : les autres lignes gardent leur place.
+      if (!aBouge) figer(aFiger);
       aBouge = true;
       autres ??= mesurerAutres();
       const cale = calerSurLesReperes(
@@ -671,6 +704,7 @@ export function PosterPreview(props: {
     if (!v || !zone) return;
     e.preventDefault();
     const c = centreDeLigne(rang, el, zone);
+    figer(lignesAFiger(rang, zone));
     props.onDeplaceLigne?.(rang, { x: borne(c.x + v[0]), y: borne(c.y + v[1]) });
   }
 
@@ -703,11 +737,10 @@ export function PosterPreview(props: {
     bas: number,
   ) {
     if (!props.deplacable) return;
+    // Gauche et droite seulement (01/12 : « sur la même ligne »).
     const pas: Record<string, { dx: number; dy: number } | undefined> = {
       ArrowLeft: { dx: -PAS_CLAVIER, dy: 0 },
       ArrowRight: { dx: PAS_CLAVIER, dy: 0 },
-      ArrowUp: { dx: 0, dy: -PAS_CLAVIER },
-      ArrowDown: { dx: 0, dy: PAS_CLAVIER },
     };
     const vers = pas[evenement.key];
     if (!vers) return;

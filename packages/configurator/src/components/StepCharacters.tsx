@@ -187,10 +187,15 @@ export function StepCharacters(props: {
 
             {/* Liste des personnages ajoutés + z-order */}
             <Show when={props.state.characters.length > 0}>
+              {/* Plus de rangement de la liste au ⠿ (01/12, Alexandra :
+                  « enlève ou met à jour l'ordre ici. On peut déplacer comme
+                  on veut, même si ça se chevauche ») : un personnage se place
+                  en le glissant de gauche à droite SUR L'AFFICHE. La liste ne
+                  fait plus que nommer, modifier, dupliquer et retirer ; plus
+                  d'écoute touchmove non passive non plus (tablettes). */}
               <div
                 ref={(el) => {
                   liste = el;
-                  el.addEventListener("touchmove", bloquerLeDefilement, { passive: false });
                 }}
                 style={{ "margin-bottom": "14px" }}
               >
@@ -203,8 +208,6 @@ export function StepCharacters(props: {
                         // Une ligne de la liste : un item que le bord bas
                         // peut couper en deux.
                         data-item
-                        title={m().reordonnerAide}
-                        onPointerDown={(e) => prendre(e, i())}
                         style={{
                           display: "flex",
                           "align-items": "center",
@@ -214,67 +217,9 @@ export function StepCharacters(props: {
                           "border-radius": "6px",
                           "margin-bottom": "6px",
                           background: "#fff",
-                          cursor: rangSaisi() === i() ? "grabbing" : "grab",
-                          // Un appui tenu ne sélectionne pas le nom et
-                          // n'ouvre pas le menu du téléphone.
-                          "user-select": "none",
-                          "-webkit-user-select": "none",
-                          "-webkit-touch-callout": "none",
-                          // La ligne saisie s'allège : sans ce repère, on ne
-                          // sait plus laquelle on tient dès qu'il y en a trois.
-                          opacity: rangSaisi() === i() ? "0.55" : "1",
-                          "box-shadow":
-                            rangSaisi() === i()
-                              ? "0 2px 8px rgba(0,0,0,.18)"
-                              : "none",
                         }}
                       >
-                        <span
-                          role="button"
-                          tabindex="0"
-                          aria-label={m().reordonnerAide}
-                          title={m().reordonnerAide}
-                          onPointerDown={(e) => {
-                            // Les ⠿ prennent tout de suite, même au doigt ;
-                            // la ligne ne doit pas relancer sa propre prise.
-                            e.stopPropagation();
-                            attraper(e, i());
-                          }}
-                          style={{
-                            cursor: rangSaisi() === i() ? "grabbing" : "grab",
-                            color: "#9ca3af",
-                            "font-size": "15px",
-                            "line-height": "1",
-                            // « La poignée ⠿ fait 19 px » (recette du 16-17/11,
-                            // A-FAIRE § 2 ; Alexandra, 28/11 : « finis le à
-                            // faire ») : sa CIBLE fait maintenant 45 × 45 px, la
-                            // taille d'un doigt, sans rien déplacer. La boîte
-                            // grandit, des marges négatives lui rendent sa place
-                            // d'avant (45 − 2 × 13 = 19 px, comme les 2 × 4 px de
-                            // marge intérieure autour du dessin) : la ligne, le
-                            // nom et les boutons ne bougent pas d'un pixel, et
-                            // le ⠿, centré, reste où il était. Elle passe devant
-                            // le nom (`position: relative`) : sans cela, le nom,
-                            // venu après, prendrait le doigt sur les 7 px où ils
-                            // se recouvrent.
-                            display: "inline-flex",
-                            "align-items": "center",
-                            "justify-content": "center",
-                            width: "45px",
-                            height: "45px",
-                            margin: "-13px",
-                            padding: "0",
-                            "box-sizing": "border-box",
-                            position: "relative",
-                            "flex-shrink": "0",
-                            // Sans cela, le doigt fait défiler la page au lieu
-                            // de prendre la ligne.
-                            "touch-action": "none",
-                          }}
-                        >
-                          ⠿
-                        </span>
-                        <span style={{ flex: "1", "font-size": "13px" }}>
+                        <span style={{ flex: "1", "font-size": "13px", "padding-left": "4px" }}>
                           {base?.name ??
                             m().personnageN.replace("{id}", String(c.characterId))}
                         </span>
