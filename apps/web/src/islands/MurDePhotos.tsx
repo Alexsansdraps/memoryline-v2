@@ -52,6 +52,7 @@ import {
 import {
   calerSurLesReperes,
   creerReperes,
+  mesurerVerticaux,
   createReductionDesLignes,
   enFormeEmoji,
   peutContenirEmoji,
@@ -1616,6 +1617,16 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const autres: CentreLigne[] = lignesAffichees().flatMap((l) =>
       l.rang !== rangDansLignes && typeof l.x === "number" && typeof l.y === "number" ? [{ x: l.x, y: l.y }] : [],
     );
+    // 02/12 : écarts verticaux égaux entre lignes (reperes-alignement.ts,
+    // mesurerVerticaux) : la hauteur de la ligne prise, mesurée à l'appui ;
+    // les autres lignes au premier mouvement, une fois l'empilement refait.
+    const rangVert = Number(cible.closest<HTMLElement>("[data-rang-texte]")?.dataset.rangTexte ?? -1);
+    const vert0 = mesurerVerticaux(boite, cible, rangVert);
+    let vertAutres: [number, number][] | null = null;
+    const verticaux = () => {
+      vertAutres ??= mesurerVerticaux(boite, cible, rangVert)?.autres ?? [];
+      return vert0 ? { moi: vert0.moi, autres: vertAutres } : undefined;
+    };
     const reperes = creerReperes(boite);
     let calage: Calage = { x: null, y: null };
     const id = e.pointerId;
@@ -1633,6 +1644,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
         cadre.height,
         calage,
         bords,
+        verticaux(),
       );
       calage = cale.calage;
       reperes.montrer(calage);

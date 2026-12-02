@@ -53,6 +53,7 @@ import {
   calerPersonnage,
   calerSurLesReperes,
   creerReperes,
+  mesurerVerticaux,
   xAligne,
   type Calage,
   type CentreLigne,
@@ -676,6 +677,16 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       });
       return trouvees;
     };
+    // 02/12 : écarts verticaux égaux entre lignes (reperes-alignement.ts,
+    // mesurerVerticaux) : la hauteur de la ligne prise, mesurée à l'appui ;
+    // les autres lignes au premier mouvement, une fois l'empilement refait.
+    const rangVert = Number(cible.closest<HTMLElement>("[data-rang-texte]")?.dataset.rangTexte ?? -1);
+    const vert0 = mesurerVerticaux(boiteDuGeste, cible, rangVert);
+    let vertAutres: [number, number][] | null = null;
+    const verticaux = () => {
+      vertAutres ??= mesurerVerticaux(boiteDuGeste, cible, rangVert)?.autres ?? [];
+      return vert0 ? { moi: vert0.moi, autres: vertAutres } : undefined;
+    };
     const reperes = creerReperes(boiteAffiche);
     let calage: Calage = { x: null, y: null };
     const poser = (ev: PointerEvent) => {
@@ -689,6 +700,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
         cadre.height,
         calage,
         bords,
+        ev !== e ? verticaux() : undefined,
       );
       calage = cale.calage;
       if (ev !== e) reperes.montrer(calage);

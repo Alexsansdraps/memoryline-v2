@@ -1524,7 +1524,7 @@ export { ZoneDefilante } from "./components/Defilement";
  * ligne comme sur canva pour le recentrer bien facilement tu vois ? » — les
  * repères d'alignement du glisser des lignes (AfficheIA). L'écran seulement.
  */
-export { calerPersonnage, calerSurLesReperes, creerReperes, xAligne, type Calage, type CalagePersonnage, type CentreLigne } from "./components/reperes-alignement";
+export { calerPersonnage, calerSurLesReperes, ciblesEcartsEgaux, creerReperes, mesurerVerticaux, xAligne, type Calage, type CalagePersonnage, type CentreLigne } from "./components/reperes-alignement";
 /**
  * 01/12, Alexandra : « montrer qu'on peut bouger les textes » (« en v tablette
  * aussi ») — contour pointillé des lignes et indice de la première fois,

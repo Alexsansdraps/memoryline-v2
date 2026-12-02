@@ -43,6 +43,46 @@ export interface Calage {
   y: number | null;
   /** Où dessiner le trait vertical quand ce n'est pas l'axe de la ligne : la marge (30/11). */
   traitX?: number;
+  /**
+   * Les écarts verticaux égaux à montrer (02/12), chacun de son haut à son
+   * bas, dessinés à la hauteur… à l'abscisse `xEcarts` (fractions).
+   */
+  ecartsY?: [number, number][];
+  xEcarts?: number;
+}
+
+/**
+ * Les places qui donnent un écart ÉGAL à un écart déjà là (02/12), sur un axe :
+ * `autres` = les bords [début, fin] des autres éléments, `moi` = du centre
+ * de l'élément pris à ses deux bords. Le même écart avant ou après n'importe
+ * quel autre, et le milieu exact de deux voisins ; chaque place porte les
+ * deux écarts égaux à montrer.
+ */
+export function ciblesEcartsEgaux(
+  moi: { versDebut: number; versFin: number },
+  autres: readonly (readonly [number, number])[],
+): { pos: number; ecarts: [number, number][] }[] {
+  const tries = [...autres].sort((a, b) => a[0] - b[0]);
+  const MIN = 0.002;
+  const cibles: { pos: number; ecarts: [number, number][] }[] = [];
+  const existants: { g: number; seg: [number, number] }[] = [];
+  for (let i = 0; i + 1 < tries.length; i++) {
+    const g = tries[i + 1]![0] - tries[i]![1];
+    if (g > MIN) existants.push({ g, seg: [tries[i]![1], tries[i + 1]![0]] });
+  }
+  for (const e of existants) {
+    for (const o of tries) {
+      cibles.push({ pos: o[1] + e.g + moi.versDebut, ecarts: [e.seg, [o[1], o[1] + e.g]] });
+      cibles.push({ pos: o[0] - e.g - moi.versFin, ecarts: [e.seg, [o[0] - e.g, o[0]]] });
+    }
+  }
+  for (let i = 0; i + 1 < tries.length; i++) {
+    const a = tries[i]!;
+    const b = tries[i + 1]!;
+    const g = (b[0] - a[1] - moi.versDebut - moi.versFin) / 2;
+    if (g > MIN) cibles.push({ pos: a[1] + g + moi.versDebut, ecarts: [[a[1], a[1] + g], [b[0] - g, b[0]]] });
+  }
+  return cibles;
 }
 
 /**
@@ -93,6 +133,14 @@ export function calerSurLesReperes(
    * droit sur la marge droite ; le trait se dessine alors sur la marge.
    */
   bords?: { demiLargeur: number; marge: number },
+  /**
+   * 02/12, Alexandra (« il faut prendre ce qu'il y a entre LAPINOU et ooooo
+   * et pouvoir caler Ouiii sur le même intervalle ») : les bords haut et bas
+   * de la ligne prise (depuis son centre) et ceux des autres lignes, en
+   * fractions de la hauteur. Donnés, la ligne se cale aussi à un écart
+   * vertical égal à celui de deux autres lignes, ou au milieu de deux.
+   */
+  verticaux?: { moi: { versHaut: number; versBas: number }; autres: readonly (readonly [number, number])[] },
 ): { position: CentreLigne; calage: Calage } {
   const ciblesX = [0.5];
   const traitX = new Map<number, number>();
@@ -105,10 +153,26 @@ export function calerSurLesReperes(
   }
   ciblesX.push(...autres.map((a) => a.x));
   const x = calerUnAxe(brut.x, ciblesX, largeurPx, precedent.x);
-  const y = calerUnAxe(brut.y, [0.5, ...autres.map((a) => a.y)], hauteurPx, precedent.y);
+  const egaux = verticaux
+    ? ciblesEcartsEgaux({ versDebut: verticaux.moi.versHaut, versFin: verticaux.moi.versBas }, verticaux.autres)
+    : [];
+  const y = calerUnAxe(
+    brut.y,
+    [0.5, ...autres.map((a) => a.y), ...egaux.map((c) => c.pos)],
+    hauteurPx,
+    precedent.y,
+  );
+  const ecartsY = y !== null && y !== 0.5 && !autres.some((a) => a.y === y) ? egaux.find((c) => c.pos === y)?.ecarts : undefined;
+  const xFinal = x ?? brut.x;
   return {
-    position: { x: x ?? brut.x, y: y ?? brut.y },
-    calage: { x, y, ...(x !== null && traitX.has(x) ? { traitX: traitX.get(x)! } : {}) },
+    position: { x: xFinal, y: y ?? brut.y },
+    calage: {
+      x,
+      // Calé sur un écart égal : pas de trait horizontal, les deux écarts se montrent.
+      y: ecartsY ? null : y,
+      ...(x !== null && traitX.has(x) ? { traitX: traitX.get(x)! } : {}),
+      ...(ecartsY ? { ecartsY, xEcarts: xFinal } : {}),
+    },
   };
 }
 
@@ -234,6 +298,31 @@ export function creerReperes(conteneur: HTMLElement) {
       if (calage.x !== null) vertical.style.left = `calc(${(calage.traitX ?? calage.x) * 100}% - 0.5px)`;
       horizontal.style.display = calage.y === null ? "none" : "block";
       if (calage.y !== null) horizontal.style.top = `calc(${calage.y * 100}% - 0.5px)`;
+      // Les écarts verticaux égaux (02/12) : des traits courts, debout, à côté du texte.
+      effacerEcarts();
+      if (calage.ecartsY && typeof calage.xEcarts === "number") {
+        for (const [h, b] of calage.ecartsY) {
+          if (!(b > h)) continue;
+          const t = document.createElement("div");
+          t.setAttribute("aria-hidden", "true");
+          t.dataset.repereAlignement = "ecart";
+          Object.assign(t.style, {
+            position: "absolute",
+            top: `${h * 100}%`,
+            height: `${(b - h) * 100}%`,
+            left: `calc(${calage.xEcarts * 100}% - 5px)`,
+            width: "10px",
+            "border-top": `1px solid ${COULEUR_REPERE}`,
+            "border-bottom": `1px solid ${COULEUR_REPERE}`,
+            background: `linear-gradient(${COULEUR_REPERE}, ${COULEUR_REPERE}) center / 1px 100% no-repeat`,
+            "pointer-events": "none",
+            "z-index": "400",
+            "box-sizing": "border-box",
+          });
+          conteneur.appendChild(t);
+          ecarts.push(t);
+        }
+      }
     },
     /**
      * Les écarts égaux (01/12), à la hauteur `y` (fraction de la hauteur) :
@@ -272,4 +361,32 @@ export function creerReperes(conteneur: HTMLElement) {
       effacerEcarts();
     },
   };
+}
+
+/**
+ * Les bords haut et bas, à l'écran, de la ligne prise et des autres lignes
+ * de `conteneur` (02/12, écarts verticaux égaux) : en fractions de la hauteur
+ * du conteneur. Les lignes sont les éléments `[data-rang-texte]` ; celle de
+ * rang `rang` est la ligne prise (mesurée sur `cible`).
+ */
+export function mesurerVerticaux(
+  conteneur: HTMLElement,
+  cible: HTMLElement,
+  rang: number,
+): { moi: { versHaut: number; versBas: number }; autres: [number, number][] } | undefined {
+  const boite = conteneur.getBoundingClientRect();
+  if (boite.height <= 0) return undefined;
+  const f = (v: number) => (v - boite.top) / boite.height;
+  const r = cible.getBoundingClientRect();
+  const centre = (r.top + r.height / 2 - boite.top) / boite.height;
+  const vus = new Set<number>([rang]);
+  const autres: [number, number][] = [];
+  conteneur.querySelectorAll<HTMLElement>("[data-rang-texte]").forEach((el) => {
+    const n = Number(el.dataset.rangTexte);
+    if (vus.has(n) || el.getClientRects().length === 0) return;
+    vus.add(n);
+    const b = el.getBoundingClientRect();
+    if (b.height > 0) autres.push([f(b.top), f(b.bottom)]);
+  });
+  return { moi: { versHaut: centre - f(r.top), versBas: f(r.bottom) - centre }, autres };
 }

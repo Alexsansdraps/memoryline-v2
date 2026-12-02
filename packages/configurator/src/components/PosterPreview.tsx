@@ -40,6 +40,7 @@ import {
   calerPersonnage,
   calerSurLesReperes,
   creerReperes,
+  mesurerVerticaux,
   xAligne,
   type Calage,
   type CentreLigne,
@@ -659,6 +660,16 @@ export function PosterPreview(props: {
       });
       return trouvees;
     };
+    // 02/12 : écarts verticaux égaux entre lignes (reperes-alignement.ts,
+    // mesurerVerticaux) : la hauteur de la ligne prise, mesurée à l'appui ;
+    // les autres lignes au premier mouvement, une fois l'empilement refait.
+    const rangVert = Number(cible.closest<HTMLElement>("[data-rang-texte]")?.dataset.rangTexte ?? -1);
+    const vert0 = mesurerVerticaux(conteneur, cible, rangVert);
+    let vertAutres: [number, number][] | null = null;
+    const verticaux = () => {
+      vertAutres ??= mesurerVerticaux(conteneur, cible, rangVert)?.autres ?? [];
+      return vert0 ? { moi: vert0.moi, autres: vertAutres } : undefined;
+    };
     const reperes = creerReperes(conteneur);
     let calage: Calage = { x: null, y: null };
     const departX = e.clientX;
@@ -684,6 +695,7 @@ export function PosterPreview(props: {
         zone.height,
         calage,
         bords,
+        verticaux(),
       );
       calage = cale.calage;
       reperes.montrer(calage);
