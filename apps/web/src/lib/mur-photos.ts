@@ -28,6 +28,30 @@ export interface ModeleMur {
   id: string;
   nombre: number;
   cases: CaseMur[];
+  /** 02/12 : les cases sur la page couchée ; absentes d'un catalogue lu avant (gardé une heure en cache). */
+  paysage?: CaseMur[];
+}
+
+/**
+ * Le sens de la page du montage (02/12, Alexandra : « penser qu'on peut avoir
+ * envie d'un mur de photos en paysage ») : la feuille de toujours, ou la même
+ * couchée, avec les cases de paysage du modèle (SensMur du serveur).
+ */
+export type SensMur = "portrait" | "paysage";
+
+/** Le modèle tel qu'il se pose dans ce sens (modeleDansLeSens du serveur). */
+export function modeleDansLeSens(modele: ModeleMur, sens: SensMur): ModeleMur {
+  return sens === "paysage" && modele.paysage ? { ...modele, cases: modele.paysage } : modele;
+}
+
+/** La page dans ce sens, en pixels de 300 ppp : la page du catalogue, couchée en paysage. */
+export function pageDansLeSens(c: CatalogueMur, sens: SensMur): { largeur: number; hauteur: number } {
+  return sens === "paysage" ? (c.pagePaysage ?? { largeur: c.page.hauteur, hauteur: c.page.largeur }) : c.page;
+}
+
+/** Le paysage est proposé quand le catalogue lu a les cases de paysage de chaque modèle. */
+export function paysagePossible(c: CatalogueMur | null): boolean {
+  return !!c && c.modeles.every((m) => Array.isArray(m.paysage) && m.paysage.length === m.nombre);
 }
 
 export interface FondMur {
@@ -52,6 +76,8 @@ export interface CatalogueMur {
     zoneMin?: number;
   };
   page: { largeur: number; hauteur: number };
+  /** 02/12 : la page couchée ; absente d'un catalogue lu avant. */
+  pagePaysage?: { largeur: number; hauteur: number };
   largeurMm: Record<string, number>;
   seuilPppFlou: number;
 }
@@ -204,7 +230,10 @@ export function cadrageDansLaCase(
   return { x: x0 / W, y: y0 / H, l: lc / W, h: hc / H, tour };
 }
 
-/** Points par pouce d'une photo dans sa case, au format imprimé (comme le serveur). */
+/**
+ * Points par pouce d'une photo dans sa case, au format imprimé (comme le serveur).
+ * Vaut aussi en paysage : la page couchée garde ses pixels par millimètre.
+ */
 export function pppDansLaCase(c: CatalogueMur, largeurGardeePx: number, largeurCasePx: number, format: string): number {
   const mm = c.largeurMm[format] ?? c.largeurMm.A3 ?? 297;
   const pouces = ((largeurCasePx / c.page.largeur) * mm) / 25.4;
@@ -282,6 +311,8 @@ export interface DemandeMur {
   bandeLignes?: number;
   /** 02/12 : le bloc de photos placé par le client (fractions de la page) ; absent : la place de départ. */
   zone?: ZoneMur;
+  /** 02/12 : « paysage » couche la page ; absent : portrait, comme avant. */
+  sens?: SensMur;
   format: string;
 }
 

@@ -35,6 +35,9 @@ import {
   ErreurMur,
   geometrieDuMur,
   lireCatalogueMur,
+  modeleDansLeSens,
+  pageDansLeSens,
+  paysagePossible,
   pppDansLaCase,
   zoneDeDepart,
   ZONE_MIN_MUR,
@@ -43,6 +46,7 @@ import {
   type DemandeMur,
   type EchecMur,
   type ModeleMur,
+  type SensMur,
   type ZoneMur,
 } from "../lib/mur-photos.ts";
 import {
@@ -391,6 +395,43 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   });
   const fond = createMemo(() => catalogue()?.fonds.find((f) => f.id === fondId()) ?? { id: "blanc", couleur: "#ffffff", sombre: false });
   const nombre = () => modele()?.nombre ?? 0;
+  /**
+   * Le sens de la page (02/12, Alexandra : « penser qu'on peut avoir envie
+   * d'un mur de photos en paysage ») : portrait d'emblée, comme avant. En
+   * paysage, la feuille se couche, les cases sont celles de paysage du modèle
+   * (transposées par le serveur), la génération s'enregistre couchée
+   * (« 4961x3508 ») et la ligne de panier part avec `orientation: "paysage"`,
+   * comme le ciel du couple : vignette du panier et fichier d'impression
+   * couchés. Proposé seulement quand le catalogue lu connaît le paysage.
+   */
+  const [sens, setSens] = createSignal<SensMur>("portrait");
+  const sensDuMontage = (): SensMur => (sens() === "paysage" && paysagePossible(catalogue()) ? "paysage" : "portrait");
+  /**
+   * Changer de sens : le bloc de photos réglé à la main (fractions d'une page
+   * dans l'autre sens) revient à sa place de départ, la photo choisie se
+   * libère. Les cadrages gardent leur centre (cadrageDansLaCase), les lignes
+   * glissées leur place en fractions de la page.
+   */
+  function changerDeSens(s: SensMur) {
+    if (s === untrack(sens)) return;
+    setSens(s);
+    setZone(null);
+    setChoisie(null);
+  }
+  /** La page dans le sens choisi, en pixels de 300 ppp. */
+  const page = createMemo(() => {
+    const c = catalogue();
+    return c ? pageDansLeSens(c, sensDuMontage()) : null;
+  });
+  /**
+   * Les tailles des lignes sont en cqw (largeur du cadre) ; en paysage, le
+   * cadre est plus large pour la même feuille : on les ramène au petit côté,
+   * comme l'affiche photo (AfficheIA.tsx, echelleTexte) et comme pdf.ts.
+   */
+  const echelleTexte = () => {
+    const p = page();
+    return p ? Math.min(p.largeur, p.hauteur) / p.largeur : 1;
+  };
   /** Au plus PHOTOS_MAX photos, toutes dans le modèle : il grandit avec elles (01/12). */
   const maxPhotos = () => PHOTOS_MAX;
 
@@ -441,10 +482,12 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   const [zone, setZone] = createSignal<ZoneMur | null>(null);
   const placesDuMontage = createMemo(() => {
     const c = catalogue();
+    const p = page();
     const remplies = lignesRemplies();
     const places = new Map<number, CentreLigne>();
-    if (!c || !remplies.length) return { places, bande: 0 };
-    const { largeur, hauteur } = c.page;
+    if (!c || !p || !remplies.length) return { places, bande: 0 };
+    // La page dans son sens (02/12) : en paysage, le petit côté est la hauteur.
+    const { largeur, hauteur } = p;
     const S = Math.min(largeur, hauteur);
     // La taille d'une ligne en fraction de la HAUTEUR : celle de l'impression
     // (pdf.ts : le petit côté × tailleDeLigne), × la taille choisie.
@@ -521,18 +564,21 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /** La place du bloc telle qu'on la voit : celle du client, sinon celle de départ. */
   const zoneVue = createMemo<ZoneMur | null>(() => {
     const c = catalogue();
-    if (!c) return null;
-    return zone() ?? zoneDeDepart(c.mesures, c.page.largeur, c.page.hauteur, bandeLignes());
+    const p = page();
+    if (!c || !p) return null;
+    return zone() ?? zoneDeDepart(c.mesures, p.largeur, p.hauteur, bandeLignes());
   });
 
   /** La feuille entière, en pixels de 300 ppp : l'aperçu et le serveur tombent au même endroit. */
   const geo = createMemo(() => {
     const c = catalogue();
     const m = modele();
-    if (!c || !m) return null;
+    const p = page();
+    if (!c || !m || !p) return null;
     // Plus de ligne dessinée par le serveur (02/12) : la bande des lignes de
-    // l'affiche ; le bloc placé par le client (02/12), s'il l'a déplacé.
-    return geometrieDuMur(c.mesures, m, false, c.page.largeur, c.page.hauteur, bandeLignes(), zone());
+    // l'affiche ; le bloc placé par le client (02/12), s'il l'a déplacé ; les
+    // cases et la page du sens choisi (02/12).
+    return geometrieDuMur(c.mesures, modeleDansLeSens(m, sensDuMontage()), false, p.largeur, p.hauteur, bandeLignes(), zone());
   });
 
   /** Le cadrage utilisé pour la photo de la case `i`. */
@@ -1209,7 +1255,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   function poserZone(z: ZoneMur | null) {
     const d = untrack(() => {
       const c = catalogue();
-      return c ? zoneDeDepart(c.mesures, c.page.largeur, c.page.hauteur, bandeLignes()) : null;
+      const p = page();
+      return c && p ? zoneDeDepart(c.mesures, p.largeur, p.hauteur, bandeLignes()) : null;
     });
     if (!z || (d && Math.abs(z.x - d.x) < 5e-4 && Math.abs(z.y - d.y) < 5e-4 && Math.abs(z.l - d.l) < 5e-4 && Math.abs(z.h - d.h) < 5e-4))
       setZone(null);
@@ -1534,7 +1581,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   let calqueLignes: HTMLDivElement | undefined;
   const reductionDeLigne = createReductionDesLignes(
     () => [calqueLignes],
-    () => lignesRemplies().map((l) => `${l.font}\u0000${l.value}\u0000${l.taille ?? "m"}`).join("\n"),
+    // Le sens (02/12) : la largeur du calque change, les lignes se remesurent.
+    () => lignesRemplies().map((l) => `${l.font}\u0000${l.value}\u0000${l.taille ?? "m"}`).join("\n") + sensDuMontage(),
   );
 
   /** La largeur du TEXTE d'une ligne à l'écran : celle de ses morceaux, pas de sa boîte. */
@@ -1627,6 +1675,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       ...(bandeLignes() > 0 ? { bandeLignes: bandeLignes() } : {}),
       // Le bloc de photos placé par le client (02/12) ; absent : la place de départ.
       ...(zone() ? { zone: zone()! } : {}),
+      // La page couchée (02/12) ; absent : portrait, la demande d'avant au champ près.
+      ...(sensDuMontage() === "paysage" ? { sens: "paysage" as const } : {}),
       format: format() === "A3" ? "A3" : "A4",
     };
   });
@@ -1723,6 +1773,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       if (!item?.config?.aiPublicId || (item.productId != null && item.productId !== props.product.id)) return;
       if (item.config.format) setFormat(item.config.format);
       if (item.quantity) setQuantite(bornerQuantite(item.quantity));
+      // Un montage en paysage (02/12) se rouvre couché.
+      if (item.config.orientation === "paysage") setSens("paysage");
       // Ses lignes de texte (02/12), relues comme l'affiche photo relit les
       // siennes (AfficheIA.tsx) : textes, polices, tailles, couleur, places.
       // Un montage d'avant le 02/12 n'en a pas : sa ligne était dans l'image.
@@ -1780,6 +1832,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     // rendu est la leur.
     const lignesDuPanier = lignesAffichees();
     const encre = couleur();
+    // Le sens du rendu composé : celui de la demande (02/12).
+    const couche = sensDuMontage() === "paysage";
     const r = await composer();
     if (!r) return;
     setAjout(true);
@@ -1810,6 +1864,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       characters: [],
       aiPublicId: r.publicId,
       aiApercuUrl: `/ia/apercu/${r.publicId}`,
+      // Un montage en paysage (02/12) part couché, comme le ciel du couple :
+      // vignette du panier couchée (CartIsland), page d'impression couchée et
+      // lignes mesurées sur le petit côté (pdf.ts, dansLeSens). En portrait,
+      // rien : la ligne d'avant, au champ près.
+      ...(couche ? { orientation: "paysage" as const } : {}),
     };
     try {
       const ligne = ligneModifiee();
@@ -1946,10 +2005,13 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /** La vignette d'un modèle : ses cases, à l'échelle, coins arrondis. */
   const vignetteModele = (m: ModeleMur) => {
     const c = catalogue()!;
-    const g = geometrieDuMur(c.mesures, m, false, 70, 99);
+    // Couchée en paysage (02/12), avec les cases de paysage du modèle.
+    const couche = sensDuMontage() === "paysage";
+    const [l, h] = couche ? [99, 70] : [70, 99];
+    const g = geometrieDuMur(c.mesures, modeleDansLeSens(m, sensDuMontage()), false, l, h);
     return (
-      <svg viewBox="0 0 70 99" class="block h-auto w-full" aria-hidden="true">
-        <rect width="70" height="99" fill={fond().couleur} />
+      <svg viewBox={`0 0 ${l} ${h}`} class="block h-auto w-full" aria-hidden="true">
+        <rect width={l} height={h} fill={fond().couleur} />
         <For each={g.cases}>
           {(r) => <rect x={r.x} y={r.y} width={r.l} height={r.h} rx="2" fill={fond().sombre ? "#5b5b5b" : "#cfc6b6"} />}
         </For>
@@ -2657,7 +2719,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                 "user-select": "none",
                 "font-family": familleCss(policeDeLigne(ligne().font, rang)),
                 color: couleur(),
-                "font-size": `${tailleDeLigneCqw(rang) * reductionDeLigne(rang) * facteurTailleLigne(ligne().taille)}cqw`,
+                "font-size": `${tailleDeLigneCqw(rang) * echelleTexte() * reductionDeLigne(rang) * facteurTailleLigne(ligne().taille)}cqw`,
                 "line-height": String(INTERLIGNE_LIGNE_POSEE),
                 "letter-spacing": `${espacementDeLigne(rang)}em`,
               }}
@@ -2923,14 +2985,15 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
               >
                 <div class="ml-ia-grille grid gap-8 items-start md:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
                   {/* ------------------------------ Aperçu ---------------- */}
-                  <div class="ml-ia-apercu md:sticky md:top-0" data-sens="portrait">
+                  {/* Le sens (02/12) : couché, l'aperçu s'élargit à la même hauteur (global.css). */}
+                  <div class="ml-ia-apercu md:sticky md:top-0" data-sens={sensDuMontage()}>
                     <div
                       // Ni menu d'appui long ni texte sélectionné sous le doigt (01/12,
                       // « opti ui et ux ») : un appui un peu long sur une photo, au
                       // stand, ouvrait « Enregistrer l'image ».
                       class="relative w-full select-none overflow-hidden border border-ink/10 bg-paper-deep"
                       style={{
-                        "aspect-ratio": `${catalogue()!.page.largeur} / ${catalogue()!.page.hauteur}`,
+                        "aspect-ratio": `${page()!.largeur} / ${page()!.hauteur}`,
                         "-webkit-touch-callout": "none",
                       }}
                       data-mur-apercu
@@ -3061,6 +3124,33 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           }}
                         </For>
                       </div>
+                      {/* Le sens de la page (02/12), sous les modèles qu'il couche :
+                          les boutons de l'affiche photo (AfficheIA.tsx), mêmes mots. */}
+                      <Show when={paysagePossible(catalogue())}>
+                        <p class="mt-6 text-sm font-medium">{tr("ia.orientation")}</p>
+                        <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
+                          <For each={["portrait", "paysage"] as const}>
+                            {(s) => (
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={sensDuMontage() === s}
+                                onClick={() => changerDeSens(s)}
+                                data-mur-sens={s}
+                                class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 ${
+                                  sensDuMontage() === s ? "font-semibold" : ""
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  class={`inline-block border-2 border-current ${s === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"}`}
+                                />
+                                {tr(s === "portrait" ? "ia.portrait" : "ia.paysage")}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
                       {/* Fond blanc seulement (30/11, Alexandra : « que fond blanc sur
                           mur de photos ! ») : le choix n'est plus montré, fondId reste « blanc ». */}
                       <Show when={false}>
@@ -3195,6 +3285,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             <label class="block text-sm">
                               <span class="font-medium">{tr(CLES_LIGNES[rang]!.champ)}</span>
                               {/* Entrée coupe la ligne, trois morceaux au plus. */}
+                              <span class="relative mt-1 block">
                               <textarea
                                 rows={Math.min(MORCEAUX_PAR_LIGNE, ligne().value.split("\n").length)}
                                 value={ligne().value}
@@ -3202,9 +3293,25 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                                 placeholder={tr(CLES_LIGNES[rang]!.exemple)}
                                 onInput={(e) => saisirLigne(rang, e.currentTarget)}
                                 aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `${uid}-emoji-${rang}` : undefined}
-                                class="mt-1 w-full resize-none border border-ink/20 bg-paper px-3 py-2 text-sm leading-snug focus:border-ink focus:outline-none"
+                                class="w-full resize-none border border-ink/20 bg-paper py-2 pl-3 pr-9 text-sm leading-snug focus:border-ink focus:outline-none"
                                 data-mur-ligne={rang}
                               />
+                              {/* 02/12 : la petite croix qui vide le champ d'un coup. */}
+                              <Show when={ligne().value !== ""}>
+                                <button
+                                  type="button"
+                                  aria-label={tr("texte.vider")}
+                                  title={tr("texte.vider")}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    modifierLigne(rang, { value: "" });
+                                  }}
+                                  class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center text-base leading-none text-ink/50 hover:text-ink"
+                                >
+                                  ✕
+                                </button>
+                              </Show>
+                              </span>
                               {/* L'emoji que le papier n'aura pas, dit sous la ligne :
                                   toujours là, vide le plus souvent, pour qu'un lecteur
                                   d'écran annonce la phrase quand elle arrive. */}

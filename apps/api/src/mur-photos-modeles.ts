@@ -35,9 +35,23 @@ export interface ModeleMur {
   id: string;
   /** Nombre de photos : celui des cases. */
   nombre: number;
-  /** En portrait (30/11 : le paysage plus tard). */
+  /** En portrait (30/11). */
   cases: CaseMur[];
+  /**
+   * Les mêmes photos sur la page couchée (02/12, Alexandra : « penser qu'on
+   * peut avoir envie d'un mur de photos en paysage ») : les cases du portrait
+   * transposées (les rangées deviennent des colonnes), puis remises dans
+   * l'ordre de lecture. Voir casesEnPaysage.
+   */
+  paysage: CaseMur[];
 }
+
+/**
+ * Le sens de la page du montage (02/12) : « portrait », la page de toujours,
+ * ou « paysage », la même feuille couchée (PAGE_MUR_PAYSAGE).
+ */
+export const SENS_MUR = ["portrait", "paysage"] as const;
+export type SensMur = (typeof SENS_MUR)[number];
 
 /**
  * Des rangées, chacune découpée en cases selon des poids :
@@ -71,7 +85,27 @@ function enRangees(rangees: { poids: number; cases: number[] }[]): CaseMur[] {
  * […] max 7 ») : un modèle pour chaque nombre de 2 à 7, que le site choisit
  * d'après les photos ajoutées, sans case vide.
  */
-export const MODELES_MUR: readonly ModeleMur[] = [
+/**
+ * Les cases d'un modèle pour la page couchée (02/12) : x ↔ y et l ↔ h — une
+ * rangée large en haut devient une colonne haute à gauche, chaque case garde
+ * sa part de la zone. Puis l'ordre de lecture (de haut en bas, de gauche à
+ * droite), celui dans lequel le client voit ses photos se poser.
+ */
+export function casesEnPaysage(cases: readonly CaseMur[]): CaseMur[] {
+  const arrondi = (v: number) => Math.round(v * 1e6) / 1e6;
+  return cases
+    .map((c) => ({ x: c.y, y: c.x, l: c.h, h: c.l }))
+    .sort((a, b) => arrondi(a.y) - arrondi(b.y) || arrondi(a.x) - arrondi(b.x));
+}
+
+/** Le modèle tel qu'il se pose dans ce sens : ses cases de portrait, ou de paysage. */
+export function modeleDansLeSens(modele: ModeleMur, sens: SensMur): ModeleMur {
+  return sens === "paysage" ? { ...modele, cases: modele.paysage } : modele;
+}
+
+const avecPaysage = (m: Omit<ModeleMur, "paysage">): ModeleMur => ({ ...m, paysage: casesEnPaysage(m.cases) });
+
+export const MODELES_MUR: readonly ModeleMur[] = ([
   { id: "deux", nombre: 2, cases: enRangees([{ poids: 1, cases: [1] }, { poids: 1, cases: [1] }]) },
   {
     // Une large en haut, deux en dessous.
@@ -120,7 +154,7 @@ export const MODELES_MUR: readonly ModeleMur[] = [
       { poids: 1.15, cases: [1, 2] },
     ]),
   },
-];
+] as Omit<ModeleMur, "paysage">[]).map(avecPaysage);
 
 export const MODELES_MUR_PAR_ID: ReadonlyMap<string, ModeleMur> = new Map(MODELES_MUR.map((m) => [m.id, m]));
 
@@ -139,6 +173,14 @@ export type FondMur = (typeof FONDS_MUR)[number]["id"];
  * « risque d'être floue ».
  */
 export const PAGE_MUR = { largeur: 3508, hauteur: 4961 } as const;
+/**
+ * La même feuille couchée (02/12) : un montage en paysage s'enregistre en
+ * « 4961x3508 », et sa ligne de panier part avec `orientation: "paysage"`
+ * (MurDePhotos.tsx), comme le ciel du couple : le panier montre une vignette
+ * couchée et le fichier d'impression une page couchée (pdf.ts, dansLeSens).
+ */
+export const PAGE_MUR_PAYSAGE = { largeur: PAGE_MUR.hauteur, hauteur: PAGE_MUR.largeur } as const;
+export const pageDuMur = (sens: SensMur) => (sens === "paysage" ? PAGE_MUR_PAYSAGE : PAGE_MUR);
 export const LARGEUR_MM_MUR = { A4: 210, A3: 297 } as const;
 export type FormatMur = keyof typeof LARGEUR_MM_MUR;
 
@@ -257,6 +299,8 @@ export function geometrieDuMur(
  * Les points par pouce d'une photo dans sa case, au format imprimé :
  * `largeurGardeePx`, la largeur de la partie gardée de la photo reçue ;
  * `largeurCasePx`, celle de la case sur la page de PAGE_MUR.largeur pixels.
+ * Vaut aussi en paysage (02/12) : la feuille couchée garde ses pixels par
+ * millimètre (4961 px pour 420 mm comme 3508 px pour 297 mm).
  */
 export function pppDansLaCase(largeurGardeePx: number, largeurCasePx: number, format: FormatMur): number {
   const pouces = ((largeurCasePx / PAGE_MUR.largeur) * LARGEUR_MM_MUR[format]) / 25.4;

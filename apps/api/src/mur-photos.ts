@@ -48,12 +48,16 @@ import {
   MODELES_MUR,
   MODELES_MUR_PAR_ID,
   PAGE_MUR,
+  SENS_MUR,
   SEUIL_PPP_FLOU,
   geometrieDuMur,
+  modeleDansLeSens,
+  pageDuMur,
   pppDansLaCase,
   type FondMur,
   type FormatMur,
   type ModeleMur,
+  type SensMur,
   type ZoneMur,
 } from "./mur-photos-modeles.js";
 
@@ -98,6 +102,13 @@ export interface DemandeMur {
    * page (ZoneMur, fractions). Absente : la place de départ, comme avant.
    */
   zone?: ZoneMur;
+  /**
+   * 02/12, Alexandra : « penser qu'on peut avoir envie d'un mur de photos en
+   * paysage » : la page couchée (PAGE_MUR_PAYSAGE) et les cases de paysage
+   * du modèle. Absent : « portrait », exactement comme avant (lireDemandeMur
+   * le donne toujours).
+   */
+  sens?: SensMur;
   format: FormatMur;
 }
 
@@ -139,6 +150,9 @@ export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande:
   const fond = FONDS_MUR.find((f) => f.id === (b.fond ?? "blanc"))?.id;
   if (!fond) return { ok: false, error: "Fond inconnu" };
   const format: FormatMur = b.format === "A4" ? "A4" : "A3";
+  // Le sens de la page (02/12) : absent, portrait ; toute autre valeur est refusée.
+  const sens = b.sens == null ? "portrait" : SENS_MUR.find((s) => s === b.sens);
+  if (!sens) return { ok: false, error: "Sens inconnu" };
   let texte: DemandeMur["texte"] = null;
   const t = b.texte as Record<string, unknown> | null | undefined;
   if (t && typeof t === "object") {
@@ -196,6 +210,7 @@ export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande:
       texte,
       ...(texte || !bandeLignes ? {} : { bandeLignes }),
       ...(zone ? { zone } : {}),
+      sens,
       format,
     },
   };
@@ -260,10 +275,12 @@ export async function composerMur(
   d: DemandeMur,
   photos: Buffer[],
 ): Promise<{ png: Buffer; largeur: number; hauteur: number; flous: number[] }> {
-  const { largeur, hauteur } = PAGE_MUR;
+  // La feuille couchée et les cases de paysage pour un montage en paysage (02/12).
+  const sens = d.sens ?? "portrait";
+  const { largeur, hauteur } = pageDuMur(sens);
   // Les lignes de l'affiche (02/12) : leur bande, vide ici, sous les photos.
   // Le bloc de photos placé par le client (02/12), sinon la place de départ.
-  const g = geometrieDuMur(d.modele, d.texte != null, largeur, hauteur, d.bandeLignes ?? 0, d.zone ?? null);
+  const g = geometrieDuMur(modeleDansLeSens(d.modele, sens), d.texte != null, largeur, hauteur, d.bandeLignes ?? 0, d.zone ?? null);
   const fond = FONDS_MUR.find((f) => f.id === d.fond)!;
   const calques: { input: Buffer; left: number; top: number }[] = [];
   const flous: number[] = [];
@@ -349,6 +366,8 @@ export function mountMurPhotosRoutes(app: Hono): void {
         fonds: FONDS_MUR,
         mesures: MESURES_MUR,
         page: PAGE_MUR,
+        // 02/12 : la page couchée ; les cases de chaque modèle y sont dans `paysage`.
+        pagePaysage: pageDuMur("paysage"),
         largeurMm: LARGEUR_MM_MUR,
         seuilPppFlou: SEUIL_PPP_FLOU,
       },
@@ -362,6 +381,7 @@ export function mountMurPhotosRoutes(app: Hono): void {
    *                cadrages?: [{ x, y, l, h, tour? } | null, …],
    *                fond?: "blanc"|"creme"|"noir", texte?: { texte, police, x?, y? },
    *                bandeLignes?: number (02/12), zone?: { x, y, l, h } (02/12),
+   *                sens?: "portrait"|"paysage" (02/12),
    *                format?: "A4"|"A3" }
    * → { publicId, status: "prete", apercu, flous: [indices des cases] } —
    * la même réponse que /ia/generer et /ia/ciel, plus les photos qui
@@ -431,9 +451,12 @@ export function mountMurPhotosRoutes(app: Hono): void {
             texte: d.texte,
             ...(d.bandeLignes ? { bandeLignes: d.bandeLignes } : {}),
             ...(d.zone ? { zone: d.zone } : {}),
+            ...(d.sens === "paysage" ? { sens: d.sens } : {}),
             format: d.format,
           }),
           model: MODELE_MUR,
+          // « 4961x3508 » pour un montage en paysage (02/12), comme le ciel du
+          // couple : la taille dit le sens de la génération.
           size: `${largeur}x${hauteur}`,
           status: "prete",
           previewPath: apercu,

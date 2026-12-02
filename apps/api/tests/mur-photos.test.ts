@@ -37,7 +37,10 @@ import {
   MODELES_MUR,
   MODELES_MUR_PAR_ID,
   PAGE_MUR,
+  PAGE_MUR_PAYSAGE,
   geometrieDuMur,
+  modeleDansLeSens,
+  pageDuMur,
   pppDansLaCase,
 } from "../src/mur-photos-modeles.js";
 
@@ -346,6 +349,46 @@ test("le bloc de photos placé par le client (02/12) : lu strictement, posé là
   const blanc = hex("#ffffff");
   assert.ok(proche(await pixel(r.png, Math.round(0.1 * largeur), Math.round(0.3 * hauteur)), blanc), "à gauche du bloc");
   assert.ok(proche(await pixel(r.png, Math.round(0.5 * largeur), Math.round(0.8 * hauteur)), blanc), "sous le bloc");
+});
+
+test("le montage en paysage (02/12) : sens lu strictement, page couchée, cases transposées", async () => {
+  // Les modèles de paysage pavent leur zone, comme ceux du portrait.
+  for (const m of MODELES_MUR) {
+    assert.equal(m.paysage.length, m.nombre, m.id);
+    const aire = m.paysage.reduce((s, c) => s + c.l * c.h, 0);
+    assert.ok(Math.abs(aire - 1) < 1e-9, `${m.id} : aire ${aire}`);
+    // L'ordre de lecture : de haut en bas, puis de gauche à droite.
+    for (let i = 1; i < m.paysage.length; i++) {
+      const a = m.paysage[i - 1]!;
+      const b = m.paysage[i]!;
+      assert.ok(a.y < b.y - 1e-9 || (Math.abs(a.y - b.y) < 1e-9 && a.x < b.x), `${m.id} : ordre ${i}`);
+    }
+  }
+  assert.deepEqual(pageDuMur("paysage"), { largeur: PAGE_MUR.hauteur, hauteur: PAGE_MUR.largeur });
+  const deux = { modele: "deux", photos: [nomPhoto(1), nomPhoto(2)] };
+  // Absent : portrait, comme avant ; une valeur inconnue est refusée.
+  const sans = lireDemandeMur(deux);
+  assert.ok(sans.ok && sans.demande.sens === "portrait");
+  const couche = lireDemandeMur({ ...deux, sens: "paysage" });
+  assert.ok(couche.ok && couche.demande.sens === "paysage");
+  for (const mauvais of ["Paysage", "landscape", "", 1, true, {}])
+    assert.equal(lireDemandeMur({ ...deux, sens: mauvais }).ok, false, JSON.stringify(mauvais));
+  if (!couche.ok) return;
+  const photos = await Promise.all(COULEURS.slice(0, 2).map((c) => unie(c)));
+  const r = await composerMur(couche.demande, photos);
+  const { largeur, hauteur } = PAGE_MUR_PAYSAGE;
+  assert.equal(r.largeur, largeur);
+  assert.equal(r.hauteur, hauteur);
+  const meta = await sharp(r.png).metadata();
+  assert.equal(meta.width, largeur);
+  assert.equal(meta.height, hauteur);
+  // Deux photos côte à côte sur la page couchée.
+  const g = geometrieDuMur(modeleDansLeSens(MODELES_MUR_PAR_ID.get("deux")!, "paysage"), false, largeur, hauteur);
+  assert.ok(g.cases[0]!.x < g.cases[1]!.x && Math.abs(g.cases[0]!.y - g.cases[1]!.y) <= 1);
+  for (let i = 0; i < 2; i++) {
+    const c = g.cases[i]!;
+    assert.ok(proche(await pixel(r.png, c.x + Math.floor(c.l / 2), c.y + Math.floor(c.h / 2)), hex(COULEURS[i]!)), `case ${i}`);
+  }
 });
 
 test("composerMur : une photo trop petite est signalée « floue »", async () => {
