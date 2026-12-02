@@ -2072,3 +2072,14 @@ html[data-stand="1"] .ml-modal-panel {
   font-weight: 400;
   letter-spacing: 0;
 }
+
+/* 02/12, Alexandra (capture de la fiche « Affiche à partir de vos photos ») :
+   « quand je clique sur Personnaliser et que je reviens, j'ai un scroll
+   horizontal ». Aucune page du site ne défile de côté : ce qui dépasserait à
+   droite (une étiquette ou un calque laissé par la fenêtre de
+   personnalisation) est rogné. `clip` et non `hidden` : la page reste le seul
+   conteneur de défilement, les éléments collants (sticky) restent collants. */
+html,
+body {
+  overflow-x: clip;
+}
