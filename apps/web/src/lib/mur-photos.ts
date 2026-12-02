@@ -96,7 +96,7 @@ let catalogue: Promise<CatalogueMur> | null = null;
 /** Lu une fois par page ; un échec se redemande au prochain appel. */
 export function lireCatalogueMur(): Promise<CatalogueMur> {
   if (!catalogue)
-    catalogue = fetch(`${PUBLIC_API_URL}/ia/mur/modeles`)
+    catalogue = fetch(`${PUBLIC_API_URL}/ia/mur/modeles?v=paysage-1`) // ?v= : un catalogue d'avant le paysage (02/12), gardé 1 h par le navigateur, ne doit pas masquer le choix
       .then(async (r) => {
         if (!r.ok) throw new ErreurIA("indisponible");
         const c = (await r.json()) as CatalogueMur;

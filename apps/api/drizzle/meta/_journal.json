@@ -953,6 +953,13 @@
       "when": 1795470000000,
       "tag": "0136_relais_photo_seance",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1795480000000,
+      "tag": "0137_vos_photos",
+      "breakpoints": true
     }
   ]
 }
