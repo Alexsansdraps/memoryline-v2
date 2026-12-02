@@ -437,6 +437,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * leurs places : une ligne glissée ne fait bouger ni les photos, ni les
    * autres lignes, qui gardent leur place dans la bande.
    */
+  /** Le bloc de photos réglé par le client (02/12) ; voir plus bas. Déclaré ici : les lignes le suivent. */
+  const [zone, setZone] = createSignal<ZoneMur | null>(null);
   const placesDuMontage = createMemo(() => {
     const c = catalogue();
     const remplies = lignesRemplies();
@@ -474,6 +476,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     // plus haut qu'elle (trois grandes lignes coupées à la main), il monte
     // sur les photos plutôt que de sortir de la feuille.
     let y = 1 - marge - ecart - bloc + boites[0]!.deborde;
+    // 02/12, Alexandra : « faut que ça pousse le texte quand on descend » : le
+    // bloc de photos réglé à la main, les lignes non glissées se posent juste
+    // sous lui (un espace entre photos), sans sortir de la marge du bas.
+    const z = zone();
+    if (z) y = Math.min(z.y + z.h + ecart, 1 - marge - bloc) + boites[0]!.deborde;
     remplies.forEach((l, i) => {
       const b = boites[i]!;
       places.set(l.rang, { x: 0.5, y: Math.round((y + b.boite / 2) * 1e4) / 1e4 });
@@ -500,7 +507,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * lignes), exactement comme avant. Il part au serveur (`zone`) : il change
    * la signature, et le rendu final se recompose comme après un recadrage.
    */
-  const [zone, setZone] = createSignal<ZoneMur | null>(null);
   const zoneMin = () => catalogue()?.mesures.zoneMin ?? ZONE_MIN_MUR;
   /** La place du bloc telle qu'on la voit : celle du client, sinon celle de départ. */
   const zoneVue = createMemo<ZoneMur | null>(() => {
@@ -2285,19 +2291,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                 </div>
               )}
             </For>
-            <For each={COINS_BLOC}>
-              {(c) => (
-                <div
-                  aria-hidden="true"
-                  class={`absolute z-[6] flex h-8 w-8 items-center justify-center ${c.curseur}`}
-                  style={{ ...styleCoin(c.id), "touch-action": "none" }}
-                  onPointerDown={(e) => attraperBloc(e, c.id)}
-                  data-mur-bloc-coin={c.id}
-                >
-                  <span class="block h-3.5 w-3.5 rounded-full border-2 border-ink bg-paper shadow" />
-                </div>
-              )}
-            </For>
+            {/* Plus de coins (02/12, Alexandra : « faut pas qu'on puisse réduire en
+                diagonale ») : seulement les bords, un côté à la fois. */}
             {/* La poignée de déplacement, au milieu du bord du haut : la seule au
                 clavier (flèches, Maj + flèches). */}
             <button
@@ -2739,7 +2734,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /*
    * 02/12, Alexandra : « faut juste qu'on ait une mini animation qui montre que
    * c'est possible » : la première fois dans la session (la tablette du stand
-   * sert à tous les clients du jour), le coin bas-droit du bloc de photos
+   * sert à tous les clients du jour), le bord droit du bloc de photos
    * s'écarte un peu puis revient, avec une courte étiquette. Rien ne reste
    * dessiné : l'étiquette part au premier geste ou après quelques secondes.
    */
@@ -2754,7 +2749,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     actif: () => !indiceZoneVu && ouverte() && photos().length >= 2 && caseActive() === null && !glisse(),
     trouver: () => {
       if (indiceZoneVu || !boiteApercu) return null;
-      const ligne = boiteApercu.querySelector<HTMLElement>('[data-mur-bloc-coin="se"] span');
+      const ligne = boiteApercu.querySelector<HTMLElement>('[data-mur-bloc-bord="e"] span');
       const conteneur = boiteApercu.querySelector<HTMLElement>("[data-mur-indice-photos]");
       if (!ligne || !conteneur || !aLEcran(ligne)) return null;
       indiceZoneVu = true;
