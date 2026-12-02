@@ -415,6 +415,11 @@ export interface PlanDuSite {
      * API plus ancienne : les anciennes images de Shopify ne redirigent pas.
      */
     images?: string[];
+    /**
+     * Affiche rattachée à un stand (réservée au stand). Absent d'une API plus
+     * ancienne : le flux Google Merchant la prend alors pour une affiche du site.
+     */
+    stand?: boolean;
   }[];
   genres: { personnalisable: number; prete_a_imprimer: number };
   rayons: {

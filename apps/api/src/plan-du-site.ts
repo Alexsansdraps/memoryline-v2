@@ -38,6 +38,7 @@ export function mountPlanDuSite(app: Hono): void {
           description: schema.products.description,
           translations: schema.products.translations,
           updatedAt: schema.products.updatedAt,
+          standId: schema.products.standId,
         })
         .from(schema.products)
         // Même règle que la fiche : seule une affiche en vente a une adresse
@@ -120,6 +121,12 @@ export function mountPlanDuSite(app: Hono): void {
         langues: languesDuProduit(p),
         /** Champ AJOUTÉ : les adresses de ses visuels (« /assets/… »), dans l'ordre. */
         images: visuels.filter((v) => v.productId === p.id).map((v) => v.url),
+        /**
+         * Champ AJOUTÉ (02/12, flux Google Merchant) : affiche rattachée à un
+         * stand. Elle a sa fiche tant que le stand est en service, mais elle
+         * est réservée au stand : le flux des fiches marchandes l'écarte.
+         */
+        stand: p.standId != null,
       })),
       // Combien d'affiches de chaque genre : une page de genre vide répond
       // 404, elle n'a pas sa place dans le plan non plus.
