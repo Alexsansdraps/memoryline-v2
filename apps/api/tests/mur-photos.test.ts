@@ -15,7 +15,10 @@
  *     d'une autre affiche), cadrage hors de la photo, fond inconnu, texte
  *     trop long ;
  *   - la composition : A3 à 300 ppp, le fond, une photo par case, les coins
- *     arrondis, la ligne de texte dans sa bande, l'avertissement « floue ».
+ *     arrondis, la ligne de texte dans sa bande, l'avertissement « floue » ;
+ *   - la bande des lignes de l'affiche (02/12) : lue et bornée, ignorée avec
+ *     la ligne d'avant, laissée vide sous les photos (l'impression y pose
+ *     les lignes), sans rien changer à un mur qui n'en a pas.
  *
  * Si MUR_SORTIE est donné (dossier), le mur de sept photos d'essai y est
  * écrit en JPEG réduit, pour le regarder.
@@ -242,6 +245,53 @@ test("composerMur : la ligne glissée en haut à gauche y est dessinée (30/11)"
   const encre = (b: Buffer) => b.reduce((n, v) => n + (v < 128 ? 1 : 0), 0);
   assert.ok(encre(await bandeau(0)) > 500, "le texte en haut à gauche");
   assert.equal(encre(await bandeau(Math.round(PAGE_MUR.largeur / 2))), 0, "rien en haut à droite");
+});
+
+test("la bande des lignes de l'affiche (02/12) : lue, bornée, laissée vide sous les photos", async () => {
+  // 02/12, Alexandra : « il faut garder même en mur de photo, la possibilité
+  // de mettre plusieurs lignes de texte ». Les lignes partent avec la ligne de
+  // panier (texts.lines) ; le mur ne leur garde qu'une bande, sans encre.
+  const quatre = { modele: "quatre", photos: [1, 2, 3, 4].map(nomPhoto) };
+  const lu = lireDemandeMur({ ...quatre, fond: "blanc", bandeLignes: 0.25 });
+  assert.ok(lu.ok && lu.demande.bandeLignes === 0.25 && lu.demande.texte === null);
+  // Sans bande, ou une bande nulle : la demande d'avant, au champ près.
+  for (const sans of [lireDemandeMur(quatre), lireDemandeMur({ ...quatre, bandeLignes: 0 })])
+    assert.ok(sans.ok && !("bandeLignes" in sans.demande));
+  for (const mauvaise of [-0.1, MESURES_MUR.bandeLignesMax + 0.01, "large", Infinity])
+    assert.equal(lireDemandeMur({ ...quatre, bandeLignes: mauvaise }).ok, false, String(mauvaise));
+  // Avec la ligne d'avant, c'est sa bande à elle qui compte.
+  const avecLigne = lireDemandeMur({ ...quatre, texte: { texte: "Été" }, bandeLignes: 0.3 });
+  assert.ok(avecLigne.ok && avecLigne.demande.texte && !("bandeLignes" in avecLigne.demande));
+
+  // La géométrie : la marge du bas grandit de la bande, et rien sans bande.
+  const { largeur, hauteur } = PAGE_MUR;
+  const S = Math.min(largeur, hauteur);
+  for (const m of MODELES_MUR) {
+    assert.deepEqual(geometrieDuMur(m, false, largeur, hauteur, 0), geometrieDuMur(m, false, largeur, hauteur), m.id);
+    assert.deepEqual(geometrieDuMur(m, true, largeur, hauteur, 0.3), geometrieDuMur(m, true, largeur, hauteur), m.id);
+    const g = geometrieDuMur(m, false, largeur, hauteur, 0.25);
+    const bas = hauteur - Math.max(...g.cases.map((c) => c.y + c.h));
+    const attendu = Math.round(MESURES_MUR.marge * S) + Math.round(0.25 * S);
+    assert.ok(Math.abs(bas - attendu) <= 2, `${m.id} : marge du bas ${bas} au lieu de ${attendu}`);
+    assert.equal(g.texte, null, m.id);
+  }
+
+  // La composition : les photos dans leurs cases raccourcies, la bande du fond, sans encre.
+  if (!lu.ok) return;
+  const photos = await Promise.all(COULEURS.slice(0, 4).map((c) => unie(c)));
+  const r = await composerMur(lu.demande, photos);
+  const g = geometrieDuMur(MODELES_MUR_PAR_ID.get("quatre")!, false, largeur, hauteur, 0.25);
+  for (let i = 0; i < g.cases.length; i++) {
+    const c = g.cases[i]!;
+    assert.ok(proche(await pixel(r.png, c.x + Math.floor(c.l / 2), c.y + Math.floor(c.h / 2)), hex(COULEURS[i]!)), `case ${i}`);
+  }
+  const basPhotos = Math.max(...g.cases.map((c) => c.y + c.h));
+  const bande = await sharp(r.png)
+    .extract({ left: 0, top: basPhotos + 4, width: largeur, height: hauteur - basPhotos - 4 })
+    .greyscale()
+    .raw()
+    .toBuffer();
+  assert.ok(bande.every((v) => v > 250), "la bande reste du fond, sans encre");
 });
 
 test("composerMur : une photo trop petite est signalée « floue »", async () => {

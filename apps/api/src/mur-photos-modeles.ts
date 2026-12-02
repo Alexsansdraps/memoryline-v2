@@ -152,6 +152,13 @@ export const MESURES_MUR = {
   corps: 0.055,
   bandeTexte: 0.1,
   caracteresMax: 60,
+  /**
+   * 02/12 : la plus haute bande laissée sous les photos aux lignes de texte
+   * de l'affiche (`bandeLignes`, mur-photos.ts). Trois grandes lignes coupées
+   * à la main ne tiennent plus dedans : elles montent alors sur les photos
+   * plutôt que de les écraser.
+   */
+  bandeLignesMax: 0.6,
 } as const;
 
 /** Sous 150 ppp au format imprimé, une photo « risque d'être floue ». */
@@ -176,12 +183,25 @@ export interface GeometrieMur {
   texte: { corps: number; base: number } | null;
 }
 
-/** Où tombe chaque photo et la ligne de texte, pour une page de `largeur` × `hauteur`. */
-export function geometrieDuMur(modele: ModeleMur, avecTexte: boolean, largeur: number, hauteur: number): GeometrieMur {
+/**
+ * Où tombe chaque photo et la ligne de texte, pour une page de `largeur` × `hauteur`.
+ *
+ * `bandeLignes` (02/12) : la bande laissée sous les photos aux lignes de
+ * texte de l'affiche, que le serveur ne dessine pas (mur-photos.ts), en
+ * fraction du petit côté comme `bandeTexte` ; 0 : aucune. Sans effet avec
+ * `avecTexte`, la ligne d'avant, qui a sa bande à elle.
+ */
+export function geometrieDuMur(
+  modele: ModeleMur,
+  avecTexte: boolean,
+  largeur: number,
+  hauteur: number,
+  bandeLignes = 0,
+): GeometrieMur {
   const S = Math.min(largeur, hauteur);
   const e = MESURES_MUR.espace * S;
   const m = MESURES_MUR.marge * S;
-  const bande = avecTexte ? MESURES_MUR.bandeTexte * S : 0;
+  const bande = (avecTexte ? MESURES_MUR.bandeTexte : Math.max(0, bandeLignes)) * S;
   // La zone des photos élargie d'un demi-espace de chaque côté : chaque case
   // en reprend un demi sur ses bords — un espace entier entre deux photos,
   // la marge exacte autour du mur.

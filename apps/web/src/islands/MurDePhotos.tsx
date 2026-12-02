@@ -1,6 +1,29 @@
 /// <reference lib="dom" />
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
-import { POLICES_AFFICHE, familleCss, type PosterConfig } from "@memoryline/types";
+import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
+import {
+  COULEURS_TEXTE_AFFICHE,
+  COULEUR_TEXTE_DEFAUT,
+  INTERLIGNE_LIGNE_POSEE,
+  MARGE_DU_TEXTE,
+  MORCEAUX_PAR_LIGNE,
+  NB_LIGNES_AFFICHE,
+  POLICES_AFFICHE,
+  POLICE_SOUSTITRE_DEFAUT,
+  POLICE_TITRE_DEFAUT,
+  espacementDeLigne,
+  facteurTailleLigne,
+  familleCss,
+  ligneEnMajuscules,
+  limiterRetours,
+  morceauxDeTexte,
+  policeParId,
+  policesDeLaLigne,
+  sousLignes,
+  tailleDeLigneCqw,
+  type PoliceAffiche,
+  type PosterConfig,
+  type TextBlock,
+} from "@memoryline/types";
 import { t, lien, LANGUE_DEFAUT, LOCALE_COMPLETE, type CleUi, type Langue } from "../i18n/utils.ts";
 import { browserApi, formatPrice, getCartId, versLePanier } from "../lib/api.ts";
 import { lirePanier } from "../lib/api-navigateur.ts";
@@ -22,8 +45,13 @@ import {
 import {
   calerSurLesReperes,
   creerReperes,
-  xAligne,
+  createReductionDesLignes,
+  enFormeEmoji,
+  peutContenirEmoji,
+  regleDesEmojis,
   type Calage,
+  type CentreLigne,
+  type RegleEmojis,
   CLASSE_LIGNE_GLISSABLE,
   createIndiceGlisser,
 } from "@memoryline/configurator";
@@ -45,7 +73,8 @@ import RelaisPhoto, { type RelaisTransmis } from "./RelaisPhoto.tsx";
  *      le relais au stand et sur un grand écran) ; tout se fait ensuite sur
  *      l'aperçu, sur la photo choisie (01/12) : la recadrer, la glisser dans
  *      un autre cadre, la retirer (plus de rangée de vignettes) ;
- *   3. Texte — une ligne facultative, dans une police du site ;
+ *   3. Texte — les trois lignes de l'affiche photo (02/12) : polices,
+ *      tailles, couleur, chaque ligne glissée sur l'aperçu ;
  *   4. Format — A4 ou A3, « Voir le rendu final », « Ajouter au panier ».
  *
  * L'aperçu est dessiné EN DIRECT dans le navigateur (SVG aux dimensions de
@@ -53,6 +82,9 @@ import RelaisPhoto, { type RelaisTransmis } from "./RelaisPhoto.tsx";
  * composé par le serveur en pleine définition (POST /ia/mur) et montré
  * filigrané. La ligne de panier est celle d'une affiche IA sans personnage
  * (aiPublicId), sans rien toucher au panier ni à la caisse. Pas d'IA.
+ * Depuis le 02/12, les lignes de texte ne sont plus dans l'image : elles
+ * partent avec la ligne de panier (`texts.lines`), au format de l'affiche
+ * photo, et se posent comme elles sur l'aperçu, au panier et à l'impression.
  */
 
 export interface MurDePhotosProps {
@@ -162,14 +194,61 @@ function transformeeDuTour(tour: number, l: number, h: number): string {
   return "";
 }
 
-/**
- * Ce que les polices d'impression du serveur savent dessiner (relecture du
- * 30/11) : rien au-delà de U+24FF. Un emoji ou un caractère japonais ou
- * chinois sortait en petites cases sur le mur imprimé, alors que l'aperçu en
- * direct (polices du téléphone) le montrait bien. Même borne que le serveur
- * (lireDemandeMur, apps/api/src/mur-photos.ts).
+/*
+ * L'étape Texte (02/12, Alexandra, devant celle d'une affiche — Ligne 1, 2, 3,
+ * leurs polices, leurs trois tailles, « Couleur du texte » : « il faut garder
+ * même en mur de photo, la possibilité de mettre plusieurs lignes de texte
+ * donc faut rien changer ») : celle de l'affiche photo (AfficheIA.tsx), à
+ * l'identique, avec ses clés de traduction. Le fichier d'impression écrit
+ * ces lignes comme sur l'affiche photo (pdf.ts) : plus de caractères retirés
+ * à la frappe comme pour l'ancienne ligne dessinée par le serveur, mais la
+ * même phrase sous une ligne quand un emoji ne sera pas imprimé.
  */
-const NON_IMPRIMABLE = /[^\u0000-⓿]/gu;
+
+/** Les trois tailles d'une ligne, petite à grande ; moyenne = absente (comme AfficheIA.tsx). */
+const TAILLES_LIGNE = [
+  { id: "s", cle: "cfg.taille_s", px: 12 },
+  { id: "m", cle: "cfg.taille_m", px: 15 },
+  { id: "l", cle: "cfg.taille_l", px: 19 },
+] as const;
+const CLES_LIGNES = [
+  { champ: "cfg.ligne1_champ", exemple: "cfg.ligne1_exemple" },
+  { champ: "cfg.ligne2_champ", exemple: "cfg.ligne2_exemple" },
+  { champ: "cfg.ligne3_champ", exemple: "cfg.ligne3_exemple" },
+] as const;
+/** Le nom des polices et des couleurs, connu en français seulement de @memoryline/types. */
+const CLES_POLICES: Record<string, CleUi> = {
+  serif: "cfg.police.serif",
+  abril: "cfg.police.abril",
+  shabby: "cfg.police.shabby",
+};
+const CLES_COULEURS: Record<string, CleUi> = {
+  blanc: "cfg.couleur.blanc",
+  anthracite: "cfg.couleur.anthracite",
+};
+
+/** Repli de MESURES_MUR.bandeLignesMax (02/12) pour un catalogue lu avant lui. */
+const BANDE_LIGNES_MAX = 0.6;
+
+/**
+ * Le texte d'une ligne, comme l'écrit le fichier d'impression (copie de
+ * MorceauxDeLigne, AfficheIA.tsx) : un bloc par morceau coupé à la main,
+ * chaque bout dans la police qui sait l'écrire ; `data-sous-ligne` est ce
+ * que mesure la réduction des lignes trop longues.
+ */
+function MorceauxDeLigne(props: { valeur: string; police: PoliceAffiche }): JSX.Element {
+  return (
+    <For each={sousLignes(props.valeur)}>
+      {(sousLigne) => (
+        <div data-sous-ligne>
+          <For each={morceauxDeTexte(sousLigne, props.police)}>
+            {(morceau) => <span style={{ "font-family": familleCss(morceau.police) }}>{enFormeEmoji(morceau.texte)}</span>}
+          </For>
+        </div>
+      )}
+    </For>
+  );
+}
 
 /** Combien d'envois de photo à la fois : le wifi d'un marché ne suit pas plus. */
 const ENVOIS_SIMULTANES = 2;
@@ -257,10 +336,28 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   const [modeleId, setModeleId] = createSignal("sept");
   // « la couleur du fond est blanc pas crème » (Alexandra, 30/11).
   const [fondId, setFondId] = createSignal("blanc");
-  const [texte, setTexte] = createSignal("");
-  /** Des caractères non imprimables viennent d'être retirés de la ligne (relecture du 30/11). */
-  const [texteNettoye, setTexteNettoye] = createSignal(false);
-  const [police, setPolice] = createSignal(POLICES_AFFICHE[0]!.id);
+  /**
+   * Les trois lignes de texte de l'affiche photo (02/12, AfficheIA.tsx) : la
+   * valeur, la police, la taille (absente = moyenne) et, une fois la ligne
+   * glissée, sa place à elle (x, y : son centre en fractions de la page).
+   */
+  type Ligne = { value: string; font: string; x?: number; y?: number; taille?: "s" | "m" | "l" };
+  const [lignes, setLignes] = createSignal<Ligne[]>(
+    Array.from({ length: NB_LIGNES_AFFICHE }, (_, i) => ({
+      value: "",
+      font: i === 0 ? POLICE_TITRE_DEFAUT : POLICE_SOUSTITRE_DEFAUT,
+    })),
+  );
+  const modifierLigne = (rang: number, patch: Partial<Ligne>) =>
+    setLignes((l) => l.map((x, i) => (i === rang ? { ...x, ...patch } : x)));
+  /** Les lignes réellement écrites, dans l'ordre, avec leur numéro de ligne (`rang`). */
+  const lignesRemplies = () =>
+    lignes()
+      .map((l, rang) => ({ ...l, rang }))
+      .filter((l) => l.value.trim() !== "");
+  /** La police d'une ligne, par son rang parmi les lignes remplies (comme AfficheIA.tsx). */
+  const policeDeLigne = (font: string | undefined, rang: number) =>
+    policeParId(font, rang === 0 ? POLICE_TITRE_DEFAUT : POLICE_SOUSTITRE_DEFAUT);
   const formats = () =>
     props.formats?.length ? props.formats : [{ format: "A4", priceCents: props.product.basePriceCents }];
   const [format, setFormat] = createSignal(props.formats?.[0]?.format ?? "A4");
@@ -321,14 +418,85 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     if (n > cadres) modeleALaMain = false;
     if (m.id !== untrack(modeleId)) setModeleId(m.id);
   });
-  const texteNet = () => texte().replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  /**
+   * La bande des lignes de texte sous les photos, et la place de chaque
+   * ligne dedans (02/12), à la manière du ciel étoilé qui pose les siennes
+   * près de son dessin (placesDuCiel, AfficheIA.tsx) : un bloc, les lignes
+   * empilées avec un vrai écart entre elles, mesuré sur les polices (une
+   * Manuscrite ne mord pas sur sa voisine), à un espace entre photos des
+   * photos et de la marge du bas. Toutes les lignes sont POSÉES (x, y) :
+   * c'est ce que lisent le panier et le fichier d'impression, qui sans place
+   * les empileraient en haut de l'affiche, sur les photos.
+   *
+   * La bande (en fraction du petit côté, comme celle de l'ancienne ligne)
+   * part au serveur, qui raccourcit les photos d'autant. Elle ne dépend que
+   * des lignes écrites, de leurs polices et de leurs tailles, jamais de
+   * leurs places : une ligne glissée ne fait bouger ni les photos, ni les
+   * autres lignes, qui gardent leur place dans la bande.
+   */
+  const placesDuMontage = createMemo(() => {
+    const c = catalogue();
+    const remplies = lignesRemplies();
+    const places = new Map<number, CentreLigne>();
+    if (!c || !remplies.length) return { places, bande: 0 };
+    const { largeur, hauteur } = c.page;
+    const S = Math.min(largeur, hauteur);
+    // La taille d'une ligne en fraction de la HAUTEUR : celle de l'impression
+    // (pdf.ts : le petit côté × tailleDeLigne), × la taille choisie.
+    const taille = (rang: number) => (tailleDeLigneCqw(rang) / 100) * (1 - 2 * MARGE_DU_TEXTE) * (S / hauteur);
+    const boites = remplies.map((l, rang) => {
+      const police = policeDeLigne(l.font, rang);
+      const t = taille(rang) * facteurTailleLigne(l.taille);
+      const n = Math.max(1, sousLignes(l.value).length);
+      // Ce qui dépasse de la boîte de ligne, en haut et en bas : les grandes
+      // hampes de la Manuscrite (et de sa police de secours pour les chiffres).
+      const polices = [police, ...morceauxDeTexte(l.value, police).map((m) => m.police)];
+      const deborde = Math.max(0, ...polices.map((p) => (p.ascendante + p.descendante - INTERLIGNE_LIGNE_POSEE) / 2)) * t;
+      return { t, boite: n * t * INTERLIGNE_LIGNE_POSEE, deborde };
+    });
+    // Entre deux lignes : leurs débords, plus un tiers de la plus petite (comme le ciel).
+    const ecarts = boites.slice(1).map((b, i) => boites[i]!.deborde + b.deborde + 0.33 * Math.min(b.t, boites[i]!.t));
+    const bloc =
+      boites.reduce((s, b) => s + b.boite, 0) +
+      ecarts.reduce((s, e) => s + e, 0) +
+      boites[0]!.deborde +
+      boites[boites.length - 1]!.deborde;
+    const ecart = (c.mesures.espace * S) / hauteur;
+    const marge = (c.mesures.marge * S) / hauteur;
+    const bande = Math.min(
+      c.mesures.bandeLignesMax ?? BANDE_LIGNES_MAX,
+      Math.round((((bloc + 2 * ecart) * hauteur) / S) * 1e4) / 1e4,
+    );
+    // Le bas du bloc à un espace de la marge du bas : centré dans sa bande, et
+    // plus haut qu'elle (trois grandes lignes coupées à la main), il monte
+    // sur les photos plutôt que de sortir de la feuille.
+    let y = 1 - marge - ecart - bloc + boites[0]!.deborde;
+    remplies.forEach((l, i) => {
+      const b = boites[i]!;
+      places.set(l.rang, { x: 0.5, y: Math.round((y + b.boite / 2) * 1e4) / 1e4 });
+      y += b.boite + (ecarts[i] ?? 0);
+    });
+    return { places, bande };
+  });
+  /** La bande seule : la géométrie ne se refait pas à chaque lettre tapée. */
+  const bandeLignes = createMemo(() => placesDuMontage().bande);
+  /**
+   * Les lignes remplies telles qu'on les dessine et qu'elles partent au
+   * panier : à leur place à elles une fois glissées, sinon à la leur dans la
+   * bande (placesDuMontage).
+   */
+  const lignesAffichees = () =>
+    lignesRemplies().map((l) =>
+      typeof l.x === "number" && typeof l.y === "number" ? l : { ...l, ...placesDuMontage().places.get(l.rang) },
+    );
 
   /** La feuille entière, en pixels de 300 ppp : l'aperçu et le serveur tombent au même endroit. */
   const geo = createMemo(() => {
     const c = catalogue();
     const m = modele();
     if (!c || !m) return null;
-    return geometrieDuMur(c.mesures, m, texteNet() !== "", c.page.largeur, c.page.hauteur);
+    // Plus de ligne dessinée par le serveur (02/12) : la bande des lignes de l'affiche.
+    return geometrieDuMur(c.mesures, m, false, c.page.largeur, c.page.hauteur, bandeLignes());
   });
 
   /** Le cadrage utilisé pour la photo de la case `i`. */
@@ -952,87 +1120,120 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     modifierCadrage(i, v[0], v[1], v[2]);
   }
 
-  /* ------------------------------------------------- Texte : sa taille */
+  /* ------------------------------------------------- Texte : les lignes */
 
-  let ligneSvg: SVGTextElement | undefined;
-  const [corpsTexte, setCorpsTexte] = createSignal(0);
-  /** La largeur dessinée de la ligne (unités de la page), pour la poignée et les repères. */
-  const [largeurTexte, setLargeurTexte] = createSignal(0);
   /*
-   * 30/11, Alexandra : « faut que le texte soit bougeable aussi en desktop …
-   * tout le temps, pas de restriction », « que le texte se comporte pareil et
-   * avec le truc canva aussi ». Le centre de la ligne, en fractions de la
-   * page ; null : à sa place d'avant (bande sous les photos).
+   * La couleur, commune aux trois lignes comme sur l'affiche photo : blanc ou
+   * gris anthracite. Les lignes sont posées sous les photos, sur le fond :
+   * en anthracite sur un fond clair (le blanc, seul proposé), en blanc sur un
+   * fond sombre, tant que le client n'a pas choisi (comme le ciel étoilé sur
+   * un fond clair, AfficheIA.tsx).
    */
-  const [texteX, setTexteX] = createSignal<number | null>(null);
-  const [texteY, setTexteY] = createSignal<number | null>(null);
-  // Une ligne trop longue est réduite, jamais coupée — comme le serveur.
+  const ANTHRACITE = COULEURS_TEXTE_AFFICHE.find((c) => c.id === "anthracite")?.hex ?? COULEUR_TEXTE_DEFAUT;
+  let couleurChoisie = false;
+  const [couleur, setCouleur] = createSignal(ANTHRACITE);
   createEffect(() => {
-    const g = geo();
-    const c = catalogue();
-    const valeur = texteNet();
-    police();
-    if (!g?.texte || !c || !valeur) return;
-    setCorpsTexte(g.texte.corps);
-    const largeurMax = g.largeur - 2 * c.mesures.marge * Math.min(g.largeur, g.hauteur);
-    const mesurer = () => {
-      if (!ligneSvg) return;
-      const l = ligneSvg.getComputedTextLength();
-      const corps = l > largeurMax ? Math.max(8, Math.floor((g.texte!.corps * largeurMax) / l)) : g.texte!.corps;
-      setCorpsTexte(corps);
-      // Mesurée au corps du moment : ramenée au corps retenu.
-      const actuel = Number(ligneSvg.getAttribute("font-size")) || corps;
-      setLargeurTexte(Math.min(largeurMax, (l * corps) / actuel));
-    };
-    const p = POLICES_AFFICHE.find((x) => x.id === police()) ?? POLICES_AFFICHE[0]!;
-    requestAnimationFrame(mesurer);
-    void document.fonts?.load(`40px '${p.famille}'`).then(() => requestAnimationFrame(mesurer), () => {});
+    const sombre = fond().sombre;
+    if (!couleurChoisie) setCouleur(sombre ? COULEUR_TEXTE_DEFAUT : ANTHRACITE);
   });
+  const nomTraduit = (cles: Record<string, CleUi>, choix: { id: string; libelle: string }) => {
+    const cle = cles[choix.id];
+    return cle ? tr(cle) : choix.libelle;
+  };
 
-  /** La demi-largeur de la ligne et la marge, en fractions de la largeur de la page. */
-  const bordsTexte = () => {
-    const g = geo();
-    const c = catalogue();
-    if (!g || !c) return { demiLargeur: 0, marge: 0 };
-    return { demiLargeur: largeurTexte() / g.largeur / 2, marge: (c.mesures.marge * Math.min(g.largeur, g.hauteur)) / g.largeur };
+  /*
+   * Comme sur l'affiche photo : sous une ligne, une phrase dit quel emoji ne
+   * sera pas imprimé (jeu Twemoji de l'impression, même règle que pdf.ts).
+   * Chargée avec le premier pictogramme tapé seulement.
+   */
+  const [regleEmojis, setRegleEmojis] = createSignal<RegleEmojis | null>(null);
+  createEffect(() => {
+    if (regleEmojis() || !lignes().some((l) => peutContenirEmoji(l.value))) return;
+    void regleDesEmojis().then((r) => {
+      if (r) setRegleEmojis(() => r);
+    });
+  });
+  /** Les emojis de ce texte que le papier n'aura pas. */
+  const emojisNonImprimes = (valeur: string): string[] => {
+    const r = regleEmojis();
+    return r && peutContenirEmoji(valeur) ? r(valeur) : [];
   };
-  /** Le corps et la ligne de base dessinés, et le centre de la ligne en fractions. */
-  const placeTexte = () => {
-    const g = geo();
-    if (!g?.texte) return null;
-    const corps = corpsTexte() || g.texte.corps;
-    const y = texteY();
-    const base = y != null ? Math.round(y * g.hauteur + corps * 0.35) : g.texte.base;
-    return { corps, base, cx: (texteX() ?? 0.5) * g.largeur, fy: (base - corps * 0.35) / g.hauteur };
-  };
-  function alignerTexte(cote: "gauche" | "centre" | "droite") {
-    const b = bordsTexte();
-    setTexteX(xAligne(cote, b.demiLargeur, b.marge));
+
+  /**
+   * La frappe dans une ligne, avec les règles de l'affiche photo
+   * (AfficheIA.tsx, saisirLigne) : trois morceaux au plus (Entrée coupe la
+   * ligne, les retours en trop deviennent des espaces), la première ligne en
+   * capitales à la saisie, et le curseur gardé à sa place.
+   */
+  function saisirLigne(rang: number, champ: HTMLTextAreaElement) {
+    const brut = champ.value;
+    const limite = limiterRetours(brut);
+    const value = ligneEnMajuscules(rang) ? limite.toLocaleUpperCase() : limite;
+    if (value !== brut) {
+      const debut = champ.selectionStart;
+      const fin = champ.selectionEnd;
+      champ.value = value;
+      // `ß` devient `SS` : la longueur change, l'ancienne position ne veut plus rien dire.
+      if (value.length === brut.length && debut !== null && fin !== null) champ.setSelectionRange(debut, fin);
+    }
+    modifierLigne(rang, { value });
   }
-  /** Glisser la ligne (souris, doigt), avec les repères « Canva » (comme AfficheIA.tsx, attraperLigne). */
-  function attraperTexte(e: PointerEvent) {
+
+  /**
+   * Le calque des lignes sur l'aperçu, et la réduction des lignes trop
+   * longues pour la largeur du bloc : réduites, jamais repliées, comme à
+   * l'impression (createReductionDesLignes, packages/configurator).
+   */
+  let calqueLignes: HTMLDivElement | undefined;
+  const reductionDeLigne = createReductionDesLignes(
+    () => [calqueLignes],
+    () => lignesRemplies().map((l) => `${l.font}\u0000${l.value}\u0000${l.taille ?? "m"}`).join("\n"),
+  );
+
+  /** La largeur du TEXTE d'une ligne à l'écran : celle de ses morceaux, pas de sa boîte. */
+  function largeurDuTexte(el: HTMLElement): number {
+    const morceaux = [...el.querySelectorAll("span")].map((s) => s.getBoundingClientRect());
+    if (!morceaux.length) return el.getBoundingClientRect().width;
+    return Math.max(...morceaux.map((r) => r.right)) - Math.min(...morceaux.map((r) => r.left));
+  }
+
+  /**
+   * Glisser une ligne à la souris ou au doigt, à toutes les étapes, le geste
+   * de l'affiche photo (AfficheIA.tsx, attraperLigne) : repères roses
+   * « Canva » et calage sur le centre de l'affiche, sur les marges de la zone
+   * de texte et sur l'axe des autres lignes. La ligne glissée garde sa place
+   * à elle (x, y) ; les autres restent où elles sont. Un simple appui ne lui
+   * en donne pas : elle reste dans la bande.
+   */
+  function attraperLigne(e: PointerEvent, rangDansLignes: number) {
     if ((e.pointerType === "mouse" && e.button !== 0) || !boiteApercu) return;
+    const boite = boiteApercu;
+    const cadre = boite.getBoundingClientRect();
+    if (cadre.width <= 0 || cadre.height <= 0) return;
     e.preventDefault();
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture?.(e.pointerId);
-    const cadre = boiteApercu.getBoundingClientRect();
-    const boite = el.getBoundingClientRect();
-    const ecartX = e.clientX - (boite.left + boite.width / 2);
-    const ecartY = e.clientY - (boite.top + boite.height / 2);
-    const bords = bordsTexte();
-    const reperes = creerReperes(boiteApercu);
+    const cible = e.currentTarget as HTMLElement;
+    const b = cible.getBoundingClientRect();
+    // Le pointeur n'est pas forcément au centre de la ligne : elle ne saute pas sous le doigt.
+    const ecartX = e.clientX - (b.left + b.width / 2);
+    const ecartY = e.clientY - (b.top + b.height / 2);
+    const bords = { demiLargeur: largeurDuTexte(cible) / 2 / cadre.width, marge: MARGE_DU_TEXTE };
+    // Toutes les lignes ont leur place (placesDuMontage) : leurs axes sont les repères.
+    const autres: CentreLigne[] = lignesAffichees().flatMap((l) =>
+      l.rang !== rangDansLignes && typeof l.x === "number" && typeof l.y === "number" ? [{ x: l.x, y: l.y }] : [],
+    );
+    const reperes = creerReperes(boite);
     let calage: Calage = { x: null, y: null };
+    const id = e.pointerId;
     let bouge = false;
-    const bouger = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
+    const poser = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
       if (!bouge && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 3) return;
       bouge = true;
+      const x = (ev.clientX - ecartX - cadre.left) / cadre.width;
+      const y = (ev.clientY - ecartY - cadre.top) / cadre.height;
       const cale = calerSurLesReperes(
-        {
-          x: (ev.clientX - ecartX - cadre.left) / cadre.width,
-          y: Math.min(0.97, Math.max(0.03, (ev.clientY - ecartY - cadre.top) / cadre.height)),
-        },
-        [],
+        { x: Math.min(0.97, Math.max(0.03, x)), y: Math.min(0.97, Math.max(0.03, y)) },
+        autres,
         cadre.width,
         cadre.height,
         calage,
@@ -1040,20 +1241,22 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       );
       calage = cale.calage;
       reperes.montrer(calage);
-      const d = Math.min(0.5, bords.demiLargeur);
-      setTexteX(Math.min(1 - d, Math.max(d, cale.position.x)));
-      setTexteY(cale.position.y);
+      modifierLigne(rangDansLignes, cale.position);
     };
-    const lacher = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
-      el.removeEventListener("pointermove", bouger);
-      el.removeEventListener("pointerup", lacher);
-      el.removeEventListener("pointercancel", lacher);
+    // Sur la fenêtre, comme l'affiche photo : le doigt peut quitter la ligne.
+    const selectionAvant = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    const finir = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      window.removeEventListener("pointermove", poser);
+      window.removeEventListener("pointerup", finir);
+      window.removeEventListener("pointercancel", finir);
+      document.body.style.userSelect = selectionAvant;
       reperes.effacer();
     };
-    el.addEventListener("pointermove", bouger);
-    el.addEventListener("pointerup", lacher);
-    el.addEventListener("pointercancel", lacher);
+    window.addEventListener("pointermove", poser);
+    window.addEventListener("pointerup", finir);
+    window.addEventListener("pointercancel", finir);
   }
 
   /* ----------------------------------------------- Rendu final, panier */
@@ -1069,15 +1272,12 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       photos: liste.map((p) => p.chemin!),
       cadrages: liste.map((p, i) => (p.cadrage ? cadrageCase(i) : null)),
       fond: fondId(),
-      // La place de la ligne glissée (30/11), arrondie : la signature ne bouge pas pour un rien.
-      texte: texteNet()
-        ? {
-            texte: texteNet(),
-            police: police(),
-            ...(texteX() != null ? { x: Math.round(texteX()! * 1e4) / 1e4 } : {}),
-            ...(texteY() != null ? { y: Math.round(texteY()! * 1e4) / 1e4 } : {}),
-          }
-        : null,
+      // Plus de ligne dans l'image (02/12) : les lignes de l'affiche partent
+      // avec la ligne de panier ; le serveur leur garde leur bande sous les
+      // photos. Elles n'entrent donc pas dans la signature : les retaper ou
+      // les glisser ne recompose rien, sauf quand la bande change.
+      texte: null,
+      ...(bandeLignes() > 0 ? { bandeLignes: bandeLignes() } : {}),
       format: format() === "A3" ? "A3" : "A4",
     };
   });
@@ -1158,10 +1358,12 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * nouveau mur s'AJOUTAIT à côté de l'ancien, et la cliente payait deux
    * affiches. Le mur ne se recompose pas depuis la ligne (ses photos ne sont
    * plus sur le serveur au bout de 6 h) : la fenêtre s'ouvre sur le format et
-   * le nombre de la ligne, et le bouton final REMPLACE la ligne, comme pour
-   * une affiche IA (AfficheIA.tsx).
+   * le nombre de la ligne — et ses lignes de texte depuis le 02/12 —, et le
+   * bouton final REMPLACE la ligne, comme pour une affiche IA (AfficheIA.tsx).
    */
   const [ligneModifiee, setLigneModifiee] = createSignal<number | null>(null);
+  /** Des lignes relues du panier attendent qu'on libère celles restées à leur place (voir plus bas). */
+  const [placesALiberer, setPlacesALiberer] = createSignal(false);
   onMount(async () => {
     const editId = new URLSearchParams(window.location.search).get("edit");
     if (!editId) return;
@@ -1172,27 +1374,90 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       if (!item?.config?.aiPublicId || (item.productId != null && item.productId !== props.product.id)) return;
       if (item.config.format) setFormat(item.config.format);
       if (item.quantity) setQuantite(bornerQuantite(item.quantity));
+      // Ses lignes de texte (02/12), relues comme l'affiche photo relit les
+      // siennes (AfficheIA.tsx) : textes, polices, tailles, couleur, places.
+      // Un montage d'avant le 02/12 n'en a pas : sa ligne était dans l'image.
+      const cfg = item.config;
+      const lues = cfg.texts && "lines" in cfg.texts ? (cfg.texts.lines ?? []) : [];
+      setLignes((l) =>
+        l.map((x, i) => {
+          const b = lues[i];
+          if (!b) return { ...x, value: "" };
+          return {
+            value: b.value ?? "",
+            font: b.font ?? x.font,
+            ...(b.taille === "s" || b.taille === "l" ? { taille: b.taille } : {}),
+            ...(typeof b.x === "number" && typeof b.y === "number" ? { x: b.x, y: b.y } : {}),
+          };
+        }),
+      );
+      const premiereCouleur = lues.find((b) => b?.color)?.color;
+      if (premiereCouleur) {
+        couleurChoisie = true;
+        setCouleur(premiereCouleur);
+      }
+      if (lues.length) setPlacesALiberer(true);
       setLigneModifiee(item.id);
       ouvrir();
     } catch {
       // Panier illisible : la fiche reste celle d'un nouveau mur.
     }
   });
+  /*
+   * Rouverte depuis le panier (02/12) : le panier porte la place de CHAQUE
+   * ligne. Celle qui tombe sur sa place dans la bande (à 0,002 près) n'a
+   * jamais été glissée : elle redevient libre de suivre la bande, comme
+   * avant ; les autres gardent leur place (comme le ciel étoilé,
+   * AfficheIA.tsx). Une fois le catalogue lu : la bande en dépend.
+   */
+  createEffect(() => {
+    if (!placesALiberer() || !catalogue()) return;
+    setPlacesALiberer(false);
+    const calculees = untrack(placesDuMontage).places;
+    setLignes((l) =>
+      l.map((x, rang) => {
+        const p = calculees.get(rang);
+        if (typeof x.x !== "number" || typeof x.y !== "number" || !p) return x;
+        if (Math.abs(x.x - p.x) > 0.002 || Math.abs(x.y - p.y) > 0.002) return x;
+        const { x: _x, y: _y, ...reste } = x;
+        return reste;
+      }),
+    );
+  });
 
   async function ajouterAuPanier() {
     if (ajout() || compose() || !pret()) return;
+    // Les lignes telles qu'elles sont au moment de composer : la bande du
+    // rendu est la leur.
+    const lignesDuPanier = lignesAffichees();
+    const encre = couleur();
     const r = await composer();
     if (!r) return;
     setAjout(true);
     setEchecFinal(null);
-    // La ligne d'une affiche IA sans personnage (contrat du serveur, 30/11) :
-    // le texte est DANS le visuel, il ne se répète pas dans `texts`.
+    // La ligne d'une affiche IA sans personnage (contrat du serveur, 30/11),
+    // avec ses lignes de texte (02/12) au format de l'affiche photo
+    // (AfficheIA.tsx, ajouterUneAffiche) : toutes posées, à la place qu'on
+    // voit — le panier (TexteAfficheIA.tsx) et le fichier d'impression
+    // (pdf.ts) les dessinent par-dessus le montage, dans la bande que le
+    // serveur leur a laissée. Sans texte, `lines: []`, comme avant.
     const config: PosterConfig = {
       schemaVersion: 1,
       productId: props.product.id,
       format: format() === "A3" ? "A3" : "A4",
       view: "front",
-      texts: { lines: [] },
+      texts: {
+        lines: lignesDuPanier.map(
+          (l): TextBlock => ({
+            value: l.value.trim(),
+            font: l.font,
+            color: encre,
+            // Petite ou grande seulement : « moyenne » n'écrit rien (27/11).
+            ...(l.taille && l.taille !== "m" ? { taille: l.taille } : {}),
+            ...(typeof l.x === "number" && typeof l.y === "number" ? { x: l.x, y: l.y } : {}),
+          }),
+        ),
+      },
       characters: [],
       aiPublicId: r.publicId,
       aiApercuUrl: `/ia/apercu/${r.publicId}`,
@@ -1492,20 +1757,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             />
           )}
         </Show>
-        <Show when={g.texte && texteNet()}>
-          <text
-            ref={ligneSvg}
-            x={placeTexte()?.cx ?? g.largeur / 2}
-            y={placeTexte()?.base ?? g.texte!.base}
-            text-anchor="middle"
-            font-family={familleCss(POLICES_AFFICHE.find((x) => x.id === police()) ?? POLICES_AFFICHE[0]!)}
-            font-size={String(corpsTexte() || g.texte!.corps)}
-            fill={fond().sombre ? "#ffffff" : "#121212"}
-            style={{ "pointer-events": "none" }}
-          >
-            {texteNet()}
-          </text>
-        </Show>
+        {/* Les lignes de texte ne sont plus dans le SVG (02/12) : leur calque
+            HTML, celui de l'affiche photo, est posé par-dessus (calqueDesLignes). */}
       </svg>
     );
   };
@@ -1897,50 +2150,76 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   );
 
   /**
-   * La poignée de la ligne de texte, posée sur elle (30/11) : glisser à la
-   * souris ou au doigt, à toutes les étapes, avec les repères « Canva ».
+   * Les lignes de texte sur l'aperçu (02/12) : le calque des lignes posées de
+   * l'affiche photo (AfficheIA.tsx) — même unité de taille (`cqw` de la
+   * largeur du bloc, marges ôtées), mêmes polices, même interligne, même
+   * espacement des lettres, même réduction des lignes trop longues —, donc
+   * ce que le fichier d'impression posera (pdf.ts). Sur l'aperçu en direct
+   * comme sur le rendu final, qui n'a plus de texte. Au-dessus des photos,
+   * sous la barre de la photo choisie ; chaque ligne s'attrape
+   * (attraperLigne), avec le contour pointillé des lignes glissables.
    */
-  const poigneeDuTexte = () => (
-    <Show when={!renduMontre() && geo()?.texte && texteNet() ? placeTexte() : null}>
-      {(p) => (
-        <div
-          title={tr("mur.texte.glisser")}
-          aria-hidden="true"
-          // 01/12, Alexandra : « montrer qu'on peut bouger les textes » (« en v
-          // tablette aussi ») : contour pointillé, de la couleur du texte.
-          class={`absolute z-[6] cursor-move select-none ${CLASSE_LIGNE_GLISSABLE}`}
-          style={{
-            color: fond().sombre ? "#ffffff" : "#121212",
-            left: pc(p().cx, geo()!.largeur),
-            top: `${p().fy * 100}%`,
-            width: pc(Math.max(largeurTexte(), p().corps), geo()!.largeur),
-            height: pc(p().corps * 1.3, geo()!.hauteur),
-            transform: "translate(-50%, -50%)",
-            "touch-action": "none",
-          }}
-          onPointerDown={attraperTexte}
-          data-mur-poignee-texte
-        />
-      )}
+  const calqueDesLignes = () => (
+    <Show when={lignesAffichees().length > 0}>
+      <div
+        ref={calqueLignes}
+        style={{
+          position: "absolute",
+          inset: "0",
+          "z-index": "7",
+          "pointer-events": "none",
+          padding: `0 ${MARGE_DU_TEXTE * 100}%`,
+          "container-type": "inline-size",
+        }}
+        data-mur-lignes
+      >
+        <Index each={lignesAffichees()}>
+          {(ligne, rang) => (
+            <div
+              data-rang-texte={rang}
+              title={tr("ia.deplacer_ligne")}
+              class={CLASSE_LIGNE_GLISSABLE}
+              onPointerDown={(e) => attraperLigne(e, ligne().rang)}
+              style={{
+                position: "absolute",
+                left: `${(ligne().x ?? 0.5) * 100}%`,
+                top: `${(ligne().y ?? 0.9) * 100}%`,
+                transform: "translate(-50%, -50%)",
+                // Les morceaux d'une ligne coupée à la main, centrés l'un
+                // sous l'autre, comme le fichier d'impression les pose.
+                "text-align": "center",
+                "white-space": "nowrap",
+                "pointer-events": "auto",
+                cursor: "move",
+                "touch-action": "none",
+                "user-select": "none",
+                "font-family": familleCss(policeDeLigne(ligne().font, rang)),
+                color: couleur(),
+                "font-size": `${tailleDeLigneCqw(rang) * reductionDeLigne(rang) * facteurTailleLigne(ligne().taille)}cqw`,
+                "line-height": String(INTERLIGNE_LIGNE_POSEE),
+                "letter-spacing": `${espacementDeLigne(rang)}em`,
+              }}
+            >
+              <MorceauxDeLigne valeur={ligne().value} police={policeDeLigne(ligne().font, rang)} />
+            </div>
+          )}
+        </Index>
+      </div>
     </Show>
   );
 
   /**
    * 01/12, Alexandra : « montrer qu'on peut bouger les textes » : la première
-   * fois sur cet appareil, la ligne du SVG glisse un peu et une étiquette dit
-   * le geste (IndiceGlisser.ts, packages/configurator). L'écran seulement :
-   * le rendu final et le panier n'en savent rien.
+   * fois sur cet appareil, la première ligne glisse un peu et une étiquette
+   * dit le geste (IndiceGlisser.ts, packages/configurator), comme sur
+   * l'affiche photo. L'écran seulement : le panier n'en sait rien.
    */
   createIndiceGlisser({
     cle: "mur",
-    actif: () => !renduMontre() && !!geo()?.texte && !!texteNet(),
+    actif: () => lignesAffichees().length > 0,
     trouver: () => {
-      const ligne = boiteApercu?.querySelector<HTMLElement>("[data-mur-poignee-texte]");
-      const g = geo();
-      if (!ligne || !boiteApercu || !g || !ligneSvg) return null;
-      // 8 px à l'écran, dans les unités du SVG de la page.
-      const pas = (8 * g.largeur) / Math.max(1, boiteApercu.clientWidth);
-      return { ligne, conteneur: boiteApercu, animee: ligneSvg, pas };
+      const ligne = calqueLignes?.querySelector<HTMLElement>("[data-rang-texte]");
+      return ligne && boiteApercu ? { ligne, conteneur: boiteApercu } : null;
     },
     texte: () => tr("texte.glisser_indice"),
   });
@@ -2170,7 +2449,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       {prisesDesPhotos()}
                       {calqueDesPhotos()}
                       {gestesDeLaCase()}
-                      {poigneeDuTexte()}
+                      {calqueDesLignes()}
                       {barreDeLaPhoto()}
                       {ligneAnnuler()}
                       {/* L'étiquette de l'indice des photos (01/12) : sur plusieurs
@@ -2382,76 +2661,108 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </Show>
                     </div>
 
-                    {/* 3. Le texte, facultatif. */}
+                    {/* 3. Le texte (02/12) : l'étape Texte de l'affiche photo, à
+                        l'identique (AfficheIA.tsx, blocTextes) — Alexandra : « il
+                        faut garder même en mur de photo, la possibilité de mettre
+                        plusieurs lignes de texte donc faut rien changer ». Trois
+                        lignes, chacune avec SES polices (`policesDeLaLigne`) et ses
+                        trois tailles, la première en capitales ; la couleur,
+                        commune aux trois ; l'astuce du glisser. */}
                     <div id={idEtape("texte")} hidden={volet() !== "texte"}>
-                      <label class="mt-5 block">
-                        <span class="block text-sm font-medium">{tr("mur.texte.titre")}</span>
-                        <input
-                          type="text"
-                          value={texte()}
-                          maxlength={catalogue()!.mesures.caracteresMax}
-                          placeholder={tr("mur.texte.exemple")}
-                          onInput={(e) => {
-                            // Relecture du 30/11 : les caractères que l'impression
-                            // ne sait pas dessiner sont retirés à la frappe, et
-                            // la phrase en dessous dit pourquoi.
-                            const champ = e.currentTarget;
-                            const sans = champ.value.replace(NON_IMPRIMABLE, "");
-                            const propre = sans === champ.value ? sans : sans.replace(/ {2,}/g, " ");
-                            if (propre !== champ.value) {
-                              champ.value = propre;
-                              setTexteNettoye(true);
-                            }
-                            setTexte(propre);
-                          }}
-                          aria-describedby={texteNettoye() ? `${uid}-texte-caracteres` : undefined}
-                          class="mt-2 w-full border border-ink/25 bg-transparent px-3 py-2.5 text-base focus:border-ink focus:outline-none"
-                          data-mur-texte
-                        />
-                      </label>
-                      <span aria-live="polite" class="block">
-                        <Show when={texteNettoye()}>
-                          <span id={`${uid}-texte-caracteres`} class="mt-1.5 block text-[13px] leading-snug" style={{ color: "#92400e" }}>
-                            {tr("mur.texte.caracteres")}
-                          </span>
-                        </Show>
-                      </span>
-                      <Show when={texteNet()}>
-                        <p class="mt-5 text-sm font-medium">{tr("mur.texte.police")}</p>
-                        <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label={tr("mur.texte.police")}>
-                          <For each={POLICES_AFFICHE}>
-                            {(p) => (
-                              <button
-                                type="button"
-                                role="radio"
-                                aria-checked={police() === p.id}
-                                onClick={() => setPolice(p.id)}
-                                class="ml-choix overflow-hidden text-ellipsis whitespace-nowrap border border-ink/20 px-3 py-2.5 text-lg hover:border-ink/45"
-                                style={{ "font-family": familleCss(p) }}
-                              >
-                                {texteNet()}
-                              </button>
-                            )}
-                          </For>
+                      <div class="mt-5 space-y-3">
+                        <Index each={lignes()}>
+                          {(ligne, rang) => (
+                            <label class="block text-sm">
+                              <span class="font-medium">{tr(CLES_LIGNES[rang]!.champ)}</span>
+                              {/* Entrée coupe la ligne, trois morceaux au plus. */}
+                              <textarea
+                                rows={Math.min(MORCEAUX_PAR_LIGNE, ligne().value.split("\n").length)}
+                                value={ligne().value}
+                                maxLength={60}
+                                placeholder={tr(CLES_LIGNES[rang]!.exemple)}
+                                onInput={(e) => saisirLigne(rang, e.currentTarget)}
+                                aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `${uid}-emoji-${rang}` : undefined}
+                                class="mt-1 w-full resize-none border border-ink/20 bg-paper px-3 py-2 text-sm leading-snug focus:border-ink focus:outline-none"
+                                data-mur-ligne={rang}
+                              />
+                              {/* L'emoji que le papier n'aura pas, dit sous la ligne :
+                                  toujours là, vide le plus souvent, pour qu'un lecteur
+                                  d'écran annonce la phrase quand elle arrive. */}
+                              <span aria-live="polite" class="block">
+                                <Show when={emojisNonImprimes(ligne().value).length > 0}>
+                                  <span id={`${uid}-emoji-${rang}`} class="mt-1.5 block text-[13px] leading-snug" style={{ color: "#92400e" }}>
+                                    {tr(
+                                      emojisNonImprimes(ligne().value).length > 1 ? "cfg.emojis_non_imprimes" : "cfg.emoji_non_imprime",
+                                    ).replace("{emojis}", emojisNonImprimes(ligne().value).join(" "))}
+                                  </span>
+                                </Show>
+                              </span>
+                              {/* Écarts de 10 px : la coche du choix fait (`ml-choix`)
+                                  déborde de son coin d'autant. */}
+                              <div class="mt-2.5 flex flex-wrap gap-2.5">
+                                <For each={policesDeLaLigne(rang)}>
+                                  {(p) => (
+                                    <button
+                                      type="button"
+                                      aria-pressed={ligne().font === p.id}
+                                      title={nomTraduit(CLES_POLICES, p)}
+                                      onClick={() => modifierLigne(rang, { font: p.id })}
+                                      class="ml-choix border border-ink/20 px-3 py-1.5 text-lg leading-snug hover:border-ink/45"
+                                      style={{ "font-family": familleCss(p) }}
+                                    >
+                                      {nomTraduit(CLES_POLICES, p)}
+                                    </button>
+                                  )}
+                                </For>
+                              </div>
+                              {/* Trois « A » de tailles croissantes ; moyen = la taille d'avant. */}
+                              <div role="group" aria-label={tr("cfg.taille_ligne")} class="mt-2.5 flex items-end gap-2.5">
+                                <For each={TAILLES_LIGNE}>
+                                  {(t) => (
+                                    <button
+                                      type="button"
+                                      aria-pressed={(ligne().taille ?? "m") === t.id}
+                                      aria-label={tr(t.cle)}
+                                      title={tr(t.cle)}
+                                      onClick={() => modifierLigne(rang, { taille: t.id })}
+                                      class="ml-choix min-w-[2.25rem] border border-ink/20 px-2 py-1 leading-none hover:border-ink/45"
+                                      style={{ "font-size": `${t.px}px` }}
+                                    >
+                                      A
+                                    </button>
+                                  )}
+                                </For>
+                              </div>
+                            </label>
+                          )}
+                        </Index>
+
+                        {/* 01/12, Alexandra : « montrer qu'on peut bouger les textes » —
+                            une phrase qui reste, sous les champs. */}
+                        <p class="text-xs text-ink-soft">{tr("texte.glisser_astuce")}</p>
+
+                        <div>
+                          <p class="text-sm font-medium">{tr("cfg.couleur_texte")}</p>
+                          <div class="mt-2.5 flex gap-3">
+                            <For each={COULEURS_TEXTE_AFFICHE}>
+                              {(c) => (
+                                <button
+                                  type="button"
+                                  aria-pressed={couleur() === c.hex}
+                                  aria-label={nomTraduit(CLES_COULEURS, c)}
+                                  title={nomTraduit(CLES_COULEURS, c)}
+                                  onClick={() => {
+                                    couleurChoisie = true;
+                                    setCouleur(c.hex);
+                                  }}
+                                  class="ml-choix h-9 w-9 border border-ink/30 hover:border-ink/60"
+                                  style={{ background: c.hex }}
+                                />
+                              )}
+                            </For>
+                          </div>
                         </div>
-                        {/* 30/11 : la place de la ligne, comme sur les autres affiches.
-                            Masquée le 01/12 (Alexandra : « enlève les 3 boutons
-                            d'alignement […] toutes les affiches du site ») : la
-                            ligne se place au doigt. */}
-                        <p class="mt-5 text-sm font-medium" hidden>{tr("mur.texte.place")}</p>
-                        <div class="mt-2 flex flex-wrap gap-2" hidden role="group" aria-label={tr("mur.texte.place")}>
-                          <For each={["gauche", "centre", "droite"] as const}>
-                            {(cote) => (
-                              <button type="button" class={SECONDAIRE} onClick={() => alignerTexte(cote)} data-mur-aligner={cote}>
-                                {tr(`mur.texte.${cote}` as CleUi)}
-                              </button>
-                            )}
-                          </For>
-                        </div>
-                        {/* 01/12, Alexandra : « montrer qu'on peut bouger les
-                            textes » : la même phrase que sur les autres affiches. */}
-                        <p class="mt-2 text-xs text-ink-soft">{tr("texte.glisser_astuce")}</p>
-                      </Show>
+                      </div>
                     </div>
 
                     {/* 4. Le format, le rendu final, le panier. */}

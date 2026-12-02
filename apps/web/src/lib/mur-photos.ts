@@ -46,6 +46,8 @@ export interface CatalogueMur {
     corps: number;
     bandeTexte: number;
     caracteresMax: number;
+    /** 02/12 ; absente d'un catalogue lu avant (gardé une heure en cache). */
+    bandeLignesMax?: number;
   };
   page: { largeur: number; hauteur: number };
   largeurMm: Record<string, number>;
@@ -95,18 +97,23 @@ export interface GeometrieMur {
   texte: { corps: number; base: number } | null;
 }
 
-/** Copie de geometrieDuMur (apps/api/src/mur-photos-modeles.ts) : mêmes arrondis. */
+/**
+ * Copie de geometrieDuMur (apps/api/src/mur-photos-modeles.ts) : mêmes arrondis.
+ * `bandeLignes` (02/12) : la bande des lignes de l'affiche sous les photos,
+ * en fraction du petit côté ; sans effet avec `avecTexte`.
+ */
 export function geometrieDuMur(
   mesures: CatalogueMur["mesures"],
   modele: ModeleMur,
   avecTexte: boolean,
   largeur: number,
   hauteur: number,
+  bandeLignes = 0,
 ): GeometrieMur {
   const S = Math.min(largeur, hauteur);
   const e = mesures.espace * S;
   const m = mesures.marge * S;
-  const bande = avecTexte ? mesures.bandeTexte * S : 0;
+  const bande = (avecTexte ? mesures.bandeTexte : Math.max(0, bandeLignes)) * S;
   const zx = m - e / 2;
   const zy = m - e / 2;
   const zl = largeur - 2 * m + e;
@@ -235,6 +242,12 @@ export interface DemandeMur {
   fond: string;
   /** x, y : le centre de la ligne glissée, en fractions de la page (30/11) ; absents : la bande sous les photos. */
   texte: { texte: string; police: string; x?: number; y?: number } | null;
+  /**
+   * 02/12 : la bande laissée sous les photos aux lignes de l'affiche, en
+   * fraction du petit côté. Le serveur ne les dessine pas : elles partent avec
+   * la ligne de panier (`texts.lines`), comme sur l'affiche photo.
+   */
+  bandeLignes?: number;
   format: string;
 }
 

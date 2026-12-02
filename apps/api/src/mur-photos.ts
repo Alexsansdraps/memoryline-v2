@@ -19,6 +19,13 @@
  *     (rattacherGenerationsAuPanier), le fichier d'impression part de la
  *     pleine définition (configAImprimer, fichiers-impression.ts) — tout
  *     cela comme pour une affiche IA, sans une ligne changée.
+ * Le texte (02/12, Alexandra : « il faut garder même en mur de photo, la
+ * possibilité de mettre plusieurs lignes de texte ») : les trois lignes de
+ * l'affiche photo, au même format dans la ligne de panier (`texts.lines`),
+ * que le panier et le fichier d'impression posent par-dessus le montage
+ * comme sur une affiche IA ; le mur ne leur garde qu'une bande sous les
+ * photos (`bandeLignes`). La ligne unique d'avant (`texte`), dessinée ici
+ * dans l'image, se lit et se compose toujours comme avant.
  * Hors de BO › Affiches IA, du plafond et des 3 essais du jour (MODELE_MUR,
  * ia.ts), comme le ciel : rien n'est payé à personne.
  */
@@ -72,6 +79,18 @@ export interface DemandeMur {
    * de restriction ») ; absents, la ligne reste dans sa bande sous les photos.
    */
   texte: { texte: string; police: string; x?: number; y?: number } | null;
+  /**
+   * 02/12, Alexandra : « il faut garder même en mur de photo, la possibilité
+   * de mettre plusieurs lignes de texte donc faut rien changer ». Le montage
+   * reçoit les trois lignes de l'affiche photo (polices, tailles, couleur,
+   * places), qui partent avec la ligne de panier (`texts.lines`) comme sur
+   * l'affiche photo : le panier et le fichier d'impression les posent
+   * par-dessus le montage (TexteAfficheIA.tsx, pdf.ts), le serveur ne les
+   * dessine pas. Il leur laisse seulement cette bande sous les photos, en
+   * fraction du petit côté (comme MESURES_MUR.bandeTexte). Absente ou 0 :
+   * aucune ; toujours 0 avec `texte`, la ligne d'avant, qui a sa bande.
+   */
+  bandeLignes?: number;
   format: FormatMur;
 }
 
@@ -133,7 +152,19 @@ export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande:
     }
     if (valeur) texte = { texte: valeur, police, ...place };
   }
-  return { ok: true, demande: { modele, photos, cadrages, fond, texte, format } };
+  // La bande des lignes de l'affiche (02/12), facultative ; ignorée avec la
+  // ligne d'avant, qui a sa bande à elle.
+  let bandeLignes = 0;
+  if (b.bandeLignes != null) {
+    const v = Number(b.bandeLignes);
+    if (!Number.isFinite(v) || v < 0 || v > MESURES_MUR.bandeLignesMax + 1e-6)
+      return { ok: false, error: "Place du texte invalide" };
+    bandeLignes = Math.min(v, MESURES_MUR.bandeLignesMax);
+  }
+  return {
+    ok: true,
+    demande: { modele, photos, cadrages, fond, texte, ...(texte || !bandeLignes ? {} : { bandeLignes }), format },
+  };
 }
 
 const enXml = (s: string) =>
@@ -196,7 +227,8 @@ export async function composerMur(
   photos: Buffer[],
 ): Promise<{ png: Buffer; largeur: number; hauteur: number; flous: number[] }> {
   const { largeur, hauteur } = PAGE_MUR;
-  const g = geometrieDuMur(d.modele, d.texte != null, largeur, hauteur);
+  // Les lignes de l'affiche (02/12) : leur bande, vide ici, sous les photos.
+  const g = geometrieDuMur(d.modele, d.texte != null, largeur, hauteur, d.bandeLignes ?? 0);
   const fond = FONDS_MUR.find((f) => f.id === d.fond)!;
   const calques: { input: Buffer; left: number; top: number }[] = [];
   const flous: number[] = [];
@@ -294,7 +326,7 @@ export function mountMurPhotosRoutes(app: Hono): void {
    * POST /ia/mur { productId, cartId, modele, photos: ["ia/<uuid>.jpg", …],
    *                cadrages?: [{ x, y, l, h, tour? } | null, …],
    *                fond?: "blanc"|"creme"|"noir", texte?: { texte, police, x?, y? },
-   *                format?: "A4"|"A3" }
+   *                bandeLignes?: number (02/12), format?: "A4"|"A3" }
    * → { publicId, status: "prete", apercu, flous: [indices des cases] } —
    * la même réponse que /ia/generer et /ia/ciel, plus les photos qui
    * risquent d'être floues au format choisi.
@@ -361,6 +393,7 @@ export function mountMurPhotosRoutes(app: Hono): void {
             cadrages: d.cadrages,
             fond: d.fond,
             texte: d.texte,
+            ...(d.bandeLignes ? { bandeLignes: d.bandeLignes } : {}),
             format: d.format,
           }),
           model: MODELE_MUR,
