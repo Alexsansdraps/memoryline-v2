@@ -223,20 +223,24 @@ const teinte = (sens: string) =>
       site ou au stand ? Tout à zéro, c'est le calme : le bon moment pour une
       mise en ligne. Les lignes sont écrites par le script en bas de page. */}
   {isOwner && (
-    <section
+    <details
       id="en-ce-moment"
-      class="mb-6 rounded-lg border border-bo-border bg-bo-surface p-4"
+      class="group mb-6 rounded-lg border border-bo-border bg-bo-surface px-4 py-2"
       aria-live="polite"
     >
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+      {/* Replié par défaut (02/12, Alexandra : « mets ça en toggle, faut pas
+          qu'on voie tout comme ça, ça prend trop de place ») : une ligne avec la
+          pastille ; un clic déplie les chiffres. */}
+      <summary class="flex cursor-pointer list-none flex-wrap items-center gap-2 py-1">
+        <span aria-hidden="true" class="text-bo-muted transition-transform group-open:rotate-90">▸</span>
         <h2 class="font-semibold">En ce moment</h2>
         <span data-pastille class="hidden rounded-full px-2 py-0.5 text-xs"></span>
-      </div>
-      <ul data-lignes class="space-y-1 text-sm">
+      </summary>
+      <ul data-lignes class="mt-2 space-y-1 text-sm">
         <li class="text-bo-muted">Lecture…</li>
       </ul>
-      <p data-maj class="mt-2 text-xs text-bo-muted"></p>
-    </section>
+      <p data-maj class="mt-2 pb-1 text-xs text-bo-muted"></p>
+    </details>
   )}
 
   {/* Les ventes des stands en cours (17/11) : ce qu'on regarde d'abord un
