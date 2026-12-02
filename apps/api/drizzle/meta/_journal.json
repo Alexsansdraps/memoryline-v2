@@ -939,6 +939,13 @@
       "when": 1795450000000,
       "tag": "0134_mur_de_photos_dans_l_affiche_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1795460000000,
+      "tag": "0135_vente_sal_0002_restauree",
+      "breakpoints": true
     }
   ]
 }
