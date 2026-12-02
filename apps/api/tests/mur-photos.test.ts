@@ -43,6 +43,7 @@ import {
   pageDuMur,
   pppDansLaCase,
 } from "../src/mur-photos-modeles.js";
+import { MAX_PHOTOS_SEANCE } from "../src/ia-relais-seance.js";
 
 const uuid = (i: number) => `0000000${i}-1111-4222-8333-444444444444`.slice(-36);
 const nomPhoto = (i: number) => `ia/${uuid(i)}.jpg`;
@@ -157,10 +158,10 @@ test("lireDemandeMur : ce qui passe et ce qui est refusé", () => {
   assert.ok(tourne.ok && tourne.demande.cadrages[0]?.tour === 1);
 });
 
-const COULEURS = ["#c0392b", "#2980b9", "#27ae60", "#8e44ad", "#f39c12", "#16a085", "#d35400"];
+const COULEURS = ["#c0392b", "#2980b9", "#27ae60", "#8e44ad", "#f39c12", "#16a085", "#d35400", "#f1c40f", "#7f8c8d"];
 
 test("composerMur : A3 à 300 ppp, le fond, une photo par case, les coins arrondis", async () => {
-  for (const id of ["deux", "quatre", "six", "sept"]) {
+  for (const id of ["deux", "quatre", "six", "sept", "huit", "neuf"]) {
     const m = MODELES_MUR_PAR_ID.get(id)!;
     const lu = lireDemandeMur({ modele: id, photos: COULEURS.slice(0, m.nombre).map((_, i) => nomPhoto(i + 1)), fond: "noir" });
     assert.ok(lu.ok);
@@ -470,4 +471,27 @@ test("au plus deux murs composés à la fois, les suivants attendent, la file pl
   assert.ok(resultats.every((r) => r?.ok && r.valeur === 1));
   // Tout est rendu : une nouvelle demande passe tout de suite.
   assert.deepEqual(await aTourDeRole(async () => 2), { ok: true, valeur: 2 });
+});
+
+test("jusqu'à 9 photos (02/12) : un modèle par nombre de 2 à 9, les anciens inchangés", () => {
+  // Alexandra, 02/12 : « max 9 photos ». Un modèle pour chaque nombre, sans
+  // case vide ; le téléphone relié en prend autant (ia-relais-seance.ts).
+  assert.deepEqual(
+    MODELES_MUR.map((m) => m.nombre).sort((a, b) => a - b),
+    [2, 3, 4, 5, 6, 7, 8, 9],
+  );
+  assert.equal(MAX_PHOTOS_SEANCE, Math.max(...MODELES_MUR.map((m) => m.nombre)));
+  // Les montages existants ne changent pas : les ids d'avant, à leur place.
+  assert.deepEqual(
+    MODELES_MUR.slice(0, 6).map((m) => m.id),
+    ["deux", "trois", "quatre", "cinq", "six", "sept"],
+  );
+  // Neuf : trois rangées de trois cases égales.
+  const neuf = MODELES_MUR_PAR_ID.get("neuf")!;
+  for (const c of neuf.cases) {
+    assert.ok(Math.abs(c.l - 1 / 3) < 1e-9 && Math.abs(c.h - 1 / 3) < 1e-9);
+  }
+  const lu = lireDemandeMur({ modele: "neuf", photos: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(nomPhoto) });
+  assert.ok(lu.ok);
+  assert.equal(lireDemandeMur({ modele: "huit", photos: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(nomPhoto) }).ok, false);
 });

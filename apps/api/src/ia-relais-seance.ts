@@ -15,7 +15,7 @@
  * qu'elle leur désigne. Les essais les éprouvent sans base.
  *
  * L'ÉCRAN FAIT FOI. C'est lui qui montre les photos, sait combien il en prend
- * (7 au montage, 1 sur une affiche sans montage), refuse celles en trop et les
+ * (9 au montage, 1 sur une affiche sans montage), refuse celles en trop et les
  * range dans ses cadres. Le serveur n'est qu'une boîte aux lettres, dans les
  * deux sens :
  *   - du téléphone vers l'écran : les photos annoncées puis déposées, que
@@ -65,7 +65,7 @@ export interface SeanceRelaisPhoto {
   telephone: string | null;
   /** Augmente à chaque changement. */
   version: number;
-  /** Combien de photos l'écran prend : 7 au montage, 1 sans montage. */
+  /** Combien de photos l'écran prend : 9 au montage, 1 sans montage. */
   max: number;
   /** La liste de l'écran d'abord, dans son ordre, puis les photos en route, dans l'ordre d'envoi. */
   photos: PhotoDeSeance[];
@@ -77,8 +77,8 @@ export interface SeanceRelaisPhoto {
   refus: { cle: string; motif: MotifRefus }[];
 }
 
-/** Le montage prend 7 photos au plus (MurDePhotos.tsx, PHOTOS_MAX). */
-export const MAX_PHOTOS_SEANCE = 7;
+/** Le montage prend 9 photos au plus (MurDePhotos.tsx, PHOTOS_MAX ; 7 avant le 02/12). */
+export const MAX_PHOTOS_SEANCE = 9;
 /** Photos d'une séance, toutes étapes confondues : de quoi en changer plusieurs fois, pas de quoi remplir le disque. */
 export const PHOTOS_PAR_SEANCE = 40;
 /** Une annonce sans dépôt depuis 3 minutes : le téléphone a renoncé (page fermée, réseau perdu). */
@@ -245,7 +245,7 @@ export interface RapportEcran {
   liste: string[];
   /** Les photos du téléphone qu'il vient de prendre. */
   prises: string[];
-  /** Celles qu'il a prises puis refusées (plus de 7, illisibles). */
+  /** Celles qu'il a prises puis refusées (plus de 9, illisibles). */
   refus: { cle: string; motif: MotifRefus }[];
   /** Les retraits du téléphone qu'il a faits (ou qui ne le concernaient pas). */
   retraits: string[];

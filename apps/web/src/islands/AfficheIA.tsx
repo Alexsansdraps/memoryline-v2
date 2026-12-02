@@ -141,11 +141,33 @@ const REFUS_PANIER = ["ia_indisponible", "ia_autre_affiche", "ia_personnages_pay
 type RefusPanier = (typeof REFUS_PANIER)[number];
 
 /**
- * Les photos que prend le montage (MurDePhotos.tsx, PHOTOS_MAX) : ce que la
- * fiche annonce au téléphone de la séance synchronisée (02/12) — une de plus
- * que celle d'ici, et c'est le montage.
+ * La vignette du style « Mur de photos » (02/12) : une petite grille de
+ * cases arrondies, dans le cadre en 4:5 des images des autres styles.
  */
-const PHOTOS_DU_MONTAGE = 7;
+function VignetteMur(): JSX.Element {
+  const cases: [number, number][] = [];
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) cases.push([k, r]);
+  return (
+    <span class="flex aspect-[4/5] w-full items-center justify-center bg-paper-deep" aria-hidden="true">
+      <svg viewBox="0 0 40 50" class="h-4/5 w-4/5 text-ink">
+        <rect x="0" y="0" width="40" height="50" fill="#ffffff" />
+        <For each={cases}>
+          {([k, r]) => (
+            <rect
+              x={3 + k * 11.67}
+              y={3 + r * 14.67}
+              width="10.33"
+              height="13.33"
+              rx="1.4"
+              fill="currentColor"
+              fill-opacity={0.22 + ((k + r) % 3) * 0.14}
+            />
+          )}
+        </For>
+      </svg>
+    </span>
+  );
+}
 
 /**
  * Le code d'un refus du panier, lu dans l'erreur levée par l'ajout
@@ -216,6 +238,12 @@ export interface AfficheIAProps {
    * Plus d'une photo en tout : celle déjà choisie d'abord, puis les nouvelles ;
    * avec le relais du téléphone s'il est ouvert (01/12 au soir, et le 01/12
    * pour des photos du disque) : il reste ouvert au montage, sur le même code.
+   *
+   * Depuis le 02/12 (Alexandra : « style de l'affiche : il faut en ajouter un
+   * avec mur de photos et là ça met direct en mur, les autres ne l'autorisent
+   * pas ! »), le montage est un STYLE : on y passe en choisissant « Mur de
+   * photos » (avec la photo d'ici, s'il y en a une), ou en répondant oui à
+   * « Vous avez choisi plusieurs photos : faire un mur de photos ? ».
    */
   onMontage?: (fichiers: File[], relais?: RelaisTransmis) => void;
   /** Ouvrir la fenêtre dès l'arrivée (retour du montage, 01/12). */
@@ -1795,6 +1823,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   }
 
   /**
+   * (Ce qui suit valait jusqu'au 02/12 ; depuis, plusieurs photos ne font
+   * plus le montage d'office, la fiche le propose : voir `proposition`.)
+   *
    * Les photos qui arrivent — champ, glisser-déposer, téléphone (01/12) : sur
    * l'affiche photo qui propose le montage, plusieurs photos SONT un montage,
    * sa fenêtre prend le relais (AffichePhoto.tsx). Celle déjà choisie compte
@@ -1818,7 +1849,16 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * choisies sur le téléphone font le montage dès la première arrivée, sans
    * passer par le cadre de l'affiche photo.
    */
-  function photosChoisies(liste: File[], encore = 0) {
+  /*
+   * 02/12 (Alexandra : « les autres ne l'autorisent pas ! ») : hors du style
+   * « Mur de photos », l'affiche se fait avec UNE photo. Plusieurs ne font
+   * plus le montage d'office : la fiche le PROPOSE (`proposition`, les photos
+   * en attente de la réponse, celle d'ici d'abord). Oui : le style « Mur de
+   * photos », avec toutes ; non : on garde la première.
+   */
+  const [proposition, setProposition] = createSignal<File[] | null>(null);
+
+  function photosChoisies(liste: File[], encore = 0, duTelephone = false) {
     if (!avecMontage()) {
       const f = liste[0];
       // Une seule photo ici : les autres, arrivées avec elle du téléphone, ne
@@ -1828,16 +1868,60 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       return;
     }
     const deja = photoGardee();
-    // La photo déjà choisie, rechoisie, ne se double pas dans le montage :
-    // seule, elle se relance, comme avant.
+    // La photo déjà choisie, rechoisie, ne se double pas : seule, elle se
+    // relance, comme avant.
     const nouvelles = deja ? liste.filter((f) => !memeFichier(f, deja)) : liste;
     const valables = nouvelles.filter((f) => !verifierFormatPhoto(f));
-    if ((deja ? 1 : 0) + valables.length + encore > 1) {
-      props.onMontage?.(deja ? [deja, ...nouvelles] : nouvelles, relaisAPasser());
+    // Du téléphone relié, une photo à la fois hors du mur (02/12, `max` à 1) :
+    // elle remplace celle d'ici, comme avant le montage. Du disque, plusieurs
+    // en tout : la question.
+    if (!duTelephone && (deja ? 1 : 0) + valables.length + encore > 1) {
+      setProposition(deja ? [deja, ...nouvelles] : nouvelles);
       return;
     }
+    setProposition(null);
     const f = valables[0] ?? nouvelles[0] ?? liste[0];
+    if (duTelephone) liste.filter((x) => x !== f).forEach((x) => photoRefusee(x, "max"));
     if (f) void choisirPhoto(f);
+  }
+
+  /** « Mur de photos », choisi dans les styles (02/12) : le montage, avec la photo d'ici s'il y en a une. */
+  /** La carte « Mur de photos » de la liste des styles (02/12), posée en 2e. */
+  const carteMur = () => (
+    <Show when={avecMontage()}>
+      <button
+        type="button"
+        aria-pressed={false}
+        disabled={occupe()}
+        onClick={choisirLeMur}
+        class="ml-choix flex w-[8.5rem] shrink-0 snap-start flex-col border border-ink/15 text-left hover:border-ink/45 disabled:opacity-60 sm:w-[9.5rem]"
+        data-style-mur
+      >
+        <VignetteMur />
+        <span class="px-3 py-2.5 text-sm">{tr("ia.style_mur")}</span>
+      </button>
+    </Show>
+  );
+  function choisirLeMur() {
+    if (occupe()) return;
+    setRappelStyle(false);
+    setProposition(null);
+    props.onMontage?.(photosDeLaFenetre(), relaisAPasser());
+  }
+
+  /** La réponse à « faire un mur de photos ? » (02/12). */
+  function repondreAuMur(oui: boolean) {
+    const enAttente = proposition();
+    setProposition(null);
+    if (!enAttente?.length) return;
+    if (oui) {
+      props.onMontage?.(enAttente, relaisAPasser());
+      return;
+    }
+    // Non : la première — celle d'ici si elle y était, sinon la première
+    // d'un format accepté (un refusé le dit, comme toujours).
+    const premiere = enAttente.find((f) => !verifierFormatPhoto(f)) ?? enAttente[0]!;
+    if (premiere !== photoGardee()) void choisirPhoto(premiere);
   }
 
   /**
@@ -3906,7 +3990,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   lui qui fait la première génération. Une carte par style —
                   sa première image, son nom —, assez grande pour le doigt
                   sur la tablette du stand. */}
-              <Show when={choixDuStyle()}>
+              {/* Avec le montage, toujours (02/12) : « Mur de photos » est l'un
+                  des styles, même quand la boutique n'en propose pas d'autre. */}
+              <Show when={choixDuStyle() || avecMontage()}>
                 <div ref={blocStyle}>
                   {/* Le titre seul, sans phrase d'aide (27/11, Alexandra :
                       « supprimer les phrases côté client qui sont inutiles »). */}
@@ -3929,10 +4015,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     class="mt-1 flex snap-x gap-3 overflow-x-auto pb-1 pr-2 pt-2"
                   >
                     <For each={styles()}>
-                      {(st) => {
+                      {(st, rangStyle) => {
                         const actif = () => styleChoisi() === st.id;
                         const image = assetUrl(st.images[0], 400);
                         return (
+                          <>
                           <button
                             type="button"
                             aria-pressed={actif()}
@@ -3969,9 +4056,21 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                               {st.titre}
                             </span>
                           </button>
+                          {/* 02/12 : « propose le mur de photos en 2e dans la liste des styles ». */}
+                          <Show when={rangStyle() === 0}>{carteMur()}</Show>
+                          </>
                         );
                       }}
                     </For>
+                    {/* « Mur de photos » (02/12, Alexandra : « il faut en ajouter
+                        un avec mur de photos et là ça met direct en mur ») : le
+                        choisir ouvre le montage, avec la photo d'ici s'il y en
+                        a une — jusqu'à 9. Le montage composé part ensuite UNE
+                        fois à l'IA, en entier, pour le style Memory Line
+                        (MurDePhotos.tsx). Jamais « choisi » ici : la fiche
+                        passe aussitôt la main. */}
+                    {/* Aucun autre style : la carte du mur seule. */}
+                    <Show when={styles().length === 0}>{carteMur()}</Show>
                   </ZoneDefilante>
                 </div>
               </Show>
@@ -4206,6 +4305,34 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 )}
               </Show>
 
+              {/* Plusieurs photos choisies d'un coup, ou une de plus (02/12) :
+                  la question, juste sous la zone où elles sont arrivées. */}
+              <Show when={proposition()}>
+                <div
+                  role="status"
+                  class="mt-3 border border-ink/15 bg-paper-deep px-4 py-3 text-sm"
+                  data-proposition-mur
+                >
+                  <p class="font-medium">{tr("ia.plusieurs_photos")}</p>
+                  <div class="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => repondreAuMur(true)}
+                      class="rounded-full bg-ink px-5 py-2 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
+                    >
+                      {tr("ia.plusieurs_oui")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => repondreAuMur(false)}
+                      class="rounded-full border border-ink px-5 py-2 text-sm font-medium transition-colors hover:bg-ink hover:text-paper"
+                    >
+                      {tr("ia.plusieurs_non")}
+                    </button>
+                  </div>
+                </div>
+              </Show>
+
               {/* Au stand, la photo est souvent dans le téléphone du client : la
                   tablette montre un QR code, la photo arrive ici. Même règle que
                   la zone de dépôt — éteinte tant qu'un style reste à choisir. */}
@@ -4241,14 +4368,16 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   disponible={true}
                   occupe={occupe() || !!composer()}
                   photos={photosDeLaFenetre()}
-                  max={avecMontage() ? PHOTOS_DU_MONTAGE : 1}
+                  // Une photo ici, toujours (02/12) : le téléphone n'en prend
+                  // plusieurs qu'au style « Mur de photos », dans le montage.
+                  max={1}
                   reprise={() => {
                     const r = relaisAReprendre;
                     relaisAReprendre = null;
                     return r;
                   }}
                   passerLaMain={(f) => (passerLeRelais = f)}
-                  onPhotos={(l, encore) => photosChoisies(l, encore)}
+                  onPhotos={(l, encore) => photosChoisies(l, encore, true)}
                   onRetrait={retireesDuTelephone}
                 />
               </Show>

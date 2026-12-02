@@ -251,7 +251,14 @@ export async function lireStyles(langue?: string): Promise<StyleIA[]> {
 
 export async function genererAffiche(entree: {
   productId: number | string;
-  photo: string;
+  /** La photo envoyée (POST /ia/photo) ; absente pour un montage (`mur`). */
+  photo?: string;
+  /**
+   * Le montage à passer en style Memory Line (02/12, « Montage, puis IA sur
+   * le tout ») : le publicId de sa composition (POST /ia/mur). La plaque
+   * entière part une seule fois au modèle ; son sens est celui du montage.
+   */
+  mur?: string;
   cartId: string;
   precision?: string;
   /** Le style choisi, s'il y en a un. */
@@ -275,6 +282,7 @@ export async function genererAffiche(entree: {
       body: JSON.stringify({
         productId: entree.productId,
         photo: entree.photo,
+        mur: entree.mur || undefined,
         cartId: entree.cartId,
         precision: entree.precision?.trim() || undefined,
         promptId: entree.promptId ?? undefined,

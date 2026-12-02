@@ -151,7 +151,7 @@ const RELAIS_SITE_EN_MEME_TEMPS = 60;
 const ENVOIS_PAR_RELAIS = 10;
 
 /**
- * Photos acceptées sur une séance synchronisée (02/12) : sept d'un coup pour
+ * Photos acceptées sur une séance synchronisée (02/12) : neuf d'un coup pour
  * un montage, puis en changer, en retirer, en remettre. Quarante laissent de
  * quoi hésiter, pas de quoi remplir un disque.
  */
@@ -245,13 +245,13 @@ const echecsTelephone = freinDesEchecs(30, 5 * 60_000);
  */
 const appelsSeanceDepasses = frein(600, 5 * 60_000);
 /**
- * Envois d'un téléphone relié, par adresse (02/12) : sept photos d'un coup,
+ * Envois d'un téléphone relié, par adresse (02/12) : neuf photos d'un coup,
  * puis d'autres, et plusieurs clients du marché derrière la même adresse de
  * leur opérateur. Plus large que le frein d'avant (une photo à la fois), et
  * réservé à qui présente son jeton — que seul un code valable donne.
  */
 const envoisSeanceDepasses = frein(120, 10 * 60_000);
-/** Vignettes envoyées par un écran, par relais : sept photos, renvoyées au besoin. */
+/** Vignettes envoyées par un écran, par relais : neuf photos, renvoyées au besoin. */
 const vignettesEcranDepassees = frein(80, 15 * 60_000);
 
 /* -------------------------------------------------------------------------- */
@@ -1015,7 +1015,7 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
   /**
    * La séance vue du téléphone relié, toutes les deux secondes tant que sa
    * page est à l'écran : la liste de l'écran dans son ordre, puis les photos
-   * en route, sans celles qu'il a retirées ; les refus de l'écran (plus de 7).
+   * en route, sans celles qu'il a retirées ; les refus de l'écran (plus de 9).
    */
   app.get("/ia/relais/:code/seance", async (c) => {
     const acces = await seanceDuTelephone(c);

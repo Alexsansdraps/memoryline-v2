@@ -190,7 +190,7 @@ export interface PhotoVueTelephone {
 export interface VueTelephone {
   resteSecondes: number | null;
   version: number;
-  /** Combien l'écran prend de photos : 7 au montage, 1 sinon. */
+  /** Combien l'écran prend de photos : 9 au montage, 1 sinon. */
   max: number;
   /** La liste de l'écran dans son ordre, puis les photos en route. */
   photos: PhotoVueTelephone[];
@@ -218,7 +218,7 @@ function vueLue(d: Record<string, unknown>): VueTelephone {
   return {
     resteSecondes: secondes(d.resteSecondes),
     version: Number(d.version) || 0,
-    max: Math.max(1, Math.min(7, Number(d.max) || 7)),
+    max: Math.max(1, Math.min(9, Number(d.max) || 9)),
     photos: tableau<PhotoVueTelephone>(d.photos).filter((p) => p && typeof p.cle === "string"),
     refus: tableau(d.refus),
   };

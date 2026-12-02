@@ -286,6 +286,63 @@ horizontal space naturally, and keep the upper part of the image calm and
 uncluttered (sky, wall, soft background) — the poster title is printed there.
 Do not add borders, frames, text or letters.`;
 
+/**
+ * Le repère du montage passé en style Memory Line (02/12) : il ouvre la
+ * consigne propre au montage (consigneDuMur), écrite sur la ligne de
+ * l'affiche. GET /ia/generations le relit pour dire « c'est un montage » :
+ * la fiche rouverte depuis le panier rouvre alors la fenêtre du montage.
+ */
+export const REPERE_MUR_STYLISE = "MEMORY LINE PHOTO COLLAGE — KEEP THE EXACT LAYOUT";
+
+/**
+ * Ce qui suit la consigne Memory Line de la boutique quand l'image envoyée
+ * est un MONTAGE de photos (02/12, Alexandra : « ce sont des vraies photos
+ * mais elles doivent passer dans le prompt d'une IA […] ça doit juste mettre
+ * les photos en style Memory Line », « il ne faut PAS passer chaque photo
+ * dans l'IA », puis « juste la plaque entière ») : la plaque entière part
+ * une seule fois. En anglais, comme la consigne officielle, et EN DERNIER :
+ * elle contredit explicitement ce qui, plus haut, vaut pour une photo seule
+ * (« No border », « A3 VERTICAL », recadrer, prolonger le décor).
+ */
+export function consigneDuMur(paysage: boolean): string {
+  return `==================================================
+${REPERE_MUR_STYLISE}
+==================================================
+
+IMAGE 1 is NOT a single photograph: it is a PHOTO COLLAGE made by the customer —
+several real photos placed in rectangular tiles with rounded corners, separated
+by even gaps, on a plain background with margins around them.
+
+YOUR ONLY TASK: redraw this image in the Memory Line illustration style described
+above, while keeping EXACTLY the same layout.
+
+MANDATORY — LAYOUT:
+- Keep the same number of tiles, at the same positions and the same sizes.
+- Keep the gaps between tiles, the rounded corners, and the plain margins around
+  the tiles exactly as they are, in the same background color. Leave them empty.
+- Never merge tiles, never move content from one tile to another, never extend a
+  scene beyond its tile, never add or remove a tile.
+
+MANDATORY — CONTENT OF EACH TILE:
+- Each tile is a separate photo: redraw it like a single Memory Line photo, with
+  the same people, faces, poses, animals, objects, places and framing as in that
+  tile. Do not reframe, crop or zoom inside a tile.
+
+IGNORE every instruction above about borders, frames, decorative margins,
+adapting or reframing the composition, or extending the photo: they apply to a
+single photograph, not to this collage. The tiles, gaps and margins ARE the
+design.
+
+${
+  paysage
+    ? `IGNORE every instruction above about a vertical / portrait A3 format: this
+collage is an A3 HORIZONTAL (landscape) page, width:height ratio 420:297.`
+    : `The page is an A3 VERTICAL (portrait) page, width:height ratio 297:420.`
+}
+Do not add any text, letters, numbers, logo or signature: the customer's text is
+printed over the image afterwards, in the empty background area.`;
+}
+
 /** Tailles acceptées par l'API images : un réglage fantaisiste ferait 400. */
 const TAILLES = new Set([
   TAILLE_SURE,
@@ -504,7 +561,9 @@ export const MODELE_CIEL = "ciel";
  * Le modèle des murs de photos (30/11, mur-photos.ts) : comme le ciel,
  * rangés avec les affiches IA pour la suite (panier, commande, impression),
  * composés sans OpenAI et gratuits — hors de BO › Affiches IA, de ses
- * chiffres, du plafond et des 3 essais du jour.
+ * chiffres, du plafond et des 3 essais du jour. Depuis le 02/12, le montage
+ * passé en style Memory Line (POST /ia/generer avec `mur`) est, lui, une
+ * affiche IA comme les autres : sa ligne compte au plafond et aux essais.
  */
 export const MODELE_MUR = "mur";
 
@@ -2073,7 +2132,9 @@ export function mountIaRoutes(app: Hono): void {
   /**
    * Génère l'affiche à partir de la photo envoyée.
    *
-   * Corps JSON : { productId, photo, cartId, precision? }.
+   * Corps JSON : { productId, photo, cartId, precision? }, ou, pour un
+   * montage passé en style Memory Line (02/12), { productId, mur, cartId } :
+   * `mur`, le publicId de sa composition (POST /ia/mur).
    *
    * La ligne `ai_generation` est écrite AVANT l'appel au modèle et mise à jour
    * après. Un échec laisse donc une ligne « echec » avec son message : sans
@@ -2123,8 +2184,19 @@ export function mountIaRoutes(app: Hono): void {
       .replace(/[\u0000-\u001f\u007f]+/g, " ")
       .trim()
       .slice(0, PRECISION_MAX);
-    /** Le sens de l'affiche, au choix du client. Tout autre mot vaut portrait. */
-    const paysage = body.orientation === "paysage";
+    /**
+     * Le sens de l'affiche, au choix du client. Tout autre mot vaut portrait.
+     * Pour un montage (02/12), c'est la page du montage qui le dit.
+     */
+    let paysage = body.orientation === "paysage";
+    /**
+     * Le montage à passer en style Memory Line (02/12, « Montage, puis IA sur
+     * le tout ») : le publicId de sa composition (POST /ia/mur, gratuite) ;
+     * l'image ENTIÈRE part ici une seule fois au modèle, à la place d'une
+     * photo, avec toutes les protections d'une affiche — plafond, rafale,
+     * essais du jour sur le site — et compte pour UN essai.
+     */
+    const murId = typeof body.mur === "string" ? body.mur.trim().slice(0, 100) : "";
 
     /*
      * Le style choisi par la cliente — « Couple », « Paysage ».
@@ -2136,7 +2208,8 @@ export function mountIaRoutes(app: Hono): void {
      * génération, on retombe sur le général.
      */
     const idStyle = Number(body.promptId);
-    const [style] = Number.isFinite(idStyle)
+    // Un montage n'a pas de style de la boutique : sa consigne est la sienne.
+    const [style] = !murId && Number.isFinite(idStyle)
       ? await db
           .select()
           .from(schema.aiPrompts)
@@ -2158,21 +2231,67 @@ export function mountIaRoutes(app: Hono): void {
     // Le mur de photos (30/11) est devenu le 01/12 le MONTAGE de l'affiche
     // « à partir de votre photo » (migration 0134, `photoWallEnabled` sur
     // elle) : une photo seule passe ici, plusieurs passent par /ia/mur, sans
-    // IA. L'ancien produit « Mur de photos », archivé, ne crée plus rien.
+    // IA — puis, depuis le 02/12, la plaque entière composée repasse ici
+    // (`mur`) pour le style Memory Line. L'ancien produit « Mur de photos »,
+    // archivé, ne crée plus rien.
     if (produit.status === "archived")
       return c.json({ error: "Affiche introuvable" }, 404);
 
-    // basename() : le chemin vient du client, il ne désignera rien d'autre
-    // qu'un fichier de data/assets/ia.
-    const nomPhoto = basename(String(body.photo ?? "").split("?")[0] ?? "");
-    const cheminPhoto = nomPhoto ? resolve(IA_DIR, nomPhoto) : null;
-    if (!cheminPhoto || !cheminPhoto.startsWith(IA_DIR) || extname(nomPhoto) !== ".jpg")
-      return c.json({ error: "Photo invalide : renvoyez-la d'abord à /ia/photo" }, 400);
+    let nomPhoto: string;
     let photo: Buffer;
-    try {
-      photo = await readFile(cheminPhoto);
-    } catch {
-      return c.json({ error: "Photo introuvable : renvoyez-la d'abord à /ia/photo" }, 404);
+    /** L'image du montage, réduite comme une photo : écrite seulement si l'essai est accordé. */
+    let photoDuMur: Buffer | null = null;
+    if (murId) {
+      // Le montage de CETTE affiche et de CE panier, composé et prêt : un
+      // publicId d'un autre panier ne se fait pas redessiner aux frais de la
+      // boutique, ni une affiche IA repasser pour rien.
+      if (!produit.photoWallEnabled)
+        return c.json({ error: "Cette affiche n'est pas un montage de photos" }, 400);
+      const [mur] = await db
+        .select()
+        .from(schema.aiGenerations)
+        .where(eq(schema.aiGenerations.publicId, murId));
+      const cheminMur = cheminDisque(mur?.fullPath);
+      if (
+        !mur ||
+        !cheminMur ||
+        mur.model !== MODELE_MUR ||
+        mur.status !== "prete" ||
+        mur.productId !== produit.id ||
+        !cartId ||
+        mur.cartId !== cartId
+      )
+        return c.json({ error: "Montage introuvable : composez-le de nouveau" }, 404);
+      let brut: Buffer;
+      try {
+        brut = await readFile(cheminMur);
+      } catch {
+        return c.json({ error: "Montage introuvable : composez-le de nouveau" }, 404);
+      }
+      // Ramenée à 2048 px en JPEG, comme toute photo envoyée (normaliserPhoto) :
+      // la pleine définition du montage (A3 à 300 ppp) n'apporterait rien au
+      // modèle, qui rend au plus 2416 × 3424, et pèserait des dizaines de Mo.
+      const reduite = await normaliserPhoto(brut);
+      if (!reduite.ok) return c.json({ error: "Montage illisible : composez-le de nouveau" }, 500);
+      photoDuMur = reduite.donnees;
+      photo = reduite.donnees;
+      // Le sens est celui de la page du montage, pas un choix à part.
+      paysage = reduite.largeur > reduite.hauteur;
+      // Une photo de visiteur comme une autre (« <uuid>.jpg ») : la purge la
+      // reconnaît et la traite avec sa génération.
+      nomPhoto = `${randomUUID()}.jpg`;
+    } else {
+      // basename() : le chemin vient du client, il ne désignera rien d'autre
+      // qu'un fichier de data/assets/ia.
+      nomPhoto = basename(String(body.photo ?? "").split("?")[0] ?? "");
+      const cheminPhoto = nomPhoto ? resolve(IA_DIR, nomPhoto) : null;
+      if (!cheminPhoto || !cheminPhoto.startsWith(IA_DIR) || extname(nomPhoto) !== ".jpg")
+        return c.json({ error: "Photo invalide : renvoyez-la d'abord à /ia/photo" }, 400);
+      try {
+        photo = await readFile(cheminPhoto);
+      } catch {
+        return c.json({ error: "Photo introuvable : renvoyez-la d'abord à /ia/photo" }, 404);
+      }
     }
 
     // La consigne officielle décrit le style ; ce que le client demande vient
@@ -2224,7 +2343,21 @@ export function mountIaRoutes(app: Hono): void {
     // conversion passe AVANT les marqueurs {{…}}, qui reçoivent la demande du
     // client telle qu'il l'a tapée.
     const consigneDuStyle = consigneEnTexte(style?.prompt);
-    const consigne = ajouterDemandeClient(
+    // Le montage (02/12) : la consigne Memory Line de la boutique (« Prompt
+    // universel », BO › Affiches IA), puis celle du montage, en dernier — ni
+    // style choisi, ni demande libre, ni consigne propre à l'affiche.
+    const consigne = murId
+      ? [
+          appliquerVariables(consigneEnTexte(reg["ia.stylePrompt"]), {
+            OUTPUT_FORMAT: paysage ? "A3 horizontal (landscape) photo collage poster" : "A3 vertical photo collage poster",
+            CUSTOMER_REQUEST: "",
+          }),
+          consigneDuMur(paysage),
+        ]
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .join("\n\n")
+      : ajouterDemandeClient(
       [
         consigneDuStyle
           ? ""
@@ -2298,6 +2431,16 @@ export function mountIaRoutes(app: Hono): void {
         },
         429,
       );
+
+    // L'image du montage, posée comme la photo d'une affiche (sourcePath) une
+    // fois l'essai accordé : un refus du jour ne laisse rien sur le disque.
+    if (photoDuMur) {
+      try {
+        await writeFile(resolve(IA_DIR, nomPhoto), photoDuMur);
+      } catch (e) {
+        console.error(`Montage ${murId} : image non écrite (${publicId}) :`, e instanceof Error ? e.message : e);
+      }
+    }
 
     // La durée de chaque création, au journal (26/11) : c'est ce qui dira, en
     // ligne, si « Comptez une à trois minutes » (site) et OPENAI_TIMEOUT_MS
@@ -2424,7 +2567,9 @@ export function mountIaRoutes(app: Hono): void {
       createdAt: g.createdAt,
       // Un montage de photos (01/12) : la fiche de l'affiche photo, rouverte
       // depuis le panier, l'ouvre dans la fenêtre du montage (AffichePhoto.tsx).
-      mur: g.model === MODELE_MUR,
+      // Depuis le 02/12, le montage passé en style Memory Line aussi : sa
+      // consigne porte le repère du montage.
+      mur: g.model === MODELE_MUR || (g.prompt ?? "").includes(REPERE_MUR_STYLISE),
     });
   });
 

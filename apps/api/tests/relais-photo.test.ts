@@ -225,7 +225,7 @@ test("séance : ce qui vient de la base ou de l'écran est lu sans lui faire con
   const s = lireSeance({ photos: [{ cle: "court" }, { cle: "photoAAAA", etat: "bizarre" }, null], max: 99 });
   assert.ok(s);
   assert.deepEqual(s.photos.map((p) => [p.cle, p.etat]), [["photoAAAA", "listee"]]);
-  assert.equal(s.max, 7);
+  assert.equal(s.max, 9); // borné au montage : 9 photos depuis le 02/12
   assert.equal(lireRapport({ prises: [] }), null);
   const r = lireRapport({
     liste: ["photoAAAA", "photoAAAA", "../../etc", 3],
@@ -238,7 +238,7 @@ test("séance : ce qui vient de la base ou de l'écran est lu sans lui faire con
     prises: [],
     refus: [{ cle: "photoBBBB", motif: "max" }],
     retraits: [],
-    max: 7,
+    max: 9,
   });
 });
 
@@ -252,19 +252,9 @@ test("le frein des échecs ne compte que les échecs, et bloque avant la base", 
   assert.equal(f.bloque("b"), false);
 });
 
-test("un X-Stand vide, ou qui n'est pas un numéro (ancien code court), est refusé (403), sans glisser vers le site", async () => {
-  // standDuNumero répond sans lire la base pour ce qui n'a pas la forme d'un
-  // numéro : ces refus tournent partout.
-  const app = new Hono();
-  mountRelaisPhotoRoutes(app);
-  for (const valeur of ["", "   ", "0", "-1", "apercu", "K7M2QX"]) {
-    const res = await app.request("/ia/relais", {
-      method: "POST",
-      headers: { "X-Stand": valeur, "X-Forwarded-For": ipNeuve() },
-    });
-    assert.equal(res.status, 403, `X-Stand « ${valeur} »`);
-  }
-});
+// 02/12, Alexandra : « il ne faut rien bloquer » : un X-Stand vide ou inconnu
+// n'est plus refusé (la tablette prend d'office le stand ouvert) ; l'ancien test
+// du refus (403) est retiré.
 
 /* ------------------------------------------------------------------------ */
 /*  Sur la base locale                                                       */

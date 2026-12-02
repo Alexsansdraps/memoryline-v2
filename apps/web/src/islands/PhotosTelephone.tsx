@@ -114,7 +114,7 @@ export default function PhotosTelephone(props: {
   const signature = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
 
   const fini = () => etatPage() === "autre" || etatPage() === "expire" || etatPage() === "inconnu";
-  const max = () => vue()?.max ?? 7;
+  const max = () => vue()?.max ?? 9;
 
   function majLocale(cle: string, patch: Partial<Locale>) {
     setLocales((l) => l.map((x) => (x.cle === cle ? { ...x, ...patch } : x)));
@@ -249,7 +249,7 @@ export default function PhotosTelephone(props: {
     for (const p of v.photos)
       if (p.etat === "annoncee" && !ici.has(p.cle) && !retirees().has(p.cle)) retirer(p.cle);
 
-    // Les refus de l'écran : plus de 7 photos, ou illisible.
+    // Les refus de l'écran : plus de 9 photos, ou illisible.
     const nouveaux = v.refus.filter((r) => !refusVus.has(r.cle));
     nouveaux.forEach((r) => refusVus.add(r.cle));
     if (!premiereVue && nouveaux.length)
@@ -345,7 +345,7 @@ export default function PhotosTelephone(props: {
     void lancerEnvois();
   }
 
-  /** Les vignettes des photos choisies ici, petites : sept photos entières, c'est trop pour un vieux téléphone. */
+  /** Les vignettes des photos choisies ici, petites : neuf photos entières, c'est trop pour un vieux téléphone. */
   async function apercusLocaux(liste: Locale[]) {
     for (const l of liste) {
       if (apercus()[l.cle]) continue;

@@ -83,7 +83,8 @@ function enRangees(rangees: { poids: number; cases: number[] }[]): CaseMur[] {
  * 01/12 : le mur devient le MONTAGE de l'affiche « à partir de votre photo »
  * (Alexandra : « si la personne ajoute plusieurs photos ça fait un montage
  * […] max 7 ») : un modèle pour chaque nombre de 2 à 7, que le site choisit
- * d'après les photos ajoutées, sans case vide.
+ * d'après les photos ajoutées, sans case vide. 02/12 (« max 9 photos ») :
+ * huit et neuf, ajoutés au bout — les modèles d'avant ne changent pas.
  */
 /**
  * Les cases d'un modèle pour la page couchée (02/12) : x ↔ y et l ↔ h — une
@@ -152,6 +153,27 @@ export const MODELES_MUR: readonly ModeleMur[] = ([
       { poids: 1.15, cases: [2, 1] },
       { poids: 0.85, cases: [1, 1, 1] },
       { poids: 1.15, cases: [1, 2] },
+    ]),
+  },
+  {
+    // 02/12 (Alexandra : « max 9 photos ») : trois en haut, deux plus
+    // grandes au milieu, trois en bas.
+    id: "huit",
+    nombre: 8,
+    cases: enRangees([
+      { poids: 1, cases: [1, 1, 1] },
+      { poids: 1.2, cases: [1, 1] },
+      { poids: 1, cases: [1, 1, 1] },
+    ]),
+  },
+  {
+    // 02/12 : trois rangées de trois.
+    id: "neuf",
+    nombre: 9,
+    cases: enRangees([
+      { poids: 1, cases: [1, 1, 1] },
+      { poids: 1, cases: [1, 1, 1] },
+      { poids: 1, cases: [1, 1, 1] },
     ]),
   },
 ] as Omit<ModeleMur, "paysage">[]).map(avecPaysage);

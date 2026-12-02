@@ -26,6 +26,15 @@ import type { RelaisTransmis } from "./RelaisPhoto.tsx";
  * montage part comme le mur de photos partait (aiPublicId), sur la ligne de
  * cette affiche.
  *
+ * 02/12 (Alexandra : « style de l'affiche : il faut en ajouter un avec mur
+ * de photos et là ça met direct en mur, les autres ne l'autorisent pas ! »,
+ * « max 9 photos », puis « Montage, puis IA sur le tout ») : le montage
+ * devient le STYLE « Mur de photos » de l'affiche IA. Le choisir ouvre le
+ * montage (jusqu'à 9 photos) ; « Changer de style » y ramène (onStyles,
+ * avec la première photo). Les autres styles n'en prennent qu'une :
+ * plusieurs photos n'ouvrent plus le montage d'office, l'affiche IA le
+ * propose. Le montage composé part ensuite une fois, en entier, à l'IA.
+ *
  * Rouverte depuis le panier (`?edit=`), la fiche demande d'abord au serveur si
  * la ligne est un montage (GET /ia/generations/:id, `mur`), puis monte la
  * bonne fenêtre : chacune lit `?edit=` en arrivant.
@@ -109,6 +118,14 @@ export default function AffichePhoto(props: AfficheIAProps): JSX.Element {
             setDepart([]);
             setRelaisDeDepart(relais ?? null);
             setPhotoDeDepart(fichier);
+            setOuvrirDEmblee(true);
+            setMode("ia");
+          }}
+          onStyles={(premiere, relais) => {
+            oublierLaLigne();
+            setDepart([]);
+            setRelaisDeDepart(relais ?? null);
+            setPhotoDeDepart(premiere);
             setOuvrirDEmblee(true);
             setMode("ia");
           }}

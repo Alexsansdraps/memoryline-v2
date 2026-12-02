@@ -27,7 +27,15 @@ import {
 import { t, lien, LANGUE_DEFAUT, LOCALE_COMPLETE, type CleUi, type Langue } from "../i18n/utils.ts";
 import { browserApi, formatPrice, getCartId, versLePanier } from "../lib/api.ts";
 import { lirePanier } from "../lib/api-navigateur.ts";
-import { apercuAbsolu, ErreurIA, verifierFormatPhoto, TYPES_PHOTO, type EchecIA } from "../lib/ia.ts";
+import {
+  apercuAbsolu,
+  attendreApercu,
+  ErreurIA,
+  genererAffiche,
+  verifierFormatPhoto,
+  TYPES_PHOTO,
+  type EchecIA,
+} from "../lib/ia.ts";
 import {
   cadrageDansLaCase,
   composerMur,
@@ -89,7 +97,10 @@ import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.ts
  * la feuille, géométrie copiée du serveur) ; le rendu final, lui, est
  * composé par le serveur en pleine définition (POST /ia/mur) et montré
  * filigrané. La ligne de panier est celle d'une affiche IA sans personnage
- * (aiPublicId), sans rien toucher au panier ni à la caisse. Pas d'IA.
+ * (aiPublicId), sans rien toucher au panier ni à la caisse. Pas d'IA
+ * jusqu'au 02/12 ; depuis, le montage est le style « Mur de photos » de
+ * l'affiche photo, et sa plaque entière part UNE fois à l'IA au bouton
+ * « Créer mon affiche » (creerAffiche) pour le style Memory Line.
  * Depuis le 02/12, les lignes de texte ne sont plus dans l'image : elles
  * partent avec la ligne de panier (`texts.lines`), au format de l'affiche
  * photo, et se posent comme elles sur l'aperçu, au panier et à l'impression.
@@ -123,6 +134,12 @@ export interface MurDePhotosProps {
    * téléphone s'il est ouvert (01/12) : il y continue, sur le même code.
    */
   onUnePhoto?: (fichier: File, relais?: RelaisTransmis) => void;
+  /**
+   * « Changer de style » (02/12) : le montage est le style « Mur de photos »
+   * de l'affiche photo ; on revient à ses styles avec la première photo du
+   * montage (null s'il n'y en a pas), et le relais du téléphone s'il est ouvert.
+   */
+  onStyles?: (premiere: File | null, relais?: RelaisTransmis) => void;
 }
 
 type Onglet = "modele" | "photos" | "texte" | "format";
@@ -262,10 +279,10 @@ function MorceauxDeLigne(props: { valeur: string; police: PoliceAffiche }): JSX.
 const ENVOIS_SIMULTANES = 2;
 
 /**
- * Au plus 7 photos (01/12, Alexandra : « max 7 jcrois comme dans mur ») : le
- * plus grand modèle en prend 7 (12 déposées au plus avant le 01/12).
+ * Au plus 9 photos (02/12, Alexandra : « max 9 photos ») : le plus grand
+ * modèle en prend 9 (7 du 01/12 au 02/12 ; 12 déposées au plus avant).
  */
-const PHOTOS_MAX = 7;
+const PHOTOS_MAX = 9;
 
 /** 30/11 : Alexandra ne veut plus d’avertissement « risque d’être floue ». */
 const AVERTIR_FLOU: boolean = false;
@@ -377,7 +394,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /**
    * La dernière photo retirée, et sa case, tant qu'« Annuler » la propose
    * (01/12, « opti ui et ux ») : sa vignette n'est libérée qu'à l'échéance,
-   * quand une autre photo retirée prend sa place, quand 7 photos sont de
+   * quand une autre photo retirée prend sa place, quand 9 photos sont de
    * nouveau là (oublierLeRetrait), ou quand le montage laisse la place à
    * l'affiche photo (onCleanup).
    */
@@ -439,7 +456,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /**
    * Le modèle suit le nombre de photos (01/12, montage de l'affiche photo :
    * « si la personne ajoute plusieurs photos ça fait un montage ») : un modèle
-   * par nombre, de 2 à 7, donc aucune case vide, tant que le client n'a pas
+   * par nombre, de 2 à 9, donc aucune case vide, tant que le client n'a pas
    * choisi un modèle lui-même. Sans photo, celui de départ reste (sept).
    *
    * Choisi à la main, le modèle ne rétrécit plus, mais il GRANDIT dès que les
@@ -659,7 +676,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * `duTelephone` (02/12) : des photos de la séance synchronisée. Elles
    * s'ajoutent toujours au bout — jamais à la place d'une case dont le choix
    * des fichiers a été ouvert puis abandonné (`remplacer`). Les photos
-   * refusées (format, plus de 7) sont notées (photoRefusee) : venues du
+   * refusées (format, plus de 9) sont notées (photoRefusee) : venues du
    * téléphone, il le dit et les retire de sa liste.
    */
   async function ajouterFichiers(liste: File[], duTelephone = false) {
@@ -703,7 +720,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       lancerEnvois();
       if (cible != null) break;
     }
-    // 7 déjà là : les suivantes ne s'ajoutent pas, et on le dit (01/12) —
+    // 9 déjà là : les suivantes ne s'ajoutent pas, et on le dit (01/12) —
     // même quand d'autres fichiers ont été refusés : les deux phrases se
     // suivent (sans espace en japonais et en chinois, qui finissent par « 。 »).
     setMessage(
@@ -794,7 +811,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     setChoisie(i);
     queueMicrotask(() => caseActive() != null && surfaceGestes?.focus({ preventScroll: true }));
   }
-  // De nouveau 7 photos (ajoutées entre-temps) : la photo retirée ne peut plus revenir.
+  // De nouveau 9 photos (ajoutées entre-temps) : la photo retirée ne peut plus revenir.
   createEffect(() => {
     if (annulable() && photos().length >= maxPhotos()) oublierLeRetrait();
   });
@@ -1712,7 +1729,30 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * en revenant du format (la rangée des vignettes, elle, restait utilisable
    * sous le rendu final).
    */
-  const renduMontre = () => (volet() === "photos" ? null : renduValable());
+  /*
+   * 02/12 (Alexandra : « Montage, puis IA sur le tout », « juste la plaque
+   * entière ») : l'affiche n'est plus le montage composé tel quel, mais ce
+   * montage redessiné UNE fois en style Memory Line. Au bouton « Créer mon
+   * affiche » de l'étape Format, la plaque entière — composée par le serveur,
+   * sans les lignes de texte, qui restent posées par-dessus — part à l'IA
+   * (POST /ia/generer avec `mur`) : un essai du jour sur le site, aucune
+   * limite au stand, le plafond de toujours. Le résultat (`stylise`) devient
+   * l'image de l'affiche : aperçu filigrané, panier, impression. Il ne vaut
+   * que pour la composition d'où il vient (`signature`) : un modèle, une
+   * photo, un cadrage, un fond ou une bande de texte changés demandent de
+   * le recréer. Le montage composé seul n'est plus montré.
+   */
+  const [stylise, setStylise] = createSignal<{ publicId: string; apercu: string; signature: string } | null>(null);
+  const styliseValable = () => {
+    const s = stylise();
+    return s && s.signature === signature() ? s : null;
+  };
+  /** Une création en cours chez l'IA (une à trois minutes) : son chrono, comme l'affiche photo. */
+  const [enCreation, setEnCreation] = createSignal(false);
+  const [secondes, setSecondes] = createSignal(0);
+  let chrono: ReturnType<typeof setInterval> | undefined;
+  onCleanup(() => clearInterval(chrono));
+  const renduMontre = () => (volet() === "photos" ? null : styliseValable());
   const [compose, setCompose] = createSignal(false);
   const [ajout, setAjout] = createSignal(false);
   const [echecFinal, setEchecFinal] = createSignal<string | null>(null);
@@ -1745,18 +1785,53 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   }
 
   /*
-   * Le rendu final se compose de lui-même à l'étape « Format », une fois
-   * toutes les photos envoyées, et de nouveau après tout changement
-   * (un instant après, pour ne pas composer à chaque lettre tapée).
+   * Le rendu final ne se compose plus de lui-même à l'étape « Format »
+   * (02/12) : il n'est plus l'affiche, seulement ce qui part à l'IA, au
+   * bouton « Créer mon affiche » (creerAffiche).
    */
-  createEffect(() => {
+
+  /** Le message d'un échec de l'IA, comme sur l'affiche photo (AfficheIA.tsx, messageEchec). */
+  function messageIA(code: EchecIA): string {
+    if (code === "credit") return tr(props.stand ? "ia.err.credit_stand" : "ia.err.credit");
+    if (code === "quota" || code === "plafond" || code === "rafale" || code === "attente" || code === "generation")
+      return tr(`ia.err.${code}` as CleUi);
+    if (code === "indisponible") return tr("ia.err.indisponible");
+    return tr("ia.err.inconnu");
+  }
+
+  /**
+   * « Créer mon affiche », puis « Générer une autre version » (02/12) : la
+   * plaque entière composée (composer, gratuit, réutilisé tant que rien ne
+   * change) part UNE fois à l'IA pour le style Memory Line. Chaque appui est
+   * un essai, comme sur l'affiche photo.
+   */
+  async function creerAffiche() {
+    if (enCreation() || compose() || ajout() || !pret()) return;
+    setEchecFinal(null);
     const sig = signature();
-    if (!ouverte() || volet() !== "format" || !demande() || renduValable() || compose() || echecFinal()) return;
-    const minuterie = setTimeout(() => {
-      if (untrack(signature) === sig) void composer();
-    }, 400);
-    onCleanup(() => clearTimeout(minuterie));
-  });
+    const r = await composer();
+    if (!r) return;
+    setEnCreation(true);
+    setSecondes(0);
+    const debut = Date.now();
+    clearInterval(chrono);
+    chrono = setInterval(() => setSecondes(Math.round((Date.now() - debut) / 1000)), 1000);
+    try {
+      const gen = await genererAffiche({ productId: props.product.id, mur: r.publicId, cartId: getCartId() });
+      const url = apercuAbsolu(gen.apercuUrl);
+      // « en_cours » : l'image n'existe pas encore, on attend qu'elle réponde.
+      const prete = gen.status === "prete" ? url : await attendreApercu(url);
+      setStylise({ publicId: gen.publicId, apercu: prete, signature: sig });
+    } catch (e) {
+      // Le montage composé a pu disparaître du serveur entre-temps (404) :
+      // le prochain essai le recompose.
+      setRendu(null);
+      setEchecFinal(messageIA(e instanceof ErreurIA ? e.code : "inconnu"));
+    } finally {
+      clearInterval(chrono);
+      setEnCreation(false);
+    }
+  }
   // Une demande changée efface le refus d'avant : la nouvelle peut passer.
   createEffect(() => {
     signature();
@@ -1839,14 +1914,16 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   });
 
   async function ajouterAuPanier() {
-    if (ajout() || compose() || !pret()) return;
+    if (ajout() || compose() || enCreation() || !pret()) return;
     // Les lignes telles qu'elles sont au moment de composer : la bande du
     // rendu est la leur.
     const lignesDuPanier = lignesAffichees();
     const encre = couleur();
     // Le sens du rendu composé : celui de la demande (02/12).
     const couche = sensDuMontage() === "paysage";
-    const r = await composer();
+    // L'affiche en style Memory Line (02/12), jamais le montage seul : sans
+    // elle (pas encore créée, ou plus valable), le bouton est « Créer mon affiche ».
+    const r = styliseValable();
     if (!r) return;
     setAjout(true);
     setEchecFinal(null);
@@ -1922,7 +1999,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * Venu de l'affiche photo (01/12, AffichePhoto.tsx) : la fenêtre s'ouvre
    * aussitôt, avec les photos choisies là-bas. Plusieurs : on regarde le
    * modèle qu'elles remplissent ; aucune ou une : on en ajoute d'abord.
-   * Toutes passent par ajouterFichiers (01/12) : au-delà de 7, les suivantes
+   * Toutes passent par ajouterFichiers (01/12) : au-delà de 9, les suivantes
    * ne s'ajoutent pas, et l'étape « Photos », ouverte alors, le dit
    * aussitôt (mur.photos.max).
    *
@@ -1930,7 +2007,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * a fait passer au montage, ou il était ouvert quand des photos du disque
    * y ont fait passer, 01/12), l'étape « Photos » d'emblée, où le relais
    * repris attend la suivante ; et un refus (format, photo illisible, plus
-   * de 7) y ramène aussi, là où son message se lit.
+   * de 9) y ramène aussi, là où son message se lit.
    */
   onMount(() => {
     const depart = props.photosDeDepart ?? [];
@@ -2236,7 +2313,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * ui et ux ») : − + ⟳ et × réunis dans UNE barre flottante, collée au
    * cadre — au-dessus quand l'aperçu a la place, sinon en dessous —, centrée
    * sur lui sans sortir de l'aperçu. Elle ne couvre jamais la photo choisie,
-   * même dans les petits cadres du modèle à 7 sur un téléphone, où les
+   * même dans les petits cadres du modèle à 7 (ou à 9) sur un téléphone, où les
    * boutons posés dedans la cachaient. Placée en pixels, d'après sa taille
    * mesurée et celle de l'aperçu ; absente pendant un déplacement. Dans un
    * aperçu plus étroit qu'elle (un téléphone tenu en largeur : à peine
@@ -2644,7 +2721,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       <button
                         type="button"
                         onClick={() => renvoyer(p().id)}
-                        // Entier même dans un petit cadre (modèle à 7, téléphone) :
+                        // Entier même dans un petit cadre (modèle à 7 ou 9, téléphone) :
                         // il déborde alors un peu, centré, plutôt que de se couper.
                         class="pointer-events-auto relative inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-paper px-4 py-1 text-sm font-medium text-terracotta-deep shadow ring-1 ring-terracotta/40 transition-colors hover:bg-paper-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2"
                         data-mur-reessayer={i()}
@@ -3035,12 +3112,24 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         class="pointer-events-none absolute inset-0 z-[9] [&>div]:max-w-[calc(100%-8px)] [&>div]:whitespace-normal!"
                         data-mur-indice-photos
                       />
-                      <Show when={compose()}>
+                      <Show when={compose() && !enCreation()}>
                         <div class="absolute inset-0 z-[10] flex items-center justify-center bg-paper/60">
                           <p class="flex items-center gap-2 bg-paper px-4 py-2 text-sm" role="status">
                             <span class="ml-spinner" aria-hidden="true" />
                             {tr("mur.preparation")}
                           </p>
+                        </div>
+                      </Show>
+                      {/* L'attente de l'IA (02/12), comme sur l'affiche photo : ce
+                          qui se passe, combien de temps compter, le chrono. */}
+                      <Show when={enCreation()}>
+                        <div class="absolute inset-0 z-[10] flex flex-col items-center justify-center gap-3 bg-paper/70 p-6 text-center">
+                          <span class="ml-spinner" aria-hidden="true" />
+                          <p class="text-sm font-medium" role="status">
+                            {tr("ia.generation")}
+                          </p>
+                          <p class="text-xs text-ink-soft">{tr("ia.generation_duree")}</p>
+                          <p class="text-xs tabular-nums text-ink-soft">{secondes()} s</p>
                         </div>
                       </Show>
                     </div>
@@ -3081,6 +3170,27 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
                   {/* ------------------------------ Étapes ---------------- */}
                   <div class="min-w-0">
+                    {/* Le montage est le style « Mur de photos » de l'affiche
+                        photo (02/12) : on revient à ses autres styles, de
+                        n'importe quelle étape, avec la première photo — les
+                        autres styles n'en prennent qu'une. */}
+                    <Show when={props.onStyles}>
+                      <div class="mb-3">
+                        <button
+                          type="button"
+                          disabled={enCreation() || ajout()}
+                          onClick={() => props.onStyles?.(photos()[0]?.fichier ?? null, relaisAPasser())}
+                          class="inline-flex min-h-8 items-center gap-1.5 text-sm text-ink-soft underline underline-offset-4 transition-colors hover:text-ink disabled:opacity-60"
+                          data-mur-styles
+                        >
+                          <span aria-hidden="true">←</span>
+                          {tr("mur.styles")}
+                        </button>
+                        <Show when={photos().length > 1}>
+                          <p class="mt-1 text-xs text-ink-soft">{tr("mur.styles_aide")}</p>
+                        </Show>
+                      </div>
+                    </Show>
                     <div ref={rangee} class="ml-cfg-etapes mt-1 flex flex-nowrap gap-1.5" role="group" aria-label={tr("mur.etapes")}>
                       <For each={ONGLETS}>
                         {(o, i) => (
@@ -3227,23 +3337,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             .replace("{n}", String(Math.min(photos().length, nombre())))
                             .replace("{total}", String(nombre()))}
                         </p>
-                        {/* Une seule photo dans le montage (01/12) : l'affiche se fait avec
-                            elle seule, dans la fenêtre de l'affiche photo (AffichePhoto.tsx),
-                            où le relais du téléphone continue, sur le même code (01/12).
-                            Juste sous le compte des photos (01/12, « opti ui et ux ») :
-                            là où l'œil est, et plus après les messages, perdu en bas. */}
-                        <Show when={props.onUnePhoto && photos().length === 1 ? photos()[0] : null}>
-                          {(p) => (
-                            <button
-                              type="button"
-                              class={`${SECONDAIRE} mt-3`}
-                              onClick={() => props.onUnePhoto?.(p().fichier, relaisAPasser())}
-                              data-mur-une-photo
-                            >
-                              {tr("mur.une_photo")}
-                            </button>
-                          )}
-                        </Show>
+                        {/* Plus de « Créer l'affiche avec cette seule photo » (02/12, Alexandra :
+                            « enlève ça ») : pour une seule photo, on choisit un autre style. */}
                       </div>
                       <Show when={message()}>
                         <p role="status" class="mt-3 text-sm text-terracotta-deep">
@@ -3259,7 +3354,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       {/* La séance synchronisée (02/12) : le téléphone voit
                           les photos du montage dans leur ordre (`photos`),
                           en ajoute plusieurs d'un coup, et en retire d'une
-                          croix (`onRetrait`). Il s'ouvre même à 7 photos :
+                          croix (`onRetrait`). Il s'ouvre même à 9 photos :
                           le téléphone sert aussi à en retirer. */}
                       <Show when={props.stand || grandEcran()}>
                         <div ref={boiteRelais} data-mur-relais>
@@ -3465,27 +3560,69 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             +
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          disabled={!pret() || ajout() || compose()}
-                          aria-busy={ajout() || compose()}
-                          onClick={() => void ajouterAuPanier()}
-                          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                          data-mur-panier
+                        {/* 02/12 : d'abord « Créer mon affiche » — le montage
+                            entier passé une fois en style Memory Line —, puis,
+                            l'affiche montrée, le panier et « Générer une autre
+                            version ». */}
+                        <Show
+                          when={styliseValable()}
+                          fallback={
+                            <button
+                              type="button"
+                              disabled={!pret() || ajout() || compose() || enCreation()}
+                              aria-busy={compose() || enCreation()}
+                              onClick={() => void creerAffiche()}
+                              class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+                              data-mur-creer
+                            >
+                              <Show
+                                when={!compose() && !enCreation()}
+                                fallback={
+                                  <>
+                                    <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
+                                    {enCreation() ? tr("ia.generation") : tr("mur.preparation")}
+                                  </>
+                                }
+                              >
+                                {tr("ia.generer")}
+                              </Show>
+                            </button>
+                          }
                         >
-                          <Show
-                            when={!ajout() && !compose()}
-                            fallback={
-                              <>
-                                <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
-                                {compose() ? tr("mur.preparation") : tr("produit.ajout_en_cours")}
-                              </>
-                            }
+                          <button
+                            type="button"
+                            disabled={!pret() || ajout() || compose() || enCreation()}
+                            aria-busy={ajout()}
+                            onClick={() => void ajouterAuPanier()}
+                            class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+                            data-mur-panier
                           >
-                            {ligneModifiee() != null ? tr("cfg.valider_affiche") : tr("produit.ajouter")}
-                          </Show>
-                        </button>
+                            <Show
+                              when={!ajout()}
+                              fallback={
+                                <>
+                                  <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
+                                  {tr("produit.ajout_en_cours")}
+                                </>
+                              }
+                            >
+                              {ligneModifiee() != null ? tr("cfg.valider_affiche") : tr("produit.ajouter")}
+                            </Show>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={ajout() || compose() || enCreation()}
+                            onClick={() => void creerAffiche()}
+                            class="rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors disabled:opacity-60"
+                            data-mur-regenerer
+                          >
+                            {tr("ia.regenerer")}
+                          </button>
+                        </Show>
                       </div>
+                      <Show when={!styliseValable() && !enCreation()}>
+                        <p class="mt-3 text-xs text-ink-soft">{tr("mur.creer_aide")}</p>
+                      </Show>
                     </div>
 
                     {barreDuBas()}
