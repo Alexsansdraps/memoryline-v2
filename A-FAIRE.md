@@ -1,8 +1,8 @@
-# À faire — Memory Line (01/12 au soir, après la mise en ligne)
+# À faire — Memory Line (02/12 au matin : tout est en prod et testé)
 
 Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mise en ligne de `main` (ou, exceptionnellement, d'une étiquette `prod-…` quand `main` contenait du travail non vérifié). L'historique et le détail de chaque travail sont dans `git log` et dans les commentaires du code (versions longues de ce fichier : `git show 97c2ef9:A-FAIRE.md`, `git show 5b09d99:A-FAIRE.md`, `git show 108d185:A-FAIRE.md`).
 
-## 0. État au 01/12 au soir
+## 0. État au 02/12 au matin
 
 - **En prod** : tout `main` (étiquette `prod-01-12-soir`), mis en ligne le 01/12 vers 20 h 15 après la fermeture du marché, sur la demande d'Alexandra (« tu pourras mettre tout en prod dès que c'est terminé »), avec un seul mail de nouveautés (`2026-12-01-1830.md`). Ce soir-là sont partis :
   - **personnages** : repères Canva au glisser (centre de l'affiche, écarts égaux, milieu de deux voisins, traits roses), les autres figés, un ajout jamais par-dessus un autre, plus de ⇄ sur le ciel ;
@@ -19,17 +19,8 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
     - « + Ajouter une photo » dans un cadre vide ;
   - plus de vignettes numérotées ni de panneau « Recadrer ← → Retirer » ;
   - le relais du téléphone passe d'une fenêtre à l'autre sans rescanner.
-- **Puis en prod** : `bec1635` (étiquette `prod-02-12-09h40`, mail `2026-12-02-0935.md`), mis en ligne le 02/12 vers 9 h 40 sur sa demande (« tout est prêt à mettre en ligne ? Si oui mets en ligne »). C'est le texte du montage, comme partout (« garder même en mur de photo la possibilité de mettre plusieurs lignes de texte ») : la même étape Texte que l'affiche photo (3 lignes, polices, tailles, couleur, glisser avec repères), lignes au format `texts.lines` imprimées par le même chemin que l'affiche photo ; le serveur garde une bande vide sous les photos (`bandeLignes`) ; montages d'avant inchangés. À tester : un montage avec 1 à 3 lignes, glisser une ligne, le panier, « Modifier » depuis le panier ; les 9 clés `mur.texte.*` de ui.ts ne servent plus (laissées).
-- **À tester par Alexandra** : rien n'a été essayé au navigateur. Compilé ; 670 tests de l'API sur 685 passent sur base jetable, et les 3 échecs viennent de la base vide et du conteneur.
-  - Ciel : glisser une ombre sur la tablette ; « Modifier » depuis le panier.
-  - BO › Clients : cocher et exporter des lignes arrivées en descendant. BO › Produits : un tri de colonne.
-  - Montage :
-    - une 2e photo ajoutée du disque, par glisser-déposer, puis du téléphone ; la croix de la première ;
-    - toucher une photo, la glisser dans un autre cadre, la recadrer, la pincer ;
-    - la barre (zoom, tourner, retirer) et « Annuler » ;
-    - téléphone tenu en largeur (la barre passe sur deux rangées) ;
-    - au stand, le téléphone reste connecté dans les deux sens, et « Créer l'affiche avec cette seule photo » ;
-    - « Modifier » d'un montage depuis le panier (il faut remettre les photos).
+- **Puis en prod** : `bec1635` (étiquette `prod-02-12-09h40`, mail `2026-12-02-0935.md`), mis en ligne le 02/12 vers 9 h 40 sur sa demande (« tout est prêt à mettre en ligne ? Si oui mets en ligne »). C'est le texte du montage, comme partout (« garder même en mur de photo la possibilité de mettre plusieurs lignes de texte ») : la même étape Texte que l'affiche photo (3 lignes, polices, tailles, couleur, glisser avec repères), lignes au format `texts.lines` imprimées par le même chemin que l'affiche photo ; le serveur garde une bande vide sous les photos (`bandeLignes`) ; montages d'avant inchangés. Les 9 clés `mur.texte.*` de ui.ts ne servent plus (laissées).
+- **Testé par Alexandra le 02/12** (« j'ai tout testé ») : ciel (ombres glissées, « Modifier » depuis le panier), BO (Clients, Produits), montage (photos, barre, relais du téléphone, texte), et la mise en ligne de 9 h 40.
 - **Mis en ligne le 01/12 après-midi** (détail dans `git log`) :
   - **Site** :
     - SEO : pages par lieu, textes des fiches et des rayons, rayon Accessoires masqué, fichier de validation Search Console.
