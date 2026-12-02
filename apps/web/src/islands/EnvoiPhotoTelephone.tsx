@@ -6,13 +6,14 @@ import {
   envoyerPhotoTelephone,
   verifierCodeRelais,
   type EchecEnvoiTelephone,
+  type EtatCodeRelais,
   type OrigineRelais,
 } from "../lib/ia.ts";
+import PhotosTelephone from "./PhotosTelephone.tsx";
 
 /**
  * La page du téléphone : le client a scanné le QR code de la tablette du
- * stand, ou tapé l'adresse courte. Un seul geste à faire — prendre ou choisir
- * une photo — et elle part vers la tablette.
+ * stand, ou tapé l'adresse courte.
  *
  * Rien d'autre sur cette page : ni prix, ni menu, ni panier. Le client est
  * debout devant un stand, son téléphone dans une main ; tout ce qui n'est pas
@@ -23,31 +24,105 @@ import {
  * le code : les phrases parlent alors de « l'écran où vous créez votre
  * affiche », et plus de la tablette ni du stand. Tant qu'on ne le sait pas
  * (code inconnu, API d'avant le 21/11), ce sont les phrases du stand.
+ *
+ * Depuis le 02/12, l'écran tient une SÉANCE SYNCHRONISÉE : plusieurs photos
+ * d'un coup, et la liste des photos, la même ici et là-bas, chacune avec sa
+ * croix (PhotosTelephone.tsx). La vérification du code dit si l'écran la
+ * tient ; un écran dont la page date d'avant (la tablette d'un stand ne se
+ * recharge pas d'elle-même) relève encore une photo à la fois : pour lui,
+ * la page d'avant, telle quelle (EnvoiUnePhoto, plus bas). Sans réponse
+ * (pas de réseau), c'est la séance qui essaie : c'est le cas de tout écran
+ * d'aujourd'hui, et elle sait passer la main à la page d'avant.
  */
-
-type Etat =
-  | "verification"
-  | "pret"
-  | "preparation"
-  | "envoi"
-  | "envoye"
-  | "inconnu"
-  | "expire"
-  | "injoignable";
-
 export default function EnvoiPhotoTelephone(props: {
   langue?: Langue;
   code: string;
 }): JSX.Element {
   const tr = t(props.langue ?? LANGUE_DEFAUT);
+  const [verification, setVerification] = createSignal<{
+    etat: EtatCodeRelais;
+    origine?: OrigineRelais;
+    synchro?: boolean;
+  } | null>(null);
+  /** La séance a répondu que l'écran ne la tient pas : la page d'avant. */
+  const [simple, setSimple] = createSignal(false);
+
+  /**
+   * Le code est vérifié DÈS L'OUVERTURE : un code expiré doit se dire avant
+   * que le client ait fouillé ses albums, pas après.
+   */
+  onMount(async () => setVerification(await verifierCodeRelais(props.code)));
+
+  const enSeance = () => {
+    const v = verification();
+    if (!v || simple()) return false;
+    return v.etat === "valide" ? v.synchro === true : v.etat === "rafale" || v.etat === "injoignable";
+  };
+
+  return (
+    <Show
+      when={verification()}
+      fallback={
+        <div class="mt-8 flex flex-1 flex-col">
+          <h1 class="text-center text-3xl">{tr("photo.titre")}</h1>
+          <p class="mt-8 flex items-center justify-center text-ink-soft" aria-live="polite">
+            <span class="ml-spinner mr-3" aria-hidden="true" />
+            {tr("photo.verification")}
+          </p>
+        </div>
+      }
+    >
+      {(v) => (
+        <Show
+          when={enSeance()}
+          fallback={<EnvoiUnePhoto langue={props.langue} code={props.code} verification={v()} />}
+        >
+          <PhotosTelephone
+            langue={props.langue}
+            code={props.code}
+            origine={v().origine}
+            onSimple={() => setSimple(true)}
+          />
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+type Etat =
+  | "pret"
+  | "preparation"
+  | "envoi"
+  | "envoye"
+  | "inconnu"
+  | "expire";
+
+/**
+ * La page d'une photo à la fois, telle qu'avant le 02/12 : pour un écran
+ * dont la page date d'avant, et pour dire qu'un code est inconnu ou expiré.
+ * Un seul geste à faire — prendre ou choisir une photo — et elle part.
+ */
+function EnvoiUnePhoto(props: {
+  langue?: Langue;
+  code: string;
+  verification: { etat: EtatCodeRelais; origine?: OrigineRelais };
+}): JSX.Element {
+  const tr = t(props.langue ?? LANGUE_DEFAUT);
   /** D'où vient le relais ; inconnue tant que l'API ne l'a pas dit. */
-  const [origine, setOrigine] = createSignal<OrigineRelais | undefined>();
+  const origine = () => props.verification.origine;
   /** La phrase du site pour un relais du site, celle du stand sinon. */
   const trOrigine = (cle: CleUi, cleSite: CleUi) => tr(origine() === "site" ? cleSite : cle);
 
-  const [etat, setEtat] = createSignal<Etat>("verification");
+  const reponse = props.verification.etat;
+  const [etat, setEtat] = createSignal<Etat>(
+    reponse === "inconnu" || reponse === "expire" ? reponse : "pret",
+  );
   const [pourcent, setPourcent] = createSignal(0);
-  const [erreur, setErreur] = createSignal<string | null>(null);
+  // Trop d'essais ou pas de réseau : le bouton reste proposé. L'envoi dira
+  // lui-même, au besoin, ce qui ne va pas.
+  const [erreur, setErreur] = createSignal<string | null>(
+    reponse === "rafale" ? tr("photo.err.rafale") : reponse === "injoignable" ? tr("photo.err.reseau") : null,
+  );
   /** La vignette de la photo choisie : le client voit que c'est la bonne. */
   const [vignette, setVignette] = createSignal<string | null>(null);
   /**
@@ -65,23 +140,6 @@ export default function EnvoiPhotoTelephone(props: {
     setVignette(url);
   }
   onCleanup(() => changerVignette(null));
-
-  /**
-   * Le code est vérifié DÈS L'OUVERTURE : un code expiré doit se dire avant
-   * que le client ait fouillé ses albums, pas après.
-   */
-  onMount(async () => {
-    const { etat: reponse, origine: venue } = await verifierCodeRelais(props.code);
-    setOrigine(venue);
-    if (reponse === "valide") setEtat("pret");
-    else if (reponse === "inconnu" || reponse === "expire") setEtat(reponse);
-    else {
-      // Trop d'essais ou pas de réseau : le bouton reste proposé. L'envoi
-      // dira lui-même, au besoin, ce qui ne va pas.
-      setErreur(tr(reponse === "rafale" ? "photo.err.rafale" : "photo.err.reseau"));
-      setEtat("pret");
-    }
-  });
 
   function messageDe(cause: EchecEnvoiTelephone): string {
     switch (cause) {
@@ -131,13 +189,6 @@ export default function EnvoiPhotoTelephone(props: {
     <div class="mt-8 flex flex-1 flex-col">
       <h1 class="text-center text-3xl">{tr("photo.titre")}</h1>
 
-      <Show when={etat() === "verification"}>
-        <p class="mt-8 flex items-center justify-center text-ink-soft" aria-live="polite">
-          <span class="ml-spinner mr-3" aria-hidden="true" />
-          {tr("photo.verification")}
-        </p>
-      </Show>
-
       <Show when={etat() === "inconnu" || etat() === "expire"}>
         <p role="alert" class="mt-8 bg-terracotta/10 px-5 py-4 text-center text-terracotta-deep">
           {etat() === "expire"
@@ -146,7 +197,7 @@ export default function EnvoiPhotoTelephone(props: {
         </p>
       </Show>
 
-      <Show when={etat() !== "verification" && etat() !== "inconnu" && etat() !== "expire"}>
+      <Show when={etat() !== "inconnu" && etat() !== "expire"}>
         <Show when={etat() !== "envoye"}>
           <p class="mt-3 text-center text-ink-soft">
             {trOrigine("photo.intro", "photo.intro_site")}

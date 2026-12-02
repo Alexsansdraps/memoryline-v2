@@ -48,6 +48,27 @@
  * moment où la tablette montre le code et celui où le client envoie sa photo.
  * Les freins par IP, eux, restent en mémoire, comme ceux de /ia/generer : les
  * perdre à un redémarrage ne coûte rien.
+ *
+ * LA SÉANCE SYNCHRONISÉE (02/12, Alexandra : « on doit pouvoir synchroniser
+ * le site avec le tel, sur le tel on choisit toutes les photos qu'on veut et
+ * ça les ajoute sur la tablette, si on en supprime une ça la supp de la
+ * tablette, etc. »). Un écran d'aujourd'hui ouvre son relais avec
+ * X-Relais-Seance: 1 : le relais porte alors une séance (colonne `seance`,
+ * calculs dans ia-relais-seance.ts) — la liste des photos, la même des deux
+ * côtés, le temps du code. Sur le téléphone, plusieurs photos d'un coup, et
+ * une croix sur chacune ; sur l'écran, ce qu'il en fait (affiche, montage,
+ * croix) revient au téléphone. L'écran fait foi, le serveur fait la boîte
+ * aux lettres. Le relais d'avant (une photo à la fois, `photo_path`) reste
+ * servi tel quel aux écrans dont la page date d'avant le 02/12 — la tablette
+ * d'un stand ne se recharge pas d'elle-même.
+ *
+ * La confidentialité y gagne un QUATRIÈME acteur : le téléphone RELIÉ. Voir
+ * la liste exige plus que le code court, qui ne fait toujours qu'envoyer :
+ * le premier téléphone qui ouvre la page du code reçoit un jeton long
+ * (X-Relais-Telephone), gardé dans ce téléphone, et lui seul voit les
+ * vignettes de la séance et peut en retirer. Un autre téléphone qui tape le
+ * même code — aperçu par-dessus une épaule — est refusé : la tablette donne
+ * un « Nouveau code » pour en relier un autre.
  */
 import type { Context, Hono, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -55,6 +76,7 @@ import { and, asc, eq, gt, isNotNull, isNull, lt, lte, sql as raw } from "drizzl
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import sharp from "sharp";
 import { db, schema } from "./db/client.js";
 import {
   IA_DIR,
@@ -66,6 +88,24 @@ import {
   normaliserPhoto,
 } from "./ia.js";
 import { ALPHABET, nouveauCode, numeroFourni, standDuNumero } from "./salon.js";
+import {
+  MAX_PHOTOS_SEANCE,
+  annoncer,
+  appliquerRapport,
+  cleValable,
+  deposer,
+  fichiersDeLaSeance,
+  lireRapport,
+  lireSeance,
+  nouvelleSeance,
+  photoAPrendre,
+  poserVignette,
+  retirerDuTelephone,
+  vignetteAMontrer,
+  vuePourLEcran,
+  vuePourLeTelephone,
+  type SeanceRelaisPhoto,
+} from "./ia-relais-seance.js";
 
 const relais = schema.aiPhotoRelays;
 
@@ -108,6 +148,18 @@ const RELAIS_SITE_EN_MEME_TEMPS = 60;
  * encore, arrive ; en envoyer dix de suite, non.
  */
 const ENVOIS_PAR_RELAIS = 10;
+
+/**
+ * Photos acceptées sur une séance synchronisée (02/12) : sept d'un coup pour
+ * un montage, puis en changer, en retirer, en remettre. Quarante laissent de
+ * quoi hésiter, pas de quoi remplir un disque.
+ */
+const ENVOIS_PAR_SEANCE = 40;
+
+/** Le grand côté d'une vignette de la liste du téléphone : trois par ligne, nettes sur un écran dense. */
+const COTE_VIGNETTE = 360;
+/** Une vignette envoyée par l'écran : quelques dizaines de Ko ; au-delà, ce n'en est pas une. */
+const VIGNETTE_MAX_OCTETS = 1024 * 1024;
 
 /** L'adresse publique du site, comme dans les courriers (courriers.ts). */
 const ORIGINE =
@@ -158,6 +210,48 @@ const ouverturesSiteDepassees = frein(6, 10 * 60_000);
 const consultationsDepassees = frein(30, 5 * 60_000);
 /** Envois de photo : le plus coûteux (décodage, ré-encodage), le plus serré. */
 const envoisDepasses = frein(10, 10 * 60_000);
+
+/**
+ * Un frein qui ne compte que les ÉCHECS (02/12). Le téléphone relié passe
+ * voir sa séance toutes les deux secondes : ces passages-là ne doivent pas
+ * l'user, ni celui des autres téléphones du marché qui sortent par la même
+ * adresse. Un code faux, un jeton faux, si — c'est ce que ferait quelqu'un
+ * qui cherche à deviner. `bloque` ne compte rien : il dit seulement si
+ * l'adresse a déjà trop échoué, AVANT toute lecture de la base.
+ */
+export function freinDesEchecs(max: number, fenetreMs: number) {
+  const echecs = new Map<string, number[]>();
+  const recents = (cle: string, maintenant: number) =>
+    (echecs.get(cle) ?? []).filter((t) => maintenant - t < fenetreMs);
+  return {
+    bloque: (cle: string): boolean => recents(cle, Date.now()).length >= max,
+    compter(cle: string): void {
+      const maintenant = Date.now();
+      echecs.set(cle, [...recents(cle, maintenant), maintenant]);
+      if (echecs.size > 5000)
+        for (const [k, v] of echecs)
+          if (!v.some((t) => maintenant - t < fenetreMs)) echecs.delete(k);
+    },
+  };
+}
+
+/** Codes faux et jetons de téléphone faux, par adresse : le seuil des consultations. */
+const echecsTelephone = freinDesEchecs(30, 5 * 60_000);
+/**
+ * Passages du téléphone relié sur SA séance (par relais, pas par adresse) :
+ * un toutes les deux secondes, plus ses vignettes et ses croix. Ne borne
+ * qu'une page qui s'emballerait.
+ */
+const appelsSeanceDepasses = frein(600, 5 * 60_000);
+/**
+ * Envois d'un téléphone relié, par adresse (02/12) : sept photos d'un coup,
+ * puis d'autres, et plusieurs clients du marché derrière la même adresse de
+ * leur opérateur. Plus large que le frein d'avant (une photo à la fois), et
+ * réservé à qui présente son jeton — que seul un code valable donne.
+ */
+const envoisSeanceDepasses = frein(120, 10 * 60_000);
+/** Vignettes envoyées par un écran, par relais : sept photos, renvoyées au besoin. */
+const vignettesEcranDepassees = frein(80, 15 * 60_000);
 
 /* -------------------------------------------------------------------------- */
 /*  Outils                                                                    */
@@ -232,13 +326,147 @@ async function relaisDuJeton(c: Context) {
  * Ferme un relais : la photo en attente est effacée, et le code expire tout
  * de suite. La ligne reste jusqu'au ménage, pour que le téléphone lise
  * « code expiré » et non « code inconnu ».
+ *
+ * Sa séance synchronisée (02/12) part avec lui : photos et vignettes
+ * effacées, la séance vidée. Lue SOUS VERROU : une photo déposée à l'instant
+ * ne reste pas sur le disque sans que rien ne la désigne plus.
  */
 async function fermerRelais(ligne: { id: number; photoPath: string | null }): Promise<void> {
-  await db
-    .update(relais)
-    .set({ photoPath: null, expiresAt: raw`least(${relais.expiresAt}, now())` })
-    .where(eq(relais.id, ligne.id));
-  await effacerFichier(ligne.photoPath);
+  const aEffacer = await db.transaction(async (tx) => {
+    const [verrou] = await tx
+      .select({ photoPath: relais.photoPath, seance: relais.seance })
+      .from(relais)
+      .where(eq(relais.id, ligne.id))
+      .for("update");
+    await tx
+      .update(relais)
+      .set({ photoPath: null, seance: null, expiresAt: raw`least(${relais.expiresAt}, now())` })
+      .where(eq(relais.id, ligne.id));
+    const seance = lireSeance(verrou?.seance);
+    return [verrou?.photoPath ?? ligne.photoPath, ...(seance ? fichiersDeLaSeance(seance) : [])];
+  });
+  for (const f of aEffacer) await effacerFichier(f);
+}
+
+/**
+ * La vignette d'une photo pour la liste du téléphone (02/12) : petite,
+ * décodée puis ré-encodée par sharp comme toute image qui arrive ici — rien
+ * de ce que portait le fichier ne la suit, position GPS comprise. Null si ce
+ * n'est pas une image.
+ */
+async function fabriquerVignette(brut: Buffer): Promise<Buffer | null> {
+  try {
+    const meta = await sharp(brut).metadata();
+    if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format)) return null;
+    return await sharp(brut)
+      .rotate()
+      .resize({ width: COTE_VIGNETTE, height: COTE_VIGNETTE, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 78 })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}
+
+/** Pourquoi une séance n'a pas pu être lue ou changée. */
+type RefusSeance = "inconnu" | "expire" | "simple";
+
+/**
+ * Change la séance d'un relais SOUS LE VERROU de sa ligne (02/12) : le
+ * téléphone qui dépose, celui qui retire, l'écran qui rapporte — ils peuvent
+ * tomber au même instant, et aucun ne doit écraser ce que l'autre vient
+ * d'écrire. La version n'augmente que si quelque chose a changé ; les
+ * fichiers que la modification libère sont effacés une fois le verrou rendu.
+ */
+async function modifierSeance<T>(
+  id: number,
+  modifier: (
+    s: SeanceRelaisPhoto,
+    maintenant: number,
+  ) => { resultat: T; aEffacer?: (string | null | undefined)[] },
+): Promise<{ resultat: T } | { refus: RefusSeance }> {
+  const issue = await db.transaction(async (tx) => {
+    const [ligne] = await tx
+      .select({ seance: relais.seance, expiresAt: relais.expiresAt })
+      .from(relais)
+      .where(eq(relais.id, id))
+      .for("update");
+    if (!ligne) return { refus: "inconnu" as const };
+    if (ligne.expiresAt.getTime() <= Date.now()) return { refus: "expire" as const };
+    const s = lireSeance(ligne.seance);
+    if (!s) return { refus: "simple" as const };
+    const avant = JSON.stringify(s);
+    const { resultat, aEffacer = [] } = modifier(s, Date.now());
+    if (JSON.stringify(s) !== avant) {
+      s.version++;
+      await tx.update(relais).set({ seance: s }).where(eq(relais.id, id));
+    }
+    return { resultat, aEffacer };
+  });
+  if ("refus" in issue) return issue;
+  for (const f of issue.aEffacer) await effacerFichier(f);
+  return { resultat: issue.resultat };
+}
+
+/** La réponse d'une séance qui ne peut pas servir. */
+function refusDeSeance(c: Context, refus: RefusSeance, origine?: OrigineRelais) {
+  if (refus === "expire") return c.json({ error: "Ce code a expiré.", origine }, 410);
+  if (refus === "simple")
+    return c.json({ error: "Ce code envoie une photo à la fois.", simple: true, origine }, 409);
+  return c.json({ error: "Code inconnu." }, 404);
+}
+
+type LigneRelais = typeof relais.$inferSelect;
+
+/**
+ * Le relais du code, pour le téléphone RELIÉ qui présente son jeton
+ * (X-Relais-Telephone, 02/12) : la ligne et sa séance, ou la réponse d'erreur
+ * toute prête. Un code faux ou un jeton faux comptent comme des échecs de
+ * l'adresse ; les passages du bon téléphone, non (freinDesEchecs).
+ */
+async function seanceDuTelephone(
+  c: Context,
+): Promise<{ ligne: LigneRelais; seance: SeanceRelaisPhoto } | Response> {
+  const ip = ipDeLaRequete(c);
+  if (echecsTelephone.bloque(ip))
+    return c.json({ error: "Trop d'essais d'affilée. Patientez quelques minutes." }, 429);
+  const code = codePropre(c.req.param("code"));
+  const [ligne] = code ? await db.select().from(relais).where(eq(relais.code, code)) : [];
+  if (!ligne) {
+    echecsTelephone.compter(ip);
+    return c.json({ error: "Code inconnu." }, 404);
+  }
+  const origine: OrigineRelais = ligne.standId === null ? "site" : "stand";
+  if (ligne.expiresAt.getTime() <= Date.now())
+    return c.json({ error: "Ce code a expiré.", origine }, 410);
+  const seance = lireSeance(ligne.seance);
+  if (!seance) return refusDeSeance(c, "simple", origine);
+  const jeton = String(c.req.header("x-relais-telephone") ?? "").trim();
+  if (!jeton || !seance.telephone || empreinte(jeton) !== seance.telephone) {
+    echecsTelephone.compter(ip);
+    return c.json({ error: "Ce code est relié à un autre téléphone.", autre: true, origine }, 403);
+  }
+  if (appelsSeanceDepasses(String(ligne.id)))
+    return c.json({ error: "Trop d'appels d'affilée. Patientez un instant." }, 429);
+  return { ligne, seance };
+}
+
+/** Une image du disque, pour l'écran ou le téléphone relié : jamais en cache, jamais devinée. */
+async function servirImage(c: Context, relatif: string | null): Promise<Response> {
+  const chemin = cheminDisque(relatif);
+  if (!chemin) return c.json({ error: "Photo introuvable." }, 404);
+  try {
+    const donnees = await readFile(chemin);
+    return c.body(new Uint8Array(donnees), 200, {
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+  } catch {
+    // Effacée entre-temps (retirée, prise, ménage) : l'appelant repassera.
+    return c.json({ error: "Photo introuvable." }, 404);
+  }
 }
 
 /**
@@ -264,6 +492,13 @@ export async function menageDuRelais(): Promise<void> {
         .where(and(eq(relais.id, ligne.id), eq(relais.photoPath, ligne.photoPath!)));
       await effacerFichier(ligne.photoPath);
     }
+    // Les séances synchronisées échues (02/12) : leurs photos et vignettes,
+    // effacées avec la séance (fermerRelais, sous verrou).
+    const seancesEchues = await db
+      .select({ id: relais.id })
+      .from(relais)
+      .where(and(lte(relais.expiresAt, new Date()), isNotNull(relais.seance)));
+    for (const { id } of seancesEchues) await fermerRelais({ id, photoPath: null });
     await db
       .delete(relais)
       .where(lt(relais.expiresAt, new Date(Date.now() - GARDE_APRES_EXPIRATION_MS)));
@@ -305,17 +540,60 @@ async function inscrireRelais(
   standId: number | null,
   jeton: string,
   expireA: Date,
+  seance: SeanceRelaisPhoto | null,
 ): Promise<string | null> {
   for (let essai = 0; essai < 12; essai++) {
     const code = nouveauCode();
     const [ligne] = await executant
       .insert(relais)
-      .values({ code, jetonHash: empreinte(jeton), standId, expiresAt: expireA })
+      .values({ code, jetonHash: empreinte(jeton), standId, expiresAt: expireA, seance })
       .onConflictDoNothing()
       .returning({ id: relais.id });
     if (ligne) return code;
   }
   return null;
+}
+
+/**
+ * Dépose une photo du téléphone dans la séance du relais `id` (02/12), sous
+ * sa clé : la photo déjà ré-encodée et sa vignette écrites sur le disque,
+ * puis inscrites SOUS VERROU — l'écran a pu fermer, le code expirer, le
+ * client la retirer pendant qu'elle montait. Les fichiers d'un dépôt qui n'a
+ * pas lieu sont effacés aussitôt.
+ */
+async function deposerDansLaSeance(
+  id: number,
+  cle: string,
+  donnees: Buffer,
+): Promise<"ajoutee" | "deja" | "retiree" | "trop" | "expire"> {
+  const vignette = await fabriquerVignette(donnees);
+  const nom = `${PREFIXE_RELAIS}${randomUUID()}.jpg`;
+  const nomVignette = vignette ? `${PREFIXE_RELAIS}${randomUUID()}-v.jpg` : null;
+  await writeFile(resolve(IA_DIR, nom), donnees);
+  if (vignette && nomVignette) await writeFile(resolve(IA_DIR, nomVignette), vignette);
+  const issue = await db.transaction(async (tx) => {
+    const [verrou] = await tx
+      .select({ envois: relais.envois, expiresAt: relais.expiresAt, seance: relais.seance })
+      .from(relais)
+      .where(eq(relais.id, id))
+      .for("update");
+    const s = lireSeance(verrou?.seance);
+    if (!verrou || !s || verrou.expiresAt.getTime() <= Date.now()) return "expire" as const;
+    if (verrou.envois >= ENVOIS_PAR_SEANCE) return "trop" as const;
+    const r = deposer(s, cle, `ia/${nom}`, nomVignette ? `ia/${nomVignette}` : null, Date.now());
+    if (r !== "ajoutee") return r;
+    s.version++;
+    await tx
+      .update(relais)
+      .set({ seance: s, envois: raw`${relais.envois} + 1`, recueAt: new Date() })
+      .where(eq(relais.id, id));
+    return r;
+  });
+  if (issue !== "ajoutee") {
+    await effacerFichier(`ia/${nom}`);
+    await effacerFichier(nomVignette ? `ia/${nomVignette}` : null);
+  }
+  return issue;
 }
 
 /**
@@ -343,10 +621,15 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
    * l'écran, la durée de validité et l'origine du relais. `resteSecondes`
    * plutôt qu'une heure d'expiration seule : l'horloge d'une tablette n'est
    * pas toujours à l'heure, un compte à rebours ne dépend pas d'elle.
+   *
+   * X-Relais-Seance: 1 (02/12) : l'écran tient la séance synchronisée — le
+   * relais en porte une, vide. Sans cet en-tête, l'écran d'avant, une photo
+   * à la fois, comme toujours.
    */
   app.post("/ia/relais", async (c) => {
     const ip = ipDeLaRequete(c);
     const origine = origineDeLOuverture(c.req.header("x-stand"));
+    const seance = c.req.header("x-relais-seance") === "1" ? nouvelleSeance() : null;
     // Chaque chemin n'use QUE son frein (relecture du 21/11) : les demandes
     // du site, même refusées, ne doivent pas entamer celui de la tablette du
     // stand quand elles sortent par la même adresse (wifi, partage 4G).
@@ -371,7 +654,7 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
       for (const vieux of ouverts.slice(0, Math.max(0, ouverts.length - (RELAIS_PAR_STAND - 1))))
         await fermerRelais(vieux);
 
-      code = await inscrireRelais(db, stand.id, jeton, expireA);
+      code = await inscrireRelais(db, stand.id, jeton, expireA, seance);
     } else {
       // Une page d'un AUTRE site ne peut pas ouvrir de relais depuis le
       // navigateur de ses visiteurs (relecture du 21/11) : sans en-tête
@@ -398,7 +681,7 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
           .from(relais)
           .where(and(isNull(relais.standId), gt(relais.expiresAt, new Date())));
         if ((compte?.n ?? 0) >= plafondSite) return { plein: true as const };
-        return { code: await inscrireRelais(tx, null, jeton, expireA) };
+        return { code: await inscrireRelais(tx, null, jeton, expireA, seance) };
       });
       if ("plein" in issue)
         return c.json({ error: "Trop de codes en cours. Patientez quelques minutes." }, 429);
@@ -419,6 +702,7 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
         expireA: expireA.toISOString(),
         resteSecondes: resteSecondes(expireA),
         origine,
+        synchro: seance !== null,
       },
       201,
     );
@@ -533,6 +817,115 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
     return c.json({ ok: true });
   });
 
+  /* ------------------- écran : la séance synchronisée (02/12) ------------------ */
+  /*
+   * Déclarées AVANT /ia/relais/:code : « ecran » n'a pas la forme d'un code
+   * (cinq lettres), mais la route du téléphone l'aurait lu comme tel.
+   */
+
+  /**
+   * L'écran passe voir sa séance, toutes les secondes et demie (en-tête
+   * X-Relais-Jeton) : un téléphone est-il relié, quelles photos sont en
+   * route (prêtes ou seulement annoncées), lesquelles le client a retirées,
+   * et la liste telle que le serveur la connaît — l'écran la renvoie si elle
+   * diffère de la sienne. Une lecture seule : aucun passage n'écrit en base.
+   */
+  app.get("/ia/relais/ecran", async (c) => {
+    const ligne = await relaisDuJeton(c);
+    if (!ligne) return c.json({ error: "Relais inconnu." }, 404);
+    if (ligne.expiresAt.getTime() <= Date.now()) {
+      await fermerRelais(ligne);
+      return c.json({ error: "Ce code a expiré." }, 410);
+    }
+    const seance = lireSeance(ligne.seance);
+    if (!seance) return refusDeSeance(c, "simple");
+    return c.json(
+      { resteSecondes: resteSecondes(ligne.expiresAt), ...vuePourLEcran(seance, Date.now()) },
+      200,
+      { "Cache-Control": "private, no-store" },
+    );
+  });
+
+  /**
+   * L'écran prend une photo du téléphone (sa clé), en JPEG. Elle RESTE sur le
+   * serveur jusqu'à ce que son rapport dise l'avoir prise : une réponse
+   * coupée en route se redemande au passage suivant.
+   */
+  app.get("/ia/relais/ecran/photo/:cle", async (c) => {
+    const ligne = await relaisDuJeton(c);
+    if (!ligne) return c.json({ error: "Relais inconnu." }, 404);
+    if (ligne.expiresAt.getTime() <= Date.now()) return c.json({ error: "Ce code a expiré." }, 410);
+    const seance = lireSeance(ligne.seance);
+    const cle = c.req.param("cle");
+    return servirImage(c, seance && cleValable(cle) ? photoAPrendre(seance, cle) : null);
+  });
+
+  /**
+   * Le rapport de l'écran (JSON, ia-relais-seance.ts › RapportEcran) : sa
+   * liste dans son ordre, les photos prises, refusées, les retraits faits.
+   * Les photos prises quittent le serveur (leur vignette reste, pour le
+   * téléphone). Renvoie les photos de sa liste qui n'ont pas de vignette :
+   * l'écran les envoie une fois un téléphone relié, pas avant.
+   */
+  app.post("/ia/relais/ecran", async (c) => {
+    const ligne = await relaisDuJeton(c);
+    if (!ligne) return c.json({ error: "Relais inconnu." }, 404);
+    const rapport = lireRapport(await c.req.json().catch(() => null));
+    if (!rapport) return c.json({ error: "Rapport illisible." }, 400);
+    const issue = await modifierSeance(ligne.id, (s, maintenant) => {
+      const { aEffacer, manquantes } = appliquerRapport(s, rapport, maintenant);
+      return {
+        resultat: {
+          telephone: s.telephone !== null,
+          liste: s.photos.filter((p) => p.etat === "listee").map((p) => p.cle),
+          manquantes,
+        },
+        aEffacer,
+      };
+    });
+    if ("refus" in issue) return refusDeSeance(c, issue.refus);
+    return c.json({ ok: true, ...issue.resultat }, 200, { "Cache-Control": "no-store" });
+  });
+
+  /**
+   * La vignette d'une photo de l'écran (corps : l'image, petite), pour la
+   * liste du téléphone. Refusée tant qu'aucun téléphone n'est relié : les
+   * photos d'un client ne montent sur le serveur que pour être vues par SON
+   * téléphone. Ré-encodée comme tout ce qui arrive (fabriquerVignette).
+   */
+  app.put(
+    "/ia/relais/ecran/vignette/:cle",
+    bodyLimit({
+      maxSize: VIGNETTE_MAX_OCTETS,
+      onError: (c) => c.json({ error: "Vignette trop lourde." }, 413),
+    }),
+    async (c) => {
+      const ligne = await relaisDuJeton(c);
+      if (!ligne) return c.json({ error: "Relais inconnu." }, 404);
+      if (ligne.expiresAt.getTime() <= Date.now()) return c.json({ error: "Ce code a expiré." }, 410);
+      const cle = c.req.param("cle");
+      if (!cleValable(cle)) return c.json({ error: "Clé invalide." }, 400);
+      if (!lireSeance(ligne.seance)?.telephone)
+        return c.json({ error: "Aucun téléphone relié." }, 409);
+      if (vignettesEcranDepassees(String(ligne.id)))
+        return c.json({ error: "Trop de vignettes d'affilée." }, 429);
+      const vignette = await fabriquerVignette(Buffer.from(await c.req.arrayBuffer()));
+      if (!vignette) return c.json({ error: "Image illisible." }, 415);
+      const chemin = `ia/${PREFIXE_RELAIS}${randomUUID()}-v.jpg`;
+      await writeFile(resolve(IA_DIR, chemin.slice(3)), vignette);
+      const issue = await modifierSeance(ligne.id, (s) => {
+        if (!s.telephone) return { resultat: false, aEffacer: [chemin] };
+        const { aEffacer, posee } = poserVignette(s, cle, chemin);
+        return { resultat: posee, aEffacer };
+      });
+      if ("refus" in issue) {
+        await effacerFichier(chemin);
+        return refusDeSeance(c, issue.refus);
+      }
+      return c.json({ ok: issue.resultat });
+    },
+  );
+
   /* ------------------------------ téléphone ----------------------------- */
 
   /**
@@ -543,6 +936,9 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
    * tablette du stand » n'a pas de sens pour un client qui crée son affiche
    * sur son ordinateur. Ce n'est pas un secret — le code ne permet toujours
    * que d'envoyer —, et un code inconnu ne dit rien de plus qu'avant.
+   *
+   * `synchro` (02/12) : l'écran tient la séance synchronisée, le téléphone
+   * s'y relie (plus bas) ; sinon, c'est un écran d'avant, une photo à la fois.
    */
   app.get("/ia/relais/:code", async (c) => {
     if (consultationsDepassees(ipDeLaRequete(c)))
@@ -555,10 +951,185 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
     if (ligne.expiresAt.getTime() <= Date.now())
       return c.json({ error: "Ce code a expiré.", origine }, 410);
     return c.json(
-      { resteSecondes: resteSecondes(ligne.expiresAt), envois: ligne.envois, origine },
+      {
+        resteSecondes: resteSecondes(ligne.expiresAt),
+        envois: ligne.envois,
+        origine,
+        synchro: ligne.seance !== null,
+      },
       200,
       { "Cache-Control": "no-store" },
     );
+  });
+
+  /* ------------- téléphone : la séance synchronisée (02/12) ------------- */
+
+  /**
+   * Le téléphone se RELIE à la séance du code. Le premier reçoit un jeton
+   * long, qu'il garde et présente ensuite (X-Relais-Telephone) — lui seul :
+   * le même téléphone, page rechargée ou sorti de veille, se représente avec
+   * son jeton et retrouve la séance telle quelle ; un autre est refusé (409,
+   * `autre`), et la tablette donne un « Nouveau code » pour le relier. La
+   * réponse porte déjà la séance : la page s'affiche sans attendre.
+   */
+  app.post("/ia/relais/:code/seance/telephone", async (c) => {
+    const ip = ipDeLaRequete(c);
+    if (echecsTelephone.bloque(ip))
+      return c.json({ error: "Trop d'essais d'affilée. Patientez quelques minutes." }, 429);
+    const code = codePropre(c.req.param("code"));
+    const [ligne] = code ? await db.select().from(relais).where(eq(relais.code, code)) : [];
+    if (!ligne) {
+      echecsTelephone.compter(ip);
+      return c.json({ error: "Code inconnu." }, 404);
+    }
+    const origine: OrigineRelais = ligne.standId === null ? "site" : "stand";
+    const presente = String(c.req.header("x-relais-telephone") ?? "").trim();
+    const neuf = randomBytes(32).toString("base64url");
+    const issue = await modifierSeance(ligne.id, (s, maintenant) => {
+      let jeton: string | null = null;
+      if (presente && s.telephone === empreinte(presente)) jeton = presente;
+      else if (!s.telephone) {
+        s.telephone = empreinte(neuf);
+        jeton = neuf;
+      }
+      return { resultat: jeton ? { jeton, ...vuePourLeTelephone(s, maintenant) } : null };
+    });
+    if ("refus" in issue) return refusDeSeance(c, issue.refus, origine);
+    if (!issue.resultat) {
+      echecsTelephone.compter(ip);
+      return c.json(
+        { error: "Ce code est déjà relié à un autre téléphone.", autre: true, origine },
+        409,
+      );
+    }
+    return c.json(
+      { ...issue.resultat, resteSecondes: resteSecondes(ligne.expiresAt), origine },
+      200,
+      { "Cache-Control": "no-store" },
+    );
+  });
+
+  /**
+   * La séance vue du téléphone relié, toutes les deux secondes tant que sa
+   * page est à l'écran : la liste de l'écran dans son ordre, puis les photos
+   * en route, sans celles qu'il a retirées ; les refus de l'écran (plus de 7).
+   */
+  app.get("/ia/relais/:code/seance", async (c) => {
+    const acces = await seanceDuTelephone(c);
+    if (acces instanceof Response) return acces;
+    return c.json(
+      {
+        resteSecondes: resteSecondes(acces.ligne.expiresAt),
+        ...vuePourLeTelephone(acces.seance, Date.now()),
+      },
+      200,
+      { "Cache-Control": "private, no-store" },
+    );
+  });
+
+  /** La vignette d'une photo de la séance, pour le téléphone relié seulement. */
+  app.get("/ia/relais/:code/seance/vignette/:cle", async (c) => {
+    const acces = await seanceDuTelephone(c);
+    if (acces instanceof Response) return acces;
+    const cle = c.req.param("cle");
+    return servirImage(c, cleValable(cle) ? vignetteAMontrer(acces.seance, cle, Date.now()) : null);
+  });
+
+  /**
+   * Le téléphone annonce les photos qu'il vient de choisir, avant de les
+   * envoyer une à une (corps : `{ cles }`) : l'écran sait combien arrivent —
+   * plusieurs font un montage dès la première —, et l'ordre du choix tient.
+   */
+  app.post("/ia/relais/:code/seance/lot", async (c) => {
+    const acces = await seanceDuTelephone(c);
+    if (acces instanceof Response) return acces;
+    const b = (await c.req.json().catch(() => null)) as { cles?: unknown } | null;
+    const cles = (Array.isArray(b?.cles) ? b.cles : []).filter(cleValable).slice(0, 2 * MAX_PHOTOS_SEANCE);
+    if (!cles.length) return c.json({ error: "Aucune photo annoncée." }, 400);
+    const issue = await modifierSeance(acces.ligne.id, (s, maintenant) => ({
+      resultat: annoncer(s, cles, maintenant),
+    }));
+    if ("refus" in issue) return refusDeSeance(c, issue.refus);
+    if ("refus" in issue.resultat)
+      return c.json({ error: "Trop de photos sur ce code : demandez-en un nouveau." }, 429);
+    return c.json({ ok: true });
+  });
+
+  /**
+   * Le téléphone relié envoie une photo de la séance (multipart : « photo »
+   * et sa « cle »). Mêmes contrôles qu'à l'envoi d'avant — rythme par IP
+   * avant de lire le corps, poids pendant qu'on le lit, photo décodée puis
+   * ré-encodée — et une vignette faite au passage pour sa liste. Un envoi
+   * répété sous la même clé ne double rien (`deja`) ; une photo retirée
+   * pendant qu'elle montait est jetée (`retiree`).
+   */
+  app.post(
+    "/ia/relais/:code/seance/photo",
+    async (c: Context, next: Next) => {
+      const acces = await seanceDuTelephone(c);
+      if (acces instanceof Response) return acces;
+      if (envoisSeanceDepasses(ipDeLaRequete(c)))
+        return c.json({ error: "Trop d'envois d'affilée. Patientez quelques minutes." }, 429);
+      if (acces.ligne.envois >= ENVOIS_PAR_SEANCE)
+        return c.json({ error: "Trop de photos sur ce code : demandez-en un nouveau." }, 429);
+      await next();
+    },
+    bodyLimit({
+      maxSize: PHOTO_MAX_OCTETS + 64 * 1024,
+      onError: (c) => c.json({ error: "Photo trop lourde (12 Mo maximum)" }, 413),
+    }),
+    async (c) => {
+      const code = codePropre(c.req.param("code"));
+      const [ligne] = code ? await db.select().from(relais).where(eq(relais.code, code)) : [];
+      const seance = lireSeance(ligne?.seance);
+      if (!ligne || !seance) return c.json({ error: "Code inconnu." }, 404);
+      const form = await c.req.formData().catch(() => null);
+      const cle = form?.get("cle");
+      if (!cleValable(cle)) return c.json({ error: "Clé de photo manquante." }, 400);
+      const fichier = form?.get("photo");
+      if (!(fichier instanceof File) || !fichier.size)
+        return c.json({ error: "Aucune photo reçue (champ « photo »)" }, 400);
+      if (fichier.size > PHOTO_MAX_OCTETS)
+        return c.json({ error: "Photo trop lourde (12 Mo maximum)" }, 413);
+      // Un envoi répété dont la réponse s'était perdue : la photo est là,
+      // inutile de la décoder une seconde fois.
+      const deja = seance.photos.find((p) => p.cle === cle);
+      if (deja && deja.etat !== "annoncee") return c.json({ ok: true, deja: true });
+      if (seance.tombes.includes(cle) || seance.retraits.includes(cle))
+        return c.json({ ok: true, retiree: true });
+
+      const photo = await normaliserPhoto(Buffer.from(await fichier.arrayBuffer()));
+      if (!photo.ok) {
+        // Elle ne viendra jamais : son annonce s'efface, l'écran ne l'attend plus.
+        await modifierSeance(ligne.id, (s) => ({ resultat: null, aEffacer: retirerDuTelephone(s, cle) }));
+        return c.json({ error: photo.erreur }, 415);
+      }
+      const issue = await deposerDansLaSeance(ligne.id, cle, photo.donnees);
+      if (issue === "expire") return c.json({ error: "Ce code a expiré." }, 410);
+      if (issue === "trop")
+        return c.json({ error: "Trop de photos sur ce code : demandez-en un nouveau." }, 429);
+      if (issue === "deja") return c.json({ ok: true, deja: true });
+      if (issue === "retiree") return c.json({ ok: true, retiree: true });
+      return c.json({ ok: true });
+    },
+  );
+
+  /**
+   * La croix du téléphone relié. Une photo pas encore arrivée disparaît ;
+   * une photo que l'écran a (ou peut avoir) lui est demandée en retrait, et
+   * il la retire à son tour au passage suivant.
+   */
+  app.delete("/ia/relais/:code/seance/photo/:cle", async (c) => {
+    const acces = await seanceDuTelephone(c);
+    if (acces instanceof Response) return acces;
+    const cle = c.req.param("cle");
+    if (!cleValable(cle)) return c.json({ error: "Clé invalide." }, 400);
+    const issue = await modifierSeance(acces.ligne.id, (s) => ({
+      resultat: true,
+      aEffacer: retirerDuTelephone(s, cle),
+    }));
+    if ("refus" in issue) return refusDeSeance(c, issue.refus);
+    return c.json({ ok: true });
   });
 
   /**
@@ -573,6 +1144,10 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
    *
    * Une nouvelle photo REMPLACE celle que la tablette n'aurait pas encore
    * reçue : le client qui s'est trompé renvoie la bonne, c'est elle qui compte.
+   *
+   * Sur un relais à séance (02/12), la photo d'une page de téléphone ouverte
+   * avant la mise en ligne arrive par ici, sans clé : elle s'ajoute à la
+   * séance sous une clé tirée ici, comme celles du téléphone relié.
    */
   app.post(
     "/ia/relais/:code/photo",
@@ -594,7 +1169,8 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
       if (!ligne) return c.json({ error: "Code inconnu." }, 404);
       if (ligne.expiresAt.getTime() <= Date.now())
         return c.json({ error: "Ce code a expiré." }, 410);
-      if (ligne.envois >= ENVOIS_PAR_RELAIS)
+      const avecSeance = lireSeance(ligne.seance) !== null;
+      if (ligne.envois >= (avecSeance ? ENVOIS_PAR_SEANCE : ENVOIS_PAR_RELAIS))
         return c.json(
           { error: "Trop de photos sur ce code : demandez-en un nouveau sur la tablette." },
           429,
@@ -609,6 +1185,21 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
 
       const photo = await normaliserPhoto(Buffer.from(await fichier.arrayBuffer()));
       if (!photo.ok) return c.json({ error: photo.erreur }, 415);
+
+      if (avecSeance) {
+        const issue = await deposerDansLaSeance(
+          ligne.id,
+          `s${randomBytes(12).toString("base64url")}`,
+          photo.donnees,
+        );
+        if (issue === "expire") return c.json({ error: "Ce code a expiré." }, 410);
+        if (issue === "trop")
+          return c.json(
+            { error: "Trop de photos sur ce code : demandez-en un nouveau sur la tablette." },
+            429,
+          );
+        return c.json({ ok: true, envois: ligne.envois + 1 });
+      }
 
       const nom = `${PREFIXE_RELAIS}${randomUUID()}.jpg`;
       await writeFile(resolve(IA_DIR, nom), photo.donnees);

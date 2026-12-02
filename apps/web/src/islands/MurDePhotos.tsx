@@ -55,7 +55,7 @@ import {
   CLASSE_LIGNE_GLISSABLE,
   createIndiceGlisser,
 } from "@memoryline/configurator";
-import RelaisPhoto, { type RelaisTransmis } from "./RelaisPhoto.tsx";
+import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.tsx";
 
 /**
  * La fenêtre du MUR DE PHOTOS (30/11).
@@ -572,24 +572,42 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
   /** Remplacer la photo d'une case (`remplacer`), sinon remplir les cases vides dans l'ordre. */
   let remplacer: number | null = null;
-  async function ajouterFichiers(liste: File[]) {
+  /**
+   * `duTelephone` (02/12) : des photos de la séance synchronisée. Elles
+   * s'ajoutent toujours au bout — jamais à la place d'une case dont le choix
+   * des fichiers a été ouvert puis abandonné (`remplacer`). Les photos
+   * refusées (format, plus de 7) sont notées (photoRefusee) : venues du
+   * téléphone, il le dit et les retire de sa liste.
+   */
+  async function ajouterFichiers(liste: File[], duTelephone = false) {
     setMessage(null);
-    const cible = remplacer;
-    remplacer = null;
+    const cible = duTelephone ? null : remplacer;
+    if (!duTelephone) remplacer = null;
     let refusees = 0;
     let enTrop = 0;
     for (const f of liste) {
       if (verifierFormatPhoto(f)) {
         refusees++;
+        photoRefusee(f, "format");
         continue;
       }
       if (cible == null && photos().length >= maxPhotos()) {
         enTrop++;
+        photoRefusee(f, "max");
         continue;
       }
       const v = await fabriquerVignette(f);
       if (!v) {
         refusees++;
+        photoRefusee(f, "format");
+        continue;
+      }
+      // Recompté après la vignette (02/12) : des photos du téléphone et du
+      // disque arrivées en même temps ne font pas un huitième cadre.
+      if (cible == null && photos().length >= maxPhotos()) {
+        URL.revokeObjectURL(v.url);
+        enTrop++;
+        photoRefusee(f, "max");
         continue;
       }
       const nouvelle: PhotoMur = { id: prochainId++, fichier: f, vignette: v.url, l: v.l, h: v.h, etat: "envoi" };
@@ -634,6 +652,27 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     if (focusIci)
       queueMicrotask(() => boiteApercu?.querySelector<HTMLElement>("[data-mur-annuler]")?.focus({ preventScroll: true }));
   }
+  /**
+   * Le client a retiré des photos d'une croix sur son téléphone (02/12,
+   * séance synchronisée) : elles partent d'ici aussi, sans « Annuler » — le
+   * geste vient de lui, sur son téléphone. Comme à la croix d'ici, un geste
+   * en cours s'arrête et la photo choisie est libérée ; le focus qui était
+   * sur l'aperçu revient sur son premier cadre.
+   */
+  function retireesDuTelephone(fichiers: File[]) {
+    const parties = photos().filter((p) => fichiers.includes(p.fichier));
+    if (!parties.length) return;
+    if (geste) arreterGeste();
+    const focusIci = !!boiteApercu?.contains(document.activeElement);
+    setChoisie(null);
+    setPhotos((l) => l.filter((p) => !parties.includes(p)));
+    for (const p of parties) URL.revokeObjectURL(p.vignette);
+    if (focusIci)
+      queueMicrotask(() =>
+        boiteApercu?.querySelector<HTMLElement>("[data-mur-case], [data-mur-vide]")?.focus({ preventScroll: true }),
+      );
+  }
+
   /** Le retrait en attente devient définitif : sa vignette est libérée. */
   function oublierLeRetrait() {
     window.clearTimeout(minuterieAnnuler);
@@ -2631,31 +2670,34 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           {message()}
                         </p>
                       </Show>
-                      {/* La photo du téléphone s'ajoute (`ajoute`, 01/12 au
-                          soir : plus de « Pas la bonne ? Touchez… », qui
-                          parlait de la remplacer ; le 01/12, une phrase qui
-                          dit qu'elle s'ajoute et se retire d'une croix) ; le
+                      {/* Les photos du téléphone s'ajoutent au bout ; le
                           relais de l'affiche photo, s'il était ouvert,
                           continue ici (`reprise`), et y retourne avec la
                           seule photo qui reste (`passerLaMain`, 01/12).
                           Au stand, « Ajouter une photo » sur un cadre vide
                           l'amène à l'écran (boiteRelais, 01/12). */}
+                      {/* La séance synchronisée (02/12) : le téléphone voit
+                          les photos du montage dans leur ordre (`photos`),
+                          en ajoute plusieurs d'un coup, et en retire d'une
+                          croix (`onRetrait`). Il s'ouvre même à 7 photos :
+                          le téléphone sert aussi à en retirer. */}
                       <Show when={props.stand || grandEcran()}>
                         <div ref={boiteRelais} data-mur-relais>
                           <RelaisPhoto
                             langue={props.langue}
                             stand={!!props.stand}
-                            disponible={photos().length < maxPhotos()}
+                            disponible={true}
                             occupe={false}
-                            interrompre={false}
-                            ajoute
+                            photos={photos().map((p) => p.fichier)}
+                            max={PHOTOS_MAX}
                             reprise={() => {
                               const r = relaisAReprendre;
                               relaisAReprendre = null;
                               return r;
                             }}
                             passerLaMain={(f) => (passerLeRelais = f)}
-                            onPhoto={(f) => void ajouterFichiers([f])}
+                            onPhotos={(l) => void ajouterFichiers(l, true)}
+                            onRetrait={retireesDuTelephone}
                           />
                         </div>
                       </Show>

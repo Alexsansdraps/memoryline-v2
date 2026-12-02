@@ -1,0 +1,15 @@
+-- 0136_relais_photo_seance — le relais photo devient une SÉANCE SYNCHRONISÉE
+-- entre le téléphone du client et l'écran où il crée son affiche (02/12/2026),
+-- après 0135. Voir apps/api/src/ia-relais-seance.ts.
+--
+-- Alexandra, 02/12 : « par contre il marche pas bien l'envoi par QR code, on
+-- doit pouvoir synchroniser le site avec le tel, sur le tel on choisit toutes
+-- les photos qu'on veut et ça les ajoute sur la tablette, si on en supprime
+-- une ça la supp de la tablette, etc. »
+--
+-- SCHÉMA SEULEMENT, non destructif : une colonne « seance » (jsonb), NULL pour
+-- les relais déjà ouverts et pour ceux qu'ouvre encore un écran d'avant le
+-- 02/12, qui relèvent une photo à la fois comme avant (« photo_path »). Elle
+-- porte des clés, des noms de fichiers et l'empreinte du jeton du téléphone
+-- relié ; les photos restent sur le disque, le temps du code.
+ALTER TABLE "ia_relais_photo" ADD COLUMN IF NOT EXISTS "seance" jsonb;

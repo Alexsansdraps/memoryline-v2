@@ -26,7 +26,29 @@ import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { Hono } from "hono";
 import sharp from "sharp";
-import { frein, mountRelaisPhotoRoutes, origineDeLOuverture } from "../src/ia-relais.js";
+import {
+  frein,
+  freinDesEchecs,
+  mountRelaisPhotoRoutes,
+  origineDeLOuverture,
+} from "../src/ia-relais.js";
+import {
+  ANNONCE_MS,
+  PRISE_MS,
+  annoncer,
+  appliquerRapport,
+  deposer,
+  fichiersDeLaSeance,
+  lireRapport,
+  lireSeance,
+  nouvelleSeance,
+  photoAPrendre,
+  poserVignette,
+  retirerDuTelephone,
+  vuePourLEcran,
+  vuePourLeTelephone,
+  type RapportEcran,
+} from "../src/ia-relais-seance.js";
 
 /**
  * Une adresse IP neuve à chaque requête : les freins vivent en mémoire, pour
@@ -60,6 +82,174 @@ test("le frein laisse passer `max` passages par clé, puis refuse", () => {
   assert.equal(depasse("a"), true);
   // Une autre adresse n'en pâtit pas.
   assert.equal(depasse("b"), false);
+});
+
+/* ------------------------------------------------------------------------ */
+/*  La séance synchronisée (02/12), sans base                                */
+/* ------------------------------------------------------------------------ */
+
+// Alexandra, 02/12 : « on doit pouvoir synchroniser le site avec le tel, sur
+// le tel on choisit toutes les photos qu'on veut et ça les ajoute sur la
+// tablette, si on en supprime une ça la supp de la tablette, etc. »
+
+const rapport = (r: Partial<RapportEcran>): RapportEcran => ({
+  liste: [],
+  prises: [],
+  refus: [],
+  retraits: [],
+  max: 7,
+  ...r,
+});
+
+test("séance : l'annonce garde l'ordre du choix, un envoi répété ne double rien", () => {
+  const s = nouvelleSeance();
+  const t = 1_000_000;
+  assert.deepEqual(annoncer(s, ["photoAAAA", "photoBBBB", "photoAAAA"], t), { ajoutees: 2 });
+  // La seconde monte plus vite que la première : l'ordre reste celui du choix.
+  assert.equal(deposer(s, "photoBBBB", "ia/relais-b.jpg", "ia/relais-b-v.jpg", t + 1), "ajoutee");
+  assert.equal(deposer(s, "photoBBBB", "ia/relais-b2.jpg", null, t + 2), "deja");
+  assert.equal(deposer(s, "photoAAAA", "ia/relais-a.jpg", "ia/relais-a-v.jpg", t + 3), "ajoutee");
+  // Une photo d'une page d'avant, sans annonce : au bout.
+  assert.equal(deposer(s, "sAncienne1", "ia/relais-c.jpg", null, t + 4), "ajoutee");
+  assert.deepEqual(
+    s.photos.map((p) => [p.cle, p.etat]),
+    [
+      ["photoAAAA", "deposee"],
+      ["photoBBBB", "deposee"],
+      ["sAncienne1", "deposee"],
+    ],
+  );
+  assert.equal(photoAPrendre(s, "photoBBBB"), "ia/relais-b.jpg");
+  const vue = vuePourLEcran(s, t + 5);
+  assert.deepEqual(vue.arrivees.map((a) => a.cle), ["photoAAAA", "photoBBBB", "sAncienne1"]);
+  assert.equal(vue.telephone, false);
+});
+
+test("séance : la croix du téléphone — pas encore arrivée, elle disparaît ; à l'écran, c'est un retrait", () => {
+  const s = nouvelleSeance();
+  const t = 2_000_000;
+  annoncer(s, ["photoAAAA", "photoBBBB"], t);
+  deposer(s, "photoBBBB", "ia/relais-b.jpg", "ia/relais-b-v.jpg", t);
+  // Retirée avant d'arriver : partie, et son dépôt tardif est jeté.
+  retirerDuTelephone(s, "photoAAAA");
+  assert.equal(deposer(s, "photoAAAA", "ia/relais-a.jpg", null, t + 1), "retiree");
+  // Déposée : l'écran peut l'avoir prise, il la retirera lui-même.
+  retirerDuTelephone(s, "photoBBBB");
+  assert.deepEqual(s.retraits, ["photoBBBB"]);
+  assert.deepEqual(vuePourLEcran(s, t + 2).arrivees, []);
+  assert.deepEqual(vuePourLEcran(s, t + 2).retraits, ["photoBBBB"]);
+  assert.deepEqual(vuePourLeTelephone(s, t + 2).photos, []);
+  // L'écran ne l'avait pas prise : il confirme le retrait, elle quitte la séance.
+  const { aEffacer } = appliquerRapport(s, rapport({ retraits: ["photoBBBB"] }), t + 3);
+  assert.deepEqual(aEffacer.sort(), ["ia/relais-b-v.jpg", "ia/relais-b.jpg"]);
+  assert.deepEqual(s.photos, []);
+  assert.deepEqual(s.retraits, []);
+  assert.equal(deposer(s, "photoBBBB", "ia/relais-b3.jpg", null, t + 4), "retiree");
+});
+
+test("séance : le rapport de l'écran — prises, sa liste dans son ordre, ses photos sans vignette, ses refus", () => {
+  const s = nouvelleSeance();
+  s.telephone = "empreinte";
+  const t = 3_000_000;
+  annoncer(s, ["photoAAAA", "photoBBBB", "photoCCCC"], t);
+  for (const cle of ["photoAAAA", "photoBBBB", "photoCCCC"])
+    deposer(s, cle, `ia/relais-${cle}.jpg`, `ia/relais-${cle}-v.jpg`, t);
+
+  // L'écran prend les trois ; le montage n'en a encore rangé qu'une, avec
+  // une photo de son disque : les deux autres ne sont PAS refusées.
+  let r = appliquerRapport(
+    s,
+    rapport({ liste: ["ecranDisque1", "photoBBBB"], prises: ["photoAAAA", "photoBBBB", "photoCCCC"] }),
+    t + 1,
+  );
+  assert.deepEqual(r.aEffacer.sort(), [
+    "ia/relais-photoAAAA.jpg",
+    "ia/relais-photoBBBB.jpg",
+    "ia/relais-photoCCCC.jpg",
+  ]);
+  assert.deepEqual(r.manquantes, ["ecranDisque1"]);
+  assert.deepEqual(
+    vuePourLeTelephone(s, t + 1).photos.map((p) => [p.cle, p.origine, p.etat, p.vignette]),
+    [
+      ["ecranDisque1", "ecran", "listee", false],
+      ["photoBBBB", "telephone", "listee", true],
+      ["photoAAAA", "telephone", "prise", true],
+      ["photoCCCC", "telephone", "prise", true],
+    ],
+  );
+  assert.deepEqual(vuePourLEcran(s, t + 1).arrivees, []);
+
+  // La vignette de la photo du disque, envoyée par l'écran.
+  assert.deepEqual(poserVignette(s, "ecranDisque1", "ia/relais-e-v.jpg"), { aEffacer: [], posee: true });
+  // Celle d'une photo qui n'est plus dans sa liste est jetée.
+  assert.deepEqual(poserVignette(s, "inconnue1", "ia/relais-x-v.jpg"), {
+    aEffacer: ["ia/relais-x-v.jpg"],
+    posee: false,
+  });
+
+  // Le montage range A, refuse C (plus de 7) et retire la photo du disque :
+  // l'ordre de l'écran fait foi.
+  r = appliquerRapport(
+    s,
+    rapport({ liste: ["photoAAAA", "photoBBBB"], refus: [{ cle: "photoCCCC", motif: "max" }] }),
+    t + 2,
+  );
+  assert.deepEqual(r.aEffacer.sort(), ["ia/relais-e-v.jpg", "ia/relais-photoCCCC-v.jpg"]);
+  assert.deepEqual(r.manquantes, []);
+  const vue = vuePourLeTelephone(s, t + 2);
+  assert.deepEqual(vue.photos.map((p) => p.cle), ["photoAAAA", "photoBBBB"]);
+  assert.deepEqual(vue.refus, [{ cle: "photoCCCC", motif: "max" }]);
+  assert.deepEqual(fichiersDeLaSeance(s).sort(), [
+    "ia/relais-photoAAAA-v.jpg",
+    "ia/relais-photoBBBB-v.jpg",
+  ]);
+});
+
+test("séance : une annonce sans dépôt et une prise jamais rangée se périment", () => {
+  const s = nouvelleSeance();
+  const t = 4_000_000;
+  annoncer(s, ["photoAAAA", "photoBBBB"], t);
+  deposer(s, "photoBBBB", "ia/relais-b.jpg", "ia/relais-b-v.jpg", t);
+  appliquerRapport(s, rapport({ prises: ["photoBBBB"] }), t + 1);
+  // Un dépôt rafraîchit les annonces du lot : A n'est pas encore périmée.
+  assert.equal(vuePourLEcran(s, t + ANNONCE_MS - 1).arrivees.length, 1);
+  assert.deepEqual(vuePourLeTelephone(s, t + PRISE_MS + 2).photos.map((p) => p.cle), ["photoAAAA"]);
+  const { aEffacer } = appliquerRapport(s, rapport({}), t + ANNONCE_MS + 1);
+  assert.deepEqual(aEffacer, ["ia/relais-b-v.jpg"]);
+  assert.deepEqual(s.photos, []);
+});
+
+test("séance : ce qui vient de la base ou de l'écran est lu sans lui faire confiance", () => {
+  assert.equal(lireSeance(null), null);
+  assert.equal(lireSeance("texte"), null);
+  const s = lireSeance({ photos: [{ cle: "court" }, { cle: "photoAAAA", etat: "bizarre" }, null], max: 99 });
+  assert.ok(s);
+  assert.deepEqual(s.photos.map((p) => [p.cle, p.etat]), [["photoAAAA", "listee"]]);
+  assert.equal(s.max, 7);
+  assert.equal(lireRapport({ prises: [] }), null);
+  const r = lireRapport({
+    liste: ["photoAAAA", "photoAAAA", "../../etc", 3],
+    prises: "non",
+    refus: [{ cle: "photoBBBB", motif: "autre" }],
+    max: 0,
+  });
+  assert.deepEqual(r, {
+    liste: ["photoAAAA"],
+    prises: [],
+    refus: [{ cle: "photoBBBB", motif: "max" }],
+    retraits: [],
+    max: 7,
+  });
+});
+
+test("le frein des échecs ne compte que les échecs, et bloque avant la base", () => {
+  const f = freinDesEchecs(2, 60_000);
+  assert.equal(f.bloque("a"), false);
+  f.compter("a");
+  assert.equal(f.bloque("a"), false);
+  f.compter("a");
+  assert.equal(f.bloque("a"), true);
+  assert.equal(f.bloque("b"), false);
 });
 
 test("un X-Stand vide, ou qui n'est pas un numéro (ancien code court), est refusé (403), sans glisser vers le site", async () => {
@@ -209,9 +399,11 @@ test(
         });
       const vuSite = await consulter(site.code);
       assert.equal(vuSite.status, 200);
+      // `synchro` (02/12) : un relais ouvert sans X-Relais-Seance reste celui
+      // d'avant, une photo à la fois.
       assert.deepEqual(
         { ...((await vuSite.json()) as Record<string, unknown>), resteSecondes: 0 },
-        { resteSecondes: 0, envois: 0, origine: "site" },
+        { resteSecondes: 0, envois: 0, origine: "site", synchro: false },
       );
       const vuStand = await consulter(tablette.code);
       assert.equal(vuStand.status, 200);
@@ -341,6 +533,249 @@ test(
         .from(schema.stands)
         .where(eq(schema.stands.nom, marque));
       assert.equal(restes.length, 0);
+    }
+  },
+);
+
+/* ------------------------------------------------------------------------ */
+/*  La séance synchronisée (02/12), sur la base locale                       */
+/* ------------------------------------------------------------------------ */
+
+test(
+  "séance synchronisée : téléphone relié (un seul), lot, dépôt sans doublon, prise, liste, vignettes, retraits, fermeture",
+  { skip: !baseLocale && "hors de la base locale du conteneur" },
+  async () => {
+    const { db, schema } = await import("../src/db/client.js");
+    const { eq, inArray } = await import("drizzle-orm");
+    const { cheminDisque } = await import("../src/ia.js");
+    const relais = schema.aiPhotoRelays;
+    const app = new Hono();
+    mountRelaisPhotoRoutes(app, { plafondSite: 1_000_000 });
+    const codes: string[] = [];
+    const ip = () => ({ "X-Forwarded-For": ipNeuve() });
+    const image = (couleur: number) =>
+      sharp({ create: { width: 80, height: 60, channels: 3, background: { r: couleur, g: 90, b: 40 } } })
+        .png()
+        .toBuffer();
+    const fichiersDu = async (code: string) => {
+      const [l] = await db.select({ seance: relais.seance }).from(relais).where(eq(relais.code, code));
+      const s = lireSeance(l?.seance);
+      return s ? fichiersDeLaSeance(s) : [];
+    };
+
+    try {
+      // 1. L'écran ouvre un relais À SÉANCE ; le téléphone l'apprend en
+      //    vérifiant le code.
+      const ouverture = await app.request("/ia/relais", {
+        method: "POST",
+        headers: { ...ip(), "X-Relais-Seance": "1" },
+      });
+      assert.equal(ouverture.status, 201);
+      const { code, jeton: jetonEcran, synchro } = (await ouverture.json()) as {
+        code: string;
+        jeton: string;
+        synchro: boolean;
+      };
+      codes.push(code);
+      assert.equal(synchro, true);
+      const verifie = await app.request(`/ia/relais/${code}`, { headers: ip() });
+      assert.equal(((await verifie.json()) as { synchro: boolean }).synchro, true);
+      const ecran = { "X-Relais-Jeton": jetonEcran };
+      const vueEcran = async () =>
+        (await (await app.request("/ia/relais/ecran", { headers: ecran })).json()) as {
+          telephone: boolean;
+          liste: { cle: string; vignette: boolean }[];
+          arrivees: { cle: string; pret: boolean }[];
+          retraits: string[];
+        };
+      const rapporter = async (r: Partial<RapportEcran>) => {
+        const res = await app.request("/ia/relais/ecran", {
+          method: "POST",
+          headers: { ...ecran, "Content-Type": "application/json" },
+          body: JSON.stringify({ liste: [], prises: [], refus: [], retraits: [], max: 7, ...r }),
+        });
+        assert.equal(res.status, 200);
+        return (await res.json()) as { telephone: boolean; liste: string[]; manquantes: string[] };
+      };
+
+      // 2. Le premier téléphone se relie ; un autre est refusé ; le même, son
+      //    jeton en main (page rechargée), retrouve la séance.
+      assert.equal((await vueEcran()).telephone, false);
+      const lien = await app.request(`/ia/relais/${code}/seance/telephone`, {
+        method: "POST",
+        headers: ip(),
+      });
+      assert.equal(lien.status, 200);
+      const { jeton: jetonTel } = (await lien.json()) as { jeton: string };
+      assert.ok(jetonTel.length >= 40);
+      const autre = await app.request(`/ia/relais/${code}/seance/telephone`, {
+        method: "POST",
+        headers: ip(),
+      });
+      assert.equal(autre.status, 409);
+      assert.equal(((await autre.json()) as { autre: boolean }).autre, true);
+      const tel = { "X-Relais-Telephone": jetonTel };
+      const retour = await app.request(`/ia/relais/${code}/seance/telephone`, {
+        method: "POST",
+        headers: { ...ip(), ...tel },
+      });
+      assert.equal(retour.status, 200);
+      assert.equal(((await retour.json()) as { jeton: string }).jeton, jetonTel);
+      assert.equal((await vueEcran()).telephone, true);
+      // La liste ne se lit pas sans le jeton du téléphone.
+      assert.equal((await app.request(`/ia/relais/${code}/seance`, { headers: ip() })).status, 403);
+      const vueTel = async () => {
+        const res = await app.request(`/ia/relais/${code}/seance`, { headers: { ...ip(), ...tel } });
+        assert.equal(res.status, 200);
+        return (await res.json()) as {
+          photos: { cle: string; origine: string; etat: string; vignette: boolean }[];
+          refus: { cle: string; motif: string }[];
+        };
+      };
+
+      // 3. Deux photos choisies d'un coup : annoncées, puis envoyées une à une ;
+      //    la seconde, renvoyée (réponse perdue), ne se double pas.
+      const lot = await app.request(`/ia/relais/${code}/seance/lot`, {
+        method: "POST",
+        headers: { ...ip(), ...tel, "Content-Type": "application/json" },
+        body: JSON.stringify({ cles: ["telPhotoA1", "telPhotoB2"] }),
+      });
+      assert.equal(lot.status, 200);
+      assert.deepEqual((await vueEcran()).arrivees, [
+        { cle: "telPhotoA1", pret: false },
+        { cle: "telPhotoB2", pret: false },
+      ]);
+      const envoyer = async (cle: string, couleur: number) => {
+        const f = new FormData();
+        f.append("cle", cle);
+        f.append("photo", new File([new Uint8Array(await image(couleur))], "p.png", { type: "image/png" }));
+        const res = await app.request(`/ia/relais/${code}/seance/photo`, {
+          method: "POST",
+          body: f,
+          headers: { ...ip(), ...tel },
+        });
+        assert.equal(res.status, 200, await res.clone().text());
+        return (await res.json()) as Record<string, unknown>;
+      };
+      assert.deepEqual(await envoyer("telPhotoB2", 120), { ok: true });
+      assert.deepEqual(await envoyer("telPhotoB2", 120), { ok: true, deja: true });
+      const [compte] = await db.select({ envois: relais.envois }).from(relais).where(eq(relais.code, code));
+      assert.equal(compte?.envois, 1);
+      assert.deepEqual((await vueEcran()).arrivees, [
+        { cle: "telPhotoA1", pret: false },
+        { cle: "telPhotoB2", pret: true },
+      ]);
+
+      // 4. L'écran prend la photo, la range après une photo de son disque, et
+      //    dit lesquelles n'ont pas de vignette.
+      const prise = await app.request("/ia/relais/ecran/photo/telPhotoB2", { headers: ecran });
+      assert.equal(prise.status, 200);
+      assert.equal(prise.headers.get("content-type"), "image/jpeg");
+      assert.equal((await sharp(Buffer.from(await prise.arrayBuffer())).metadata()).format, "jpeg");
+      const avantPrise = await fichiersDu(code);
+      assert.equal(avantPrise.length, 2);
+      const r1 = await rapporter({ liste: ["ecranDisque01", "telPhotoB2"], prises: ["telPhotoB2"] });
+      assert.deepEqual(r1.manquantes, ["ecranDisque01"]);
+      // La photo entière a quitté le serveur ; sa vignette reste, pour le téléphone.
+      const apresPrise = await fichiersDu(code);
+      assert.equal(apresPrise.length, 1);
+      assert.ok(apresPrise[0]!.endsWith("-v.jpg"));
+      for (const f of avantPrise.filter((x) => !apresPrise.includes(x)))
+        assert.equal(existsSync(cheminDisque(f)!), false);
+      assert.deepEqual(
+        (await vueTel()).photos.map((p) => [p.cle, p.origine, p.etat, p.vignette]),
+        [
+          ["ecranDisque01", "ecran", "listee", false],
+          ["telPhotoB2", "telephone", "listee", true],
+          ["telPhotoA1", "telephone", "annoncee", false],
+        ],
+      );
+      const vignetteTel = await app.request(`/ia/relais/${code}/seance/vignette/telPhotoB2`, {
+        headers: { ...ip(), ...tel },
+      });
+      assert.equal(vignetteTel.status, 200);
+      assert.equal(
+        (await app.request(`/ia/relais/${code}/seance/vignette/telPhotoB2`, { headers: ip() })).status,
+        403,
+      );
+
+      // 5. L'écran envoie la vignette de sa photo ; le téléphone la voit.
+      const petite = await sharp(await image(30)).jpeg().toBuffer();
+      const pose = await app.request("/ia/relais/ecran/vignette/ecranDisque01", {
+        method: "PUT",
+        headers: { ...ecran, "Content-Type": "image/jpeg" },
+        body: new Uint8Array(petite),
+      });
+      assert.equal(pose.status, 200);
+      assert.deepEqual(await pose.json(), { ok: true });
+      assert.equal((await vueTel()).photos[0]?.vignette, true);
+
+      // 6. La croix du téléphone sur une photo de l'écran : un retrait, que
+      //    l'écran fait puis confirme ; ses fichiers partent.
+      // La vignette de la photo du téléphone, seule restée après la prise.
+      const vignetteB = apresPrise;
+      const croix = await app.request(`/ia/relais/${code}/seance/photo/telPhotoB2`, {
+        method: "DELETE",
+        headers: { ...ip(), ...tel },
+      });
+      assert.equal(croix.status, 200);
+      assert.deepEqual(
+        (await vueTel()).photos.map((p) => p.cle),
+        ["ecranDisque01", "telPhotoA1"],
+      );
+      assert.deepEqual((await vueEcran()).retraits, ["telPhotoB2"]);
+      await rapporter({ liste: ["ecranDisque01"], retraits: ["telPhotoB2"] });
+      assert.deepEqual((await vueEcran()).retraits, []);
+      assert.deepEqual((await vueEcran()).liste.map((e) => e.cle), ["ecranDisque01"]);
+      for (const f of vignetteB) assert.equal(existsSync(cheminDisque(f)!), false);
+
+      // 7. Une photo retirée pendant qu'elle montait est jetée à l'arrivée.
+      const croixAvant = await app.request(`/ia/relais/${code}/seance/photo/telPhotoA1`, {
+        method: "DELETE",
+        headers: { ...ip(), ...tel },
+      });
+      assert.equal(croixAvant.status, 200);
+      assert.deepEqual(await envoyer("telPhotoA1", 200), { ok: true, retiree: true });
+      assert.deepEqual((await vueEcran()).arrivees, []);
+
+      // 8. Une page de téléphone d'avant le 02/12 (sans clé, sans jeton) : sa
+      //    photo s'ajoute à la séance, prête à prendre.
+      const ancienne = new FormData();
+      ancienne.append("photo", new File([new Uint8Array(await image(60))], "a.png", { type: "image/png" }));
+      const depotAncien = await app.request(`/ia/relais/${code}/photo`, {
+        method: "POST",
+        body: ancienne,
+        headers: ip(),
+      });
+      assert.equal(depotAncien.status, 200);
+      const arrivees = (await vueEcran()).arrivees;
+      assert.equal(arrivees.length, 1);
+      assert.equal(arrivees[0]!.pret, true);
+
+      // 9. L'écran ferme : photos et vignettes effacées, le téléphone lit « expiré ».
+      const restants = (await fichiersDu(code)).map((f) => cheminDisque(f)!);
+      assert.ok(restants.length >= 2);
+      assert.ok(restants.every((f) => existsSync(f)));
+      const fermeture = await app.request("/ia/relais", { method: "DELETE", headers: ecran });
+      assert.equal(fermeture.status, 200);
+      assert.ok(restants.every((f) => !existsSync(f)));
+      const apres = await app.request(`/ia/relais/${code}/seance`, { headers: { ...ip(), ...tel } });
+      assert.equal(apres.status, 410);
+    } finally {
+      if (codes.length) {
+        const lignes = await db
+          .select({ seance: relais.seance, photoPath: relais.photoPath })
+          .from(relais)
+          .where(inArray(relais.code, codes));
+        for (const l of lignes) {
+          const s = lireSeance(l.seance);
+          for (const f of [l.photoPath, ...(s ? fichiersDeLaSeance(s) : [])]) {
+            const chemin = cheminDisque(f);
+            if (chemin) await rm(chemin, { force: true });
+          }
+        }
+        await db.delete(relais).where(inArray(relais.code, codes));
+      }
     }
   },
 );

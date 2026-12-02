@@ -85,7 +85,7 @@ import {
   TYPES_PHOTO,
   type EchecIA,
 } from "../lib/ia.ts";
-import RelaisPhoto, { type RelaisTransmis } from "./RelaisPhoto.tsx";
+import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.tsx";
 import RecadragePhoto from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
@@ -138,6 +138,13 @@ const chargerPersonnages = (): Promise<ModulePersonnages> =>
  */
 const REFUS_PANIER = ["ia_indisponible", "ia_autre_affiche", "ia_personnages_paysage"] as const;
 type RefusPanier = (typeof REFUS_PANIER)[number];
+
+/**
+ * Les photos que prend le montage (MurDePhotos.tsx, PHOTOS_MAX) : ce que la
+ * fiche annonce au téléphone de la séance synchronisée (02/12) — une de plus
+ * que celle d'ici, et c'est le montage.
+ */
+const PHOTOS_DU_MONTAGE = 7;
 
 /**
  * Le code d'un refus du panier, lu dans l'erreur levée par l'ajout
@@ -1756,6 +1763,26 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   }
 
   /**
+   * La photo de cette fenêtre telle que le téléphone la voit (02/12, séance
+   * synchronisée) : celle de la vignette, du moment où elle arrive jusqu'à
+   * sa croix — au cadrage, pendant son envoi, sous l'affiche créée.
+   */
+  const photosDeLaFenetre = (): File[] => {
+    const f = photoOriginale();
+    return f && nomPhoto() ? [f] : [];
+  };
+
+  /**
+   * Le client a retiré des photos sur son téléphone (02/12) : si c'est celle
+   * d'ici, elle part comme à sa croix (reprendreDepart) ; les affiches déjà
+   * créées restent dans « Vos créations ».
+   */
+  function retireesDuTelephone(fichiers: File[]) {
+    const f = photoOriginale();
+    if (f && fichiers.includes(f)) reprendreDepart();
+  }
+
+  /**
    * Les photos qui arrivent — champ, glisser-déposer, téléphone (01/12) : sur
    * l'affiche photo qui propose le montage, plusieurs photos SONT un montage,
    * sa fenêtre prend le relais (AffichePhoto.tsx). Celle déjà choisie compte
@@ -1773,10 +1800,18 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * lesquelles il refuse. Le relais du téléphone, s'il est ouvert, suit au
    * montage au lieu de se fermer (relaisAPasser) — que la photo qui y fait
    * passer vienne du téléphone (01/12 au soir) ou du disque (01/12).
+   *
+   * `encore` (02/12) : les photos du téléphone encore en route, choisies
+   * d'un coup avec celles-ci. Elles comptent déjà : plusieurs photos
+   * choisies sur le téléphone font le montage dès la première arrivée, sans
+   * passer par le cadre de l'affiche photo.
    */
-  function photosChoisies(liste: File[]) {
+  function photosChoisies(liste: File[], encore = 0) {
     if (!avecMontage()) {
       const f = liste[0];
+      // Une seule photo ici : les autres, arrivées avec elle du téléphone, ne
+      // sont pas gardées — le téléphone le dit (02/12).
+      liste.slice(1).forEach((x) => photoRefusee(x, "max"));
       if (f) void choisirPhoto(f);
       return;
     }
@@ -1785,7 +1820,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // seule, elle se relance, comme avant.
     const nouvelles = deja ? liste.filter((f) => !memeFichier(f, deja)) : liste;
     const valables = nouvelles.filter((f) => !verifierFormatPhoto(f));
-    if ((deja ? 1 : 0) + valables.length > 1) {
+    if ((deja ? 1 : 0) + valables.length + encore > 1) {
       props.onMontage?.(deja ? [deja, ...nouvelles] : nouvelles, relaisAPasser());
       return;
     }
@@ -4159,24 +4194,32 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   Le relais passe alors au montage, sur le même code
                   (`passerLaMain`), comme avec des photos du disque (01/12),
                   et revient de même avec la seule photo qui y reste
-                  (`reprise`). Sa photo reçue ne dit plus « Pas la bonne ?
-                  Touchez « Recevoir une autre photo »… », qui ferait un
-                  montage : elle se retire d'une croix (`croix`, 01/12). */}
+                  (`reprise`). */}
+              {/* La séance synchronisée (02/12) : le téléphone voit la photo
+                  d'ici (`photos`), choisie là-bas ou sur ce disque, et la
+                  retire d'une croix (`onRetrait`, comme la croix d'ici).
+                  Plusieurs photos choisies d'un coup sur le téléphone font
+                  le montage dès la première (`encore`). Pendant un envoi, une
+                  création ou la composition des personnages, le relais ne
+                  se ferme plus : ce qui arrive attend (`occupe`), et une
+                  photo du téléphone ne change pas sous les yeux du client
+                  celle dont l'affiche est en train de naître. */}
               <Show when={props.stand || grandEcran()}>
                 <RelaisPhoto
                   langue={props.langue}
                   stand={!!props.stand}
                   disponible={true}
                   occupe={occupe() || !!composer()}
-                  interrompre={etape() === "generation" || !!composer()}
-                  croix={avecMontage()}
+                  photos={photosDeLaFenetre()}
+                  max={avecMontage() ? PHOTOS_DU_MONTAGE : 1}
                   reprise={() => {
                     const r = relaisAReprendre;
                     relaisAReprendre = null;
                     return r;
                   }}
                   passerLaMain={(f) => (passerLeRelais = f)}
-                  onPhoto={(f) => photosChoisies([f])}
+                  onPhotos={(l, encore) => photosChoisies(l, encore)}
+                  onRetrait={retireesDuTelephone}
                 />
               </Show>
 

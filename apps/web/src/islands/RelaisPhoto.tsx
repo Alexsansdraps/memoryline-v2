@@ -1,58 +1,58 @@
 /// <reference lib="dom" />
-import {
-  createEffect,
-  createSignal,
-  on,
-  onCleanup,
-  Show,
-  type JSX,
-} from "solid-js";
+import { createEffect, createSignal, on, onCleanup, Show, type JSX } from "solid-js";
 import { lien, t, LANGUE_DEFAUT, type Langue } from "../i18n/utils.ts";
+import { ErreurRelais, fermerRelais, ouvrirRelais, type RelaisOuvert } from "../lib/ia.ts";
 import {
-  ErreurRelais,
-  confirmerReception,
-  fermerRelais,
-  ouvrirRelais,
-  releverRelais,
-  type RelaisOuvert,
-} from "../lib/ia.ts";
+  envoyerVignetteSeance,
+  lireSeanceEcran,
+  nouvelleCle,
+  petiteImage,
+  prendrePhotoSeance,
+  rapporterSeance,
+  type MotifRefus,
+} from "../lib/seance-photos.ts";
 
 /**
- * « Envoyer la photo depuis votre téléphone » — sur la tablette du stand, et
- * (21/11) sur les grands écrans du site.
+ * « Envoyer des photos depuis votre téléphone » — sur la tablette du stand,
+ * et (21/11) sur les grands écrans du site.
  *
  * Au marché de Noël, la photo à mettre en affiche est dans le téléphone du
  * client. Plutôt que de la faire passer par un courriel ou une messagerie, la
- * tablette montre un QR code et une adresse courte : le client scanne, choisit
- * sa photo, et elle apparaît ici en une ou deux secondes. Elle suit ensuite
- * EXACTEMENT le chemin d'une photo choisie sur la tablette (`onPhoto`) : même
- * aperçu, même réduction, même envoi — puis le style et « Créer mon affiche »,
- * comme d'habitude. Jamais de création lancée d'office : c'est une dépense,
- * elle part d'un geste.
+ * tablette montre un QR code et une adresse courte : le client scanne, et ses
+ * photos arrivent ici. Elles suivent ensuite EXACTEMENT le chemin d'une photo
+ * choisie sur la tablette (`onPhotos`) : une seule, l'affiche photo ; deux à
+ * sept, le montage ; au-delà, le montage dit que les suivantes n'ont pas été
+ * ajoutées. Jamais de création lancée d'office : c'est une dépense, elle part
+ * d'un geste.
  *
  * Au stand, le relais s'ouvre au premier clic, avec le numéro du stand de
  * l'adresse de la tablette (30/11, Alexandra : « enlever le système de code
- * de stand, c'est chiant et inutile ! ») — comme pour valider les ventes.
+ * de stand, c'est chiant et inutile ! ») — comme pour valider les ventes. Sur
+ * le site (21/11), sans numéro : l'API le borne à sa façon. La fiche ne le
+ * montre que sur un grand écran (AfficheIA.tsx).
  *
- * Sur le site aussi, depuis le 21/11 (Alexandra : « le module de QR code pour
- * envoyer une image sur le site classique aussi ») : sur un ordinateur, la
- * photo est le plus souvent dans le téléphone. Là, le relais s'ouvre au
- * premier clic, sans en-tête X-Stand — c'est ce qui le désigne « site » à
- * l'API, qui le borne à sa
- * façon (frein par IP plus serré, plafond global de relais ouverts). Tout le
- * reste — relève, confirmation, fermeture, la page du téléphone — est
- * commun. La fiche ne le montre que sur un grand écran (AfficheIA.tsx).
+ * LA SÉANCE SYNCHRONISÉE (02/12, Alexandra : « par contre il marche pas bien
+ * l'envoi par QR code, on doit pouvoir synchroniser le site avec le tel, sur
+ * le tel on choisit toutes les photos qu'on veut et ça les ajoute sur la
+ * tablette, si on en supprime une ça la supp de la tablette, etc. ») : la
+ * liste des photos est la MÊME des deux côtés, le temps du code. Le client en
+ * choisit plusieurs d'un coup sur son téléphone, elles arrivent toutes ici ;
+ * une croix là-bas la retire ici ; une photo ajoutée ou retirée ici (disque,
+ * croix, « Annuler ») l'est là-bas, vignette comprise, dans l'ordre de
+ * l'écran. C'est l'écran qui fait foi : il dit sa liste (`photos`) au
+ * serveur, qui ne fait que la boîte aux lettres (apps/api/src/ia-relais.ts).
+ * Le relais ne s'arrête plus à la première photo : il écoute jusqu'au bout
+ * du code, sauf pendant un envoi ou une création (`occupe`), où ce qui
+ * arrive attend son tour sur le serveur. Le téléphone qui se déconnecte ne
+ * bloque rien : les photos déjà là restent.
  *
- * La tablette RELÈVE le relais toutes les secondes et demie, plutôt que de
+ * Chaque photo a une CLÉ (cleDePhoto), la même d'une fenêtre à l'autre : la
+ * photo du téléphone garde la sienne, celle du disque en reçoit une. Rien ne
+ * se double, ni sur le serveur, ni ici.
+ *
+ * L'écran PASSE voir la séance toutes les secondes et demie, plutôt que de
  * garder une connexion ouverte : un wifi de marché coupe les connexions
- * longues sans prévenir, une relève manquée se rattrape à la suivante.
- *
- * Une fois la photo arrivée, la tablette CONFIRME l'avoir reçue — c'est
- * seulement alors que le serveur l'efface — et CESSE de relever : sans quoi,
- * un quart d'heure plus tard, le code arrivait à échéance et l'écran
- * annonçait « Ce code a expiré » à un client occupé à composer son affiche.
- * Pour une autre photo, la vendeuse touche « Recevoir une autre photo » : la
- * tablette se remet à l'écoute du même code.
+ * longues sans prévenir, un passage manqué se rattrape au suivant.
  */
 
 /** Une photo déposée sur le téléphone arrive ici en moins de deux secondes. */
@@ -64,17 +64,38 @@ const SONDAGE_MS = 1500;
  */
 const TOLERANCE_MS = 10_000;
 
-type Etat =
-  | "ferme"
-  | "ouverture"
-  | "attente"
-  | "recue"
-  | "expire"
-  | "erreur";
+/** Une photo remise à la fenêtre et jamais rangée en une minute : on n'en attend plus rien (le serveur non plus). */
+const LIVREE_MS = 60_000;
+
+type Etat = "ferme" | "ouverture" | "attente" | "relie" | "expire" | "erreur";
 
 /** Un bouton secondaire, assez grand pour le doigt. */
 const SECONDAIRE =
   "border border-ink/30 px-4 py-2.5 text-sm font-medium transition-colors hover:border-ink disabled:opacity-60";
+
+/**
+ * La clé de chaque photo de la fenêtre (02/12) : tirée à la première
+ * demande, gardée tant que le fichier vit. Les deux fenêtres (affiche photo,
+ * montage) se passent les MÊMES fichiers : la clé les suit.
+ */
+const clesDesPhotos = new WeakMap<File, string>();
+export function cleDePhoto(f: File): string {
+  let cle = clesDesPhotos.get(f);
+  if (!cle) {
+    cle = nouvelleCle();
+    clesDesPhotos.set(f, cle);
+  }
+  return cle;
+}
+
+/**
+ * La fenêtre n'a pas gardé cette photo (02/12) : plus de 7, ou illisible.
+ * Si elle venait du téléphone, il le dira (et la retirera de sa liste).
+ */
+const refusDesPhotos = new WeakMap<File, MotifRefus>();
+export function photoRefusee(f: File, motif: MotifRefus): void {
+  refusDesPhotos.set(f, motif);
+}
 
 /**
  * Un relais passé d'une fenêtre à l'autre (01/12 au soir). Passer de
@@ -84,22 +105,26 @@ const SECONDAIRE =
  * téléphone répondait « Ce code a expiré » et une photo déjà déposée se
  * perdait. Transmis (`passerLaMain`), il reste ouvert, et le relais de
  * l'autre fenêtre le reprend (`reprise`) : le client continue d'envoyer sans
- * rescanner — que le changement de fenêtre vienne d'une photo du téléphone,
- * de photos du disque (01/12) ou du retour à une seule photo (01/12).
+ * rescanner. Avec la séance (02/12), le relais emporte aussi ce qu'il n'a
+ * pas encore dit au serveur : sans cela, l'autre fenêtre reprendrait les
+ * mêmes photos une seconde fois.
  */
 export interface RelaisTransmis {
   relais: RelaisOuvert;
   /** L'échéance du code, en heure de la tablette. */
   fin: number;
-  /**
-   * Où il en était (01/12) : à l'écoute du téléphone (« attente » — il le
-   * reste dans l'autre fenêtre, QR code compris), ou une photo tout juste
-   * reçue (« recue »).
-   */
-  etat: "attente" | "recue";
-  /** Le numéro de la dernière photo montrée (null : aucune encore) : resservie, elle ne repasse pas. */
-  envoi: number | null;
+  /** À l'écoute du téléphone, ou relié à lui. */
+  etat: "attente" | "relie";
+  /** Les photos du téléphone remises à la fenêtre, pas encore rangées : clé, fichier, heure. */
+  livrees: [string, File, number][];
+  /** Celles dont le serveur ne sait pas encore qu'elles sont prises. */
+  prises: string[];
+  /** Les retraits du téléphone faits ici, pas encore confirmés au serveur. */
+  retraitsFaits: string[];
 }
+
+const memeListe = (a: string[], b: string[] | null) =>
+  !!b && a.length === b.length && a.every((c, i) => c === b[i]);
 
 export default function RelaisPhoto(props: {
   langue?: Langue;
@@ -110,18 +135,29 @@ export default function RelaisPhoto(props: {
   stand?: boolean;
   /** Faux tant qu'un style reste à choisir : la même règle que la zone de dépôt. */
   disponible: boolean;
-  /** La tablette envoie une photo : la suivante attend qu'elle ait fini. */
+  /**
+   * La fenêtre envoie une photo ou crée une affiche : ce qui arrive du
+   * téléphone (photos, retraits) attend sur le serveur qu'elle ait fini.
+   */
   occupe: boolean;
-  /** Une création est lancée : le relais n'a plus rien à attendre. */
-  interrompre: boolean;
-  /** La photo du téléphone, prête à suivre le chemin d'une photo choisie ici. */
-  onPhoto: (fichier: File) => void;
+  /** Les photos de la fenêtre, dans son ordre (02/12) : c'est la liste que voit le téléphone. */
+  photos: File[];
+  /** Combien elle en prend (02/12) : 7 au montage, 1 sur une affiche sans montage. */
+  max: number;
+  /**
+   * Des photos arrivées du téléphone, à traiter comme des photos choisies ici
+   * (02/12 : plusieurs d'un coup). `encore` : combien sont encore en route —
+   * l'affiche photo en fait un montage dès la première.
+   */
+  onPhotos: (fichiers: File[], encore: number) => void;
+  /** Le client a retiré ces photos d'une croix sur son téléphone (02/12) : elles partent d'ici aussi. */
+  onRetrait: (fichiers: File[]) => void;
   /**
    * De quoi passer le relais à l'autre fenêtre (01/12), donné une fois, à
    * la création : la fenêtre l'appelle juste avant de se démonter pour
-   * l'autre. Il rend le code encore ouvert — à l'écoute, ou sa photo reçue —,
-   * que le démontage ne fermera pas (RelaisTransmis) ; null s'il n'y en a
-   * pas, et le démontage ferme alors ce qui reste, comme avant.
+   * l'autre. Il rend le code encore ouvert, que le démontage ne fermera pas
+   * (RelaisTransmis) ; null s'il n'y en a pas, et le démontage ferme alors
+   * ce qui reste, comme avant.
    */
   passerLaMain?: (transmettre: () => RelaisTransmis | null) => void;
   /**
@@ -129,20 +165,6 @@ export default function RelaisPhoto(props: {
    * à la création : on en est où il en était là-bas.
    */
   reprise?: () => RelaisTransmis | null;
-  /**
-   * La photo reçue S'AJOUTE à celles déjà là — le montage — au lieu de
-   * remplacer la photo choisie (01/12 au soir) : « Pas la bonne ? Touchez
-   * « Recevoir une autre photo »… » y menait à un montage. La phrase dit
-   * qu'elle s'ajoute, et qu'elle se retire d'une croix (01/12).
-   */
-  ajoute?: boolean;
-  /**
-   * La photo reçue se retire d'une croix, sans s'ajouter à d'autres :
-   * l'affiche photo du montage (01/12), où elle reste seule — une de plus
-   * ferait le montage. « Pas la bonne ? Retirez-la avec sa croix… », sans
-   * « Elle s'ajoute aux autres photos » : il n'y en a pas d'autre.
-   */
-  croix?: boolean;
 }): JSX.Element {
   const langue = props.langue ?? LANGUE_DEFAUT;
   const tr = t(langue);
@@ -154,9 +176,11 @@ export default function RelaisPhoto(props: {
   const [message, setMessage] = createSignal<string | null>(null);
   /** Le QR code, en SVG. Null tant qu'il se dessine — l'adresse écrite suffit. */
   const [qr, setQr] = createSignal<string | null>(null);
-  /** L'échéance du code en heure de la TABLETTE, recalée à chaque relève. */
+  /** L'échéance du code en heure de la TABLETTE, recalée à chaque passage. */
   const [fin, setFin] = createSignal(0);
   const [maintenant, setMaintenant] = createSignal(Date.now());
+  /** Les photos encore en route depuis le téléphone : on le dit, elles arrivent. */
+  const [enRoute, setEnRoute] = createSignal(0);
 
   let sondage: ReturnType<typeof setTimeout> | undefined;
   let horloge: ReturnType<typeof setInterval> | undefined;
@@ -166,14 +190,33 @@ export default function RelaisPhoto(props: {
    * sans cela, une photo destinée au client précédent pourrait s'afficher.
    */
   let numero = 0;
-  /**
-   * Le numéro de la dernière photo montrée, sur le relais en cours. Si la
-   * confirmation s'est perdue en route, le serveur la ressert au passage
-   * suivant : elle est alors confirmée de nouveau, sans repasser à l'écran.
-   */
-  let derniereRecue: number | null = null;
   /** Le code est passé à une autre fenêtre (01/12 au soir, `passerLaMain`) : le démontage ne le ferme pas. */
   let transmis = false;
+
+  /*
+   * Ce que la fenêtre doit encore dire au serveur (02/12). Tout est redit
+   * tant qu'il n'a pas répondu : un rapport perdu ne perd rien.
+   */
+  /** Les photos du téléphone prises ici, que le serveur croit encore en attente. */
+  let prises = new Set<string>();
+  /** Les photos du téléphone remises à la fenêtre et pas encore rangées dans sa liste. */
+  let livrees = new Map<string, { fichier: File; t: number }>();
+  /** Les retraits du téléphone faits ici, à confirmer. */
+  let retraitsFaits = new Set<string>();
+  /** La liste et le nombre que le serveur connaît (null : à lui dire). */
+  let listeServeur: string[] | null = null;
+  let maxServeur: number | null = null;
+  /** Les photos de la liste dont le téléphone n'a pas la vignette. */
+  let manquantes: string[] = [];
+  let rapportEnCours = false;
+  let rapportARefaire = false;
+  let minuterieRapport: ReturnType<typeof setTimeout> | undefined;
+  let vignettesEnCours = false;
+  /** Une vignette qui n'a pas pu partir : son prochain essai. */
+  const vignettesRatees = new Map<string, number>();
+
+  const clesDeLaFenetre = () => props.photos.map(cleDePhoto);
+  const fichierDeCle = (cle: string) => props.photos.find((f) => cleDePhoto(f) === cle);
 
   /**
    * L'adresse du téléphone, bâtie sur le site que la tablette affiche.
@@ -199,20 +242,33 @@ export default function RelaisPhoto(props: {
   function arreterMinuteries() {
     clearTimeout(sondage);
     clearInterval(horloge);
+    clearTimeout(minuterieRapport);
     sondage = undefined;
     horloge = undefined;
+  }
+
+  /** Ce que la séance retenait d'un code : il n'en reste rien pour le suivant. */
+  function oublierLaSeance() {
+    prises = new Set();
+    livrees = new Map();
+    retraitsFaits = new Set();
+    listeServeur = null;
+    maxServeur = null;
+    manquantes = [];
+    vignettesRatees.clear();
+    setEnRoute(0);
   }
 
   /** Oublie le relais en cours, côté tablette ET côté serveur — sauf s'il a été transmis. */
   function abandonner() {
     const r = relais();
     numero++;
-    derniereRecue = null;
     arreterMinuteries();
     setRelais(null);
     setQr(null);
     if (r && !transmis) void fermerRelais(r.jeton);
     transmis = false;
+    oublierLaSeance();
   }
 
   function fermer() {
@@ -243,9 +299,16 @@ export default function RelaisPhoto(props: {
     }
   }
 
+  function demarrerHorloge() {
+    clearInterval(horloge);
+    setMaintenant(Date.now());
+    horloge = setInterval(() => setMaintenant(Date.now()), 1000);
+  }
+
   /**
    * Ouvre un relais : au stand, avec le numéro du stand (30/11, plus de
-   * code du stand) ; sur le site, sans rien (21/11).
+   * code du stand) ; sur le site, sans rien (21/11). Toujours à séance
+   * (02/12) ; la liste de la fenêtre part aussitôt.
    */
   async function ouvrir() {
     abandonner();
@@ -260,11 +323,11 @@ export default function RelaisPhoto(props: {
       }
       setRelais(r);
       setFin(Date.now() + r.resteSecondes * 1000);
-      setMaintenant(Date.now());
       setEtat("attente");
       void dessinerQr(adresse(), moi);
-      horloge = setInterval(() => setMaintenant(Date.now()), 1000);
+      demarrerHorloge();
       planifier(moi);
+      void rapporter(moi);
     } catch (e) {
       if (moi !== numero) return;
       const cause = e instanceof ErreurRelais ? e.code : "injoignable";
@@ -290,58 +353,97 @@ export default function RelaisPhoto(props: {
   }
 
   function planifier(moi: number) {
+    clearTimeout(sondage);
     sondage = setTimeout(() => void relever(moi), SONDAGE_MS);
   }
 
   function expirer() {
     // Le code est mort côté serveur, ou le sera dans l'instant : inutile de
-    // lui demander de le fermer.
+    // lui demander de le fermer. Les photos déjà là restent dans la fenêtre.
     numero++;
     arreterMinuteries();
     setRelais(null);
     setQr(null);
+    oublierLaSeance();
     setEtat("expire");
   }
 
+  /**
+   * Un passage sur la séance : les retraits du téléphone, puis ses photos
+   * arrivées, puis le rapport de la fenêtre (sa liste, ce qu'elle a pris).
+   */
   async function relever(moi: number) {
     const r = relais();
     if (moi !== numero || !r) return;
-    // La tablette envoie encore la photo précédente : la suivante attendra le
-    // prochain passage, plutôt que de se mêler à un envoi en cours.
+    // La fenêtre envoie une photo, ou crée une affiche : ce qui arrive du
+    // téléphone attend le prochain passage, plutôt que de se mêler à
+    // l'envoi en cours ou de changer la photo d'une affiche qui naît.
     if (props.occupe) {
       planifier(moi);
       return;
     }
     try {
-      const releve = await releverRelais(r.jeton, `${tr("ia.relais.nom_photo")}.jpg`);
+      const vue = await lireSeanceEcran(r.jeton);
       if (moi !== numero) return;
-      if (releve.etat === "expire") {
+      if (vue === "expire") {
         expirer();
         return;
       }
-      if (releve.resteSecondes !== null)
-        setFin(Date.now() + releve.resteSecondes * 1000);
-      if (releve.etat === "photo") {
-        const nouvelle = releve.envoi !== derniereRecue;
-        if (nouvelle) {
-          derniereRecue = releve.envoi;
-          setEtat("recue");
-          // La photo peut faire changer de fenêtre (01/12 au soir) : le
-          // relais passe à l'autre (`passerLaMain`), la confirmation part
-          // quand même, puis `numero` arrête tout ici.
-          props.onPhoto(releve.fichier);
-        }
-        const suite = await confirmerReception(r.jeton, releve.envoi);
-        if (moi !== numero) return;
-        // La photo est là : plus rien à attendre, plus de relève. Sauf si le
-        // téléphone en a déjà déposé une plus récente — on repasse la
-        // prendre — ou si c'était une photo déjà montrée, resservie faute de
-        // confirmation : on attend toujours la suivante.
-        if (nouvelle && !suite?.autre) {
-          arreterMinuteries();
-          return;
+      if (vue.resteSecondes !== null) setFin(Date.now() + vue.resteSecondes * 1000);
+      if (vue.telephone && etat() === "attente") setEtat("relie");
+      listeServeur = vue.liste.map((e) => e.cle);
+      manquantes = vue.liste.filter((e) => !e.vignette).map((e) => e.cle);
+
+      // 1. Les photos que le client a retirées sur son téléphone. Une photo
+      //    remise à la fenêtre mais pas encore rangée (le montage fabrique sa
+      //    vignette) se retire au passage suivant ; une clé qui ne désigne
+      //    rien ici se confirme telle quelle.
+      const aRetirer: File[] = [];
+      for (const cle of vue.retraits) {
+        if (retraitsFaits.has(cle)) continue;
+        const fichier = fichierDeCle(cle);
+        if (fichier) {
+          aRetirer.push(fichier);
+          retraitsFaits.add(cle);
+        } else if (!livrees.has(cle) && !prises.has(cle)) retraitsFaits.add(cle);
+      }
+      if (aRetirer.length) props.onRetrait(aRetirer);
+      if (moi !== numero) return;
+
+      // 2. Les photos arrivées, prises dans l'ordre du choix, et remises
+      //    ensemble à la fenêtre : plusieurs d'un coup font un montage.
+      const attendues = () => vue.arrivees.filter((a) => !prises.has(a.cle) && !livrees.has(a.cle));
+      const fichiers: File[] = [];
+      for (const a of attendues().filter((x) => x.pret)) {
+        try {
+          const f = await prendrePhotoSeance(r.jeton, a.cle, `${tr("ia.relais.nom_photo")}.jpg`);
+          if (moi !== numero) return;
+          clesDesPhotos.set(f, a.cle);
+          fichiers.push(f);
+        } catch {
+          // Coupée en route : elle attend toujours sur le serveur, la suite au prochain passage.
+          break;
         }
       }
+      // Notées AVANT de les remettre : si l'une fait passer au montage, le
+      // relais part avec elles (`passerLaMain`), et l'autre fenêtre ne les
+      // reprend pas une seconde fois.
+      const t0 = Date.now();
+      for (const f of fichiers) {
+        prises.add(cleDePhoto(f));
+        livrees.set(cleDePhoto(f), { fichier: f, t: t0 });
+      }
+      setEnRoute(attendues().length);
+      if (fichiers.length) {
+        props.onPhotos(fichiers, attendues().length);
+        // Passées au montage : c'est son relais qui le dit au serveur.
+        if (moi !== numero) return;
+      }
+
+      // 3. Le rapport : ce qui a été pris, retiré, refusé, et la liste.
+      await rapporter(moi);
+      if (moi !== numero) return;
+      if (etat() === "relie" && manquantes.length) void envoyerVignettes(moi);
     } catch {
       // Un hoquet du réseau : on repasse au prochain tour.
     }
@@ -350,70 +452,161 @@ export default function RelaisPhoto(props: {
     else planifier(moi);
   }
 
-  /**
-   * « Recevoir une autre photo » : la tablette se remet à l'écoute du MÊME
-   * code, et le client renvoie depuis la page déjà ouverte sur son
-   * téléphone. Un code qui n'a plus qu'une minute à vivre est remplacé par un
-   * neuf : le client n'aurait pas le temps de s'en servir.
-   */
-  function reprendre() {
-    const r = relais();
-    if (!r || fin() - Date.now() < 60_000) {
-      demarrer();
-      return;
-    }
-    arreterMinuteries();
+  /** Un rapport bientôt : la liste de la fenêtre vient de changer (02/12). */
+  function planifierRapport() {
     const moi = numero;
-    setMessage(null);
-    setEtat("attente");
-    setMaintenant(Date.now());
-    horloge = setInterval(() => setMaintenant(Date.now()), 1000);
-    void relever(moi);
+    clearTimeout(minuterieRapport);
+    minuterieRapport = setTimeout(() => void rapporter(moi), 250);
   }
 
-  // « Créer mon affiche » : la photo est choisie, le relais se ferme. Une
-  // photo envoyée ensuite du téléphone ne doit pas remplacer, sous les yeux du
-  // client, celle dont l'affiche est en train de naître.
+  /**
+   * Le rapport de la fenêtre au serveur (02/12), seulement s'il y a du
+   * nouveau : sa liste dans son ordre, les photos prises, les refusées, les
+   * retraits faits, combien elle en prend. Un seul à la fois ; ce qui change
+   * pendant qu'il part en déclenche un autre.
+   */
+  async function rapporter(moi: number): Promise<void> {
+    const r = relais();
+    if (!r || moi !== numero) return;
+    if (rapportEnCours) {
+      rapportARefaire = true;
+      return;
+    }
+    rapportEnCours = true;
+    try {
+      do {
+        rapportARefaire = false;
+        const liste = clesDeLaFenetre();
+        // Le sort des photos remises : refusées (plus de 7, illisibles), on le
+        // dit ; rangées, la liste le dit.
+        const refus = [...livrees].flatMap(([cle, { fichier }]) => {
+          const motif = refusDesPhotos.get(fichier);
+          return motif && !liste.includes(cle) ? [{ cle, motif }] : [];
+        });
+        const envoi = {
+          liste,
+          prises: [...prises],
+          refus,
+          retraits: [...retraitsFaits],
+          max: props.max,
+        };
+        if (
+          !envoi.prises.length &&
+          !refus.length &&
+          !envoi.retraits.length &&
+          maxServeur === envoi.max &&
+          memeListe(liste, listeServeur)
+        )
+          break;
+        const rep = await rapporterSeance(r.jeton, envoi);
+        if (moi !== numero) return;
+        if (rep === "expire") {
+          expirer();
+          return;
+        }
+        for (const c of envoi.prises) prises.delete(c);
+        for (const c of envoi.retraits) retraitsFaits.delete(c);
+        for (const { cle } of refus) livrees.delete(cle);
+        for (const c of liste) livrees.delete(c);
+        for (const [c, { t }] of livrees) if (Date.now() - t > LIVREE_MS) livrees.delete(c);
+        listeServeur = rep.liste;
+        maxServeur = envoi.max;
+        manquantes = rep.manquantes;
+        if (rep.telephone && etat() === "attente") setEtat("relie");
+      } while (rapportARefaire);
+    } catch {
+      // Un hoquet du réseau : tout sera redit au prochain passage.
+    } finally {
+      rapportEnCours = false;
+    }
+    if (moi === numero && etat() === "relie" && manquantes.length) void envoyerVignettes(moi);
+  }
+
+  /**
+   * Les vignettes des photos de la fenêtre que le téléphone n'a pas (02/12) :
+   * celles du disque, celles d'une séance précédente. Seulement une fois un
+   * téléphone relié — avant, personne ne les verrait.
+   */
+  async function envoyerVignettes(moi: number) {
+    const r = relais();
+    if (!r || vignettesEnCours) return;
+    vignettesEnCours = true;
+    try {
+      for (const cle of [...manquantes]) {
+        if (moi !== numero) return;
+        if ((vignettesRatees.get(cle) ?? 0) > Date.now()) continue;
+        const fichier = fichierDeCle(cle);
+        if (!fichier) continue;
+        const petite = await petiteImage(fichier);
+        const posee = petite ? await envoyerVignetteSeance(r.jeton, cle, petite) : false;
+        if (moi !== numero) return;
+        if (posee === "expire") {
+          expirer();
+          return;
+        }
+        if (posee) manquantes = manquantes.filter((c) => c !== cle);
+        else vignettesRatees.set(cle, Date.now() + 15_000);
+      }
+    } finally {
+      vignettesEnCours = false;
+    }
+  }
+
+  // La liste de la fenêtre change (une photo ajoutée, retirée, déplacée) :
+  // le téléphone le voit au plus vite.
   createEffect(
     on(
-      () => props.interrompre,
-      (oui) => {
-        if (oui && relais()) fermer();
+      () => [clesDeLaFenetre().join("|"), props.max] as const,
+      () => {
+        if (relais() && (etat() === "attente" || etat() === "relie")) planifierRapport();
       },
-      { defer: true },
     ),
   );
 
   // Repris de l'autre fenêtre (01/12 au soir) : le même code, toujours
-  // ouvert, et la dernière photo arrivée déjà comptée. On en est où on en
-  // était là-bas : « Photo reçue » — « Recevoir une autre photo » se remet à
-  // l'écoute du même code, QR code redessiné —, ou à l'écoute (01/12), QR
-  // code et minutes comprises, et la relève reprend ici.
+  // ouvert, ce qui restait à dire au serveur compris (02/12). La relève
+  // reprend ici, QR code et minutes comprises.
   const reprise = props.reprise?.();
   if (reprise) {
     setRelais(reprise.relais);
     setFin(reprise.fin);
-    derniereRecue = reprise.envoi;
     setEtat(reprise.etat);
+    prises = new Set(reprise.prises);
+    livrees = new Map(reprise.livrees.map(([cle, fichier, t0]) => [cle, { fichier, t: t0 }]));
+    retraitsFaits = new Set(reprise.retraitsFaits);
     void dessinerQr(adresse(), numero);
-    if (reprise.etat === "attente") {
-      setMaintenant(Date.now());
-      horloge = setInterval(() => setMaintenant(Date.now()), 1000);
-      planifier(numero);
-    }
+    demarrerHorloge();
+    planifier(numero);
   }
 
-  // Le relais passe à l'autre fenêtre (01/12) : seulement un code vivant —
-  // à l'écoute, ou sa photo reçue. Le démontage qui suit ne le ferme pas.
+  // Le relais passe à l'autre fenêtre (01/12) : seulement un code vivant.
+  // Le démontage qui suit ne le ferme pas.
   props.passerLaMain?.(() => {
     const r = relais();
     const e = etat();
-    if (!r || (e !== "attente" && e !== "recue")) return null;
+    if (!r || (e !== "attente" && e !== "relie")) return null;
     transmis = true;
-    return { relais: r, fin: fin(), etat: e, envoi: derniereRecue };
+    return {
+      relais: r,
+      fin: fin(),
+      etat: e,
+      livrees: [...livrees].map(([cle, v]): [string, File, number] => [cle, v.fichier, v.t]),
+      prises: [...prises],
+      retraitsFaits: [...retraitsFaits],
+    };
   });
 
   onCleanup(abandonner);
+
+  /** « 2 photos en route… » : elles arrivent, inutile de les renvoyer. */
+  const ligneEnRoute = () => (
+    <Show when={enRoute() > 0}>
+      <p class="mt-3 flex items-center justify-center text-sm font-medium">
+        <span class="ml-spinner mr-3" aria-hidden="true" />
+        {tr("ia.relais.en_route").replace("{n}", String(enRoute()))}
+      </p>
+    </Show>
+  );
 
   return (
     <div class="mt-3">
@@ -439,7 +632,8 @@ export default function RelaisPhoto(props: {
             <rect x="6" y="2.5" width="12" height="19" rx="2" />
             <path d="M10.5 18.5h3" />
           </svg>
-          {tr("ia.relais.ouvrir")}
+          {/* Plusieurs photos d'un coup quand la fenêtre en prend plusieurs (02/12). */}
+          {tr(props.max > 1 ? "ia.relais.ouvrir_plusieurs" : "ia.relais.ouvrir")}
         </button>
         {/* Plus de phrase d'aide sous le bouton (27/11, Alexandra : « enlève
             phrase Votre photo est dans votre téléphone ? Scannez un code :
@@ -485,8 +679,9 @@ export default function RelaisPhoto(props: {
               </p>
               <p class="mt-4 flex items-center justify-center text-sm font-medium">
                 <span class="ml-spinner mr-3" aria-hidden="true" />
-                {tr("ia.relais.attente")}
+                {tr("ia.relais.attente_telephone")}
               </p>
+              {ligneEnRoute()}
               <p class="mt-1 text-xs text-ink-soft tabular-nums">
                 {tr("ia.relais.reste").replace("{minutes}", String(minutesRestantes()))}
               </p>
@@ -501,11 +696,11 @@ export default function RelaisPhoto(props: {
             </div>
           </Show>
 
-          {/* La photo est arrivée : elle est déjà dans l'aperçu, comme si on
-              l'avait choisie ici, et la tablette ne relève plus rien. Le code
-              reste ouvert : un client qui s'est trompé de photo en renvoie une
-              autre de son téléphone, une fois la tablette remise à l'écoute. */}
-          <Show when={etat() === "recue" && relais()}>
+          {/* Le téléphone est relié (02/12) : plus de QR code, la séance
+              tourne. Ce qui est choisi là-bas arrive ici, ce qui est retiré
+              d'un côté l'est de l'autre. « Nouveau code » relie un autre
+              téléphone ; « Fermer » coupe la séance — les photos restent. */}
+          <Show when={etat() === "relie" && relais()}>
             <p class="flex items-center gap-2 font-medium">
               <span
                 aria-hidden="true"
@@ -513,32 +708,18 @@ export default function RelaisPhoto(props: {
               >
                 ✓
               </span>
-              {tr("ia.relais.recue")}
+              {tr("ia.relais.relie")}
             </p>
-            {/* Avec le montage (01/12 au soir), une autre photo reçue s'ajoute
-                au lieu de remplacer celle-ci : plus de « Touchez « Recevoir
-                une autre photo »… », mais la croix qui la retire (01/12) —
-                « Elle s'ajoute aux autres photos » dans le montage (`ajoute`),
-                pas sur l'affiche photo, où elle est seule (`croix`). */}
             <p class="mt-1 text-sm text-ink-soft">
-              {tr(
-                props.ajoute
-                  ? "ia.relais.recue_ajout"
-                  : props.croix
-                    ? "ia.relais.recue_croix"
-                    : auStand
-                      ? "ia.relais.recue_aide"
-                      : "ia.relais.recue_aide_site",
-              )}
+              {tr(props.max > 1 ? "ia.relais.relie_aide" : "ia.relais.relie_aide_une")}
+            </p>
+            {ligneEnRoute()}
+            <p class="mt-1 text-xs text-ink-soft tabular-nums">
+              {tr("ia.relais.reste").replace("{minutes}", String(minutesRestantes()))}
             </p>
             <div class="mt-3 flex flex-wrap gap-3">
-              <button
-                type="button"
-                class={SECONDAIRE}
-                disabled={props.occupe}
-                onClick={reprendre}
-              >
-                {tr("ia.relais.autre")}
+              <button type="button" class={SECONDAIRE} onClick={demarrer}>
+                {tr("ia.relais.nouveau_code")}
               </button>
               <button type="button" class={SECONDAIRE} onClick={fermer}>
                 {tr("ia.relais.fermer")}
@@ -577,7 +758,6 @@ export default function RelaisPhoto(props: {
               </button>
             </div>
           </Show>
-
         </div>
       </Show>
     </div>

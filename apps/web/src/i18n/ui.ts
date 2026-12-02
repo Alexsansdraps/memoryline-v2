@@ -379,23 +379,8 @@ export const ui = {
     "ia.relais.preparation": "Préparation du code…",
     "ia.relais.scanner": "Scannez ce code avec votre téléphone",
     "ia.relais.ou_adresse": "ou ouvrez cette adresse :",
-    "ia.relais.attente": "En attente de la photo…",
+    "ia.relais.attente_telephone": "En attente du téléphone…",
     "ia.relais.reste": "Code valable encore {minutes} min",
-    "ia.relais.recue": "Photo reçue du téléphone.",
-    "ia.relais.recue_aide":
-      "Pas la bonne ? Touchez « Recevoir une autre photo », puis renvoyez-en une depuis le téléphone.",
-    /* Le relais ouvert depuis le site (21/11), sur un ordinateur : pas de
-       « Touchez » sous une souris. Les phrases du stand ne changent pas. */
-    "ia.relais.recue_aide_site":
-      "Pas la bonne ? Cliquez sur « Recevoir une autre photo », puis renvoyez-en une depuis le téléphone.",
-    // La photo du téléphone qui S'AJOUTE aux autres (01/12, montage) : elle ne se remplace plus,
-    // elle se retire d'une croix. Stand et site, une seule phrase (RelaisPhoto.tsx, `ajoute`).
-    "ia.relais.recue_ajout":
-      "Elle s'ajoute aux autres photos. Pas la bonne ? Retirez-la avec sa croix, puis envoyez-en une autre.",
-    // La même, sur l'affiche photo, où la photo reçue reste seule (01/12) : il n'y a pas d'« autres
-    // photos » auxquelles s'ajouter (RelaisPhoto.tsx, `croix`).
-    "ia.relais.recue_croix": "Pas la bonne ? Retirez-la avec sa croix, puis envoyez-en une autre.",
-    "ia.relais.autre": "Recevoir une autre photo",
     "ia.relais.expire": "Ce code a expiré. Demandez-en un nouveau.",
     "ia.relais.nouveau_code": "Nouveau code",
     "ia.relais.annuler": "Annuler",
@@ -407,6 +392,13 @@ export const ui = {
       "Trop de codes demandés d'affilée. Patientez quelques minutes.",
     "ia.relais.qr": "QR code de la page d'envoi de la photo",
     "ia.relais.nom_photo": "Photo du téléphone",
+    /* La séance synchronisée (02/12, RelaisPhoto.tsx) : le téléphone relié, ses
+       photos en route. Plus de « Recevoir une autre photo » : tout arrive seul. */
+    "ia.relais.ouvrir_plusieurs": "Envoyer des photos depuis votre téléphone",
+    "ia.relais.relie": "Téléphone connecté",
+    "ia.relais.relie_aide": "Les photos ajoutées ou retirées sur le téléphone le sont aussi ici.",
+    "ia.relais.relie_aide_une": "La photo choisie sur le téléphone s'affiche ici.",
+    "ia.relais.en_route": "Photos en route : {n}",
 
     /* La page du téléphone (/photo/CODE) : le client la lit lui-même, debout
        devant le stand. */
@@ -442,6 +434,16 @@ export const ui = {
       "Trop d'envois d'affilée. Patientez quelques minutes, puis réessayez.",
     "photo.err.reseau":
       "L'envoi n'a pas abouti. Vérifiez votre connexion, puis réessayez.",
+    /* La page du téléphone synchronisée avec l'écran (02/12, PhotosTelephone.tsx) :
+       plusieurs photos d'un coup, et leur liste, la même des deux côtés. */
+    "photo.seance.titre": "Envoyez vos photos",
+    "photo.seance.intro": "Elles s'afficheront sur la tablette du stand.",
+    "photo.seance.intro_site": "Elles s'afficheront sur votre autre écran.",
+    "photo.seance.autre":
+      "Ce code est déjà utilisé par un autre téléphone. Demandez un nouveau code sur la tablette.",
+    "photo.seance.autre_site":
+      "Ce code est déjà utilisé par un autre téléphone. Choisissez « Nouveau code » sur votre autre écran.",
+    "photo.seance.en_route": "En route vers l'écran",
 
 
     "panier.titre": "Votre panier",
@@ -1526,17 +1528,8 @@ export const ui = {
     "ia.relais.preparation": "Preparing the code…",
     "ia.relais.scanner": "Scan this code with your phone",
     "ia.relais.ou_adresse": "or open this address:",
-    "ia.relais.attente": "Waiting for the photo…",
+    "ia.relais.attente_telephone": "Waiting for the phone…",
     "ia.relais.reste": "Code valid for {minutes} more min",
-    "ia.relais.recue": "Photo received from the phone.",
-    "ia.relais.recue_aide":
-      "Not the right one? Tap “Receive another photo”, then send another from the phone.",
-    "ia.relais.recue_aide_site":
-      "Not the right one? Click “Receive another photo”, then send another from the phone.",
-    "ia.relais.recue_ajout":
-      "It's added to the other photos. Not the right one? Remove it with its cross, then send another.",
-    "ia.relais.recue_croix": "Not the right one? Remove it with its cross, then send another.",
-    "ia.relais.autre": "Receive another photo",
     "ia.relais.expire": "This code has expired. Ask for a new one.",
     "ia.relais.nouveau_code": "New code",
     "ia.relais.annuler": "Cancel",
@@ -1548,6 +1541,11 @@ export const ui = {
       "Too many codes requested in a row. Please wait a few minutes.",
     "ia.relais.qr": "QR code for the photo upload page",
     "ia.relais.nom_photo": "Photo from the phone",
+    "ia.relais.ouvrir_plusieurs": "Send photos from your phone",
+    "ia.relais.relie": "Phone connected",
+    "ia.relais.relie_aide": "Photos added or removed on the phone are added or removed here too.",
+    "ia.relais.relie_aide_une": "The photo chosen on the phone appears here.",
+    "ia.relais.en_route": "Photos on the way: {n}",
 
     "photo.meta_titre": "Send your photo | Memory Line",
     "photo.titre": "Send your photo",
@@ -1575,6 +1573,14 @@ export const ui = {
       "Too many uploads in a row. Please wait a few minutes, then try again.",
     "photo.err.reseau":
       "The upload didn't go through. Check your connection, then try again.",
+    "photo.seance.titre": "Send your photos",
+    "photo.seance.intro": "They will appear on the stand's tablet.",
+    "photo.seance.intro_site": "They will appear on your other screen.",
+    "photo.seance.autre":
+      "This code is already in use on another phone. Ask for a new code on the tablet.",
+    "photo.seance.autre_site":
+      "This code is already in use on another phone. Choose “New code” on your other screen.",
+    "photo.seance.en_route": "On its way to the screen",
 
 
     "panier.titre": "Your basket",
@@ -2610,18 +2616,8 @@ export const ui = {
     "ia.relais.preparation": "Code wird vorbereitet…",
     "ia.relais.scanner": "Scannen Sie diesen Code mit Ihrem Handy",
     "ia.relais.ou_adresse": "oder öffnen Sie diese Adresse:",
-    "ia.relais.attente": "Warten auf das Foto…",
+    "ia.relais.attente_telephone": "Warten auf das Handy…",
     "ia.relais.reste": "Code noch {minutes} Min. gültig",
-    "ia.relais.recue": "Foto vom Handy erhalten.",
-    "ia.relais.recue_aide":
-      "Nicht das richtige? Tippen Sie auf „Weiteres Foto empfangen“ und senden Sie dann ein anderes vom Handy.",
-    "ia.relais.recue_aide_site":
-      "Nicht das richtige? Klicken Sie auf „Weiteres Foto empfangen“ und senden Sie dann ein anderes vom Handy.",
-    "ia.relais.recue_ajout":
-      "Es kommt zu den anderen Fotos hinzu. Nicht das richtige? Entfernen Sie es mit dem Kreuz und senden Sie dann ein anderes.",
-    "ia.relais.recue_croix":
-      "Nicht das richtige? Entfernen Sie es mit dem Kreuz und senden Sie dann ein anderes.",
-    "ia.relais.autre": "Weiteres Foto empfangen",
     "ia.relais.expire": "Dieser Code ist abgelaufen. Fordern Sie einen neuen an.",
     "ia.relais.nouveau_code": "Neuer Code",
     "ia.relais.annuler": "Abbrechen",
@@ -2633,6 +2629,12 @@ export const ui = {
       "Zu viele Codes nacheinander angefordert. Bitte warten Sie einige Minuten.",
     "ia.relais.qr": "QR-Code der Seite zum Senden des Fotos",
     "ia.relais.nom_photo": "Foto vom Handy",
+    "ia.relais.ouvrir_plusieurs": "Fotos vom Handy senden",
+    "ia.relais.relie": "Handy verbunden",
+    "ia.relais.relie_aide":
+      "Fotos, die Sie auf dem Handy hinzufügen oder entfernen, werden auch hier hinzugefügt oder entfernt.",
+    "ia.relais.relie_aide_une": "Das auf dem Handy ausgewählte Foto erscheint hier.",
+    "ia.relais.en_route": "Fotos unterwegs: {n}",
 
     "photo.meta_titre": "Ihr Foto senden | Memory Line",
     "photo.titre": "Senden Sie Ihr Foto",
@@ -2662,6 +2664,14 @@ export const ui = {
       "Zu viele Sendungen nacheinander. Bitte warten Sie einige Minuten und versuchen Sie es dann erneut.",
     "photo.err.reseau":
       "Das Senden ist fehlgeschlagen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "photo.seance.titre": "Senden Sie Ihre Fotos",
+    "photo.seance.intro": "Sie erscheinen auf dem Tablet am Stand.",
+    "photo.seance.intro_site": "Sie erscheinen auf Ihrem anderen Bildschirm.",
+    "photo.seance.autre":
+      "Dieser Code wird bereits von einem anderen Handy verwendet. Fordern Sie am Tablet einen neuen Code an.",
+    "photo.seance.autre_site":
+      "Dieser Code wird bereits von einem anderen Handy verwendet. Wählen Sie „Neuer Code“ auf Ihrem anderen Bildschirm.",
+    "photo.seance.en_route": "Unterwegs zum Bildschirm",
 
 
     "panier.titre": "Ihr Warenkorb",
@@ -3702,17 +3712,8 @@ export const ui = {
     "ia.relais.preparation": "Preparazione del codice…",
     "ia.relais.scanner": "Scansiona questo codice con il telefono",
     "ia.relais.ou_adresse": "oppure apri questo indirizzo:",
-    "ia.relais.attente": "In attesa della foto…",
+    "ia.relais.attente_telephone": "In attesa del telefono…",
     "ia.relais.reste": "Codice valido ancora {minutes} min",
-    "ia.relais.recue": "Foto ricevuta dal telefono.",
-    "ia.relais.recue_aide":
-      "Non è quella giusta? Tocca «Ricevi un'altra foto», poi inviane un'altra dal telefono.",
-    "ia.relais.recue_aide_site":
-      "Non è quella giusta? Clicca su «Ricevi un'altra foto», poi inviane un'altra dal telefono.",
-    "ia.relais.recue_ajout":
-      "Si aggiunge alle altre foto. Non è quella giusta? Rimuovila con la sua crocetta, poi inviane un'altra.",
-    "ia.relais.recue_croix": "Non è quella giusta? Rimuovila con la sua crocetta, poi inviane un'altra.",
-    "ia.relais.autre": "Ricevi un'altra foto",
     "ia.relais.expire": "Questo codice è scaduto. Chiedine uno nuovo.",
     "ia.relais.nouveau_code": "Nuovo codice",
     "ia.relais.annuler": "Annulla",
@@ -3724,6 +3725,11 @@ export const ui = {
       "Troppi codici richiesti di seguito. Attendi qualche minuto.",
     "ia.relais.qr": "Codice QR della pagina di invio della foto",
     "ia.relais.nom_photo": "Foto dal telefono",
+    "ia.relais.ouvrir_plusieurs": "Invia le foto dal tuo telefono",
+    "ia.relais.relie": "Telefono collegato",
+    "ia.relais.relie_aide": "Le foto aggiunte o rimosse sul telefono lo sono anche qui.",
+    "ia.relais.relie_aide_une": "La foto scelta sul telefono appare qui.",
+    "ia.relais.en_route": "Foto in arrivo: {n}",
 
     "photo.meta_titre": "Invia la tua foto | Memory Line",
     "photo.titre": "Invia la tua foto",
@@ -3750,6 +3756,14 @@ export const ui = {
       "Troppi invii di seguito. Attendi qualche minuto, poi riprova.",
     "photo.err.reseau":
       "L'invio non è riuscito. Controlla la connessione, poi riprova.",
+    "photo.seance.titre": "Invia le tue foto",
+    "photo.seance.intro": "Appariranno sul tablet dello stand.",
+    "photo.seance.intro_site": "Appariranno sull'altro schermo.",
+    "photo.seance.autre":
+      "Questo codice è già usato da un altro telefono. Chiedi un nuovo codice sul tablet.",
+    "photo.seance.autre_site":
+      "Questo codice è già usato da un altro telefono. Scegli «Nuovo codice» sull'altro schermo.",
+    "photo.seance.en_route": "In arrivo sullo schermo",
 
 
     "panier.titre": "Il tuo carrello",
@@ -4776,16 +4790,8 @@ export const ui = {
     "ia.relais.preparation": "Preparando el código…",
     "ia.relais.scanner": "Escanea este código con tu móvil",
     "ia.relais.ou_adresse": "o abre esta dirección:",
-    "ia.relais.attente": "Esperando la foto…",
+    "ia.relais.attente_telephone": "Esperando el móvil…",
     "ia.relais.reste": "Código válido durante {minutes} min más",
-    "ia.relais.recue": "Foto recibida del móvil.",
-    "ia.relais.recue_aide": "¿No es la correcta? Toca «Recibir otra foto» y envía otra desde el móvil.",
-    "ia.relais.recue_aide_site":
-      "¿No es la correcta? Haz clic en «Recibir otra foto» y envía otra desde el móvil.",
-    "ia.relais.recue_ajout":
-      "Se añade a las demás fotos. ¿No es la correcta? Quítala con su cruz y envía otra.",
-    "ia.relais.recue_croix": "¿No es la correcta? Quítala con su cruz y envía otra.",
-    "ia.relais.autre": "Recibir otra foto",
     "ia.relais.expire": "Este código ha caducado. Pide uno nuevo.",
     "ia.relais.nouveau_code": "Nuevo código",
     "ia.relais.annuler": "Cancelar",
@@ -4797,6 +4803,12 @@ export const ui = {
       "Demasiados códigos pedidos seguidos. Espera unos minutos.",
     "ia.relais.qr": "Código QR de la página para enviar la foto",
     "ia.relais.nom_photo": "Foto del móvil",
+    "ia.relais.ouvrir_plusieurs": "Enviar fotos desde tu móvil",
+    "ia.relais.relie": "Móvil conectado",
+    "ia.relais.relie_aide":
+      "Las fotos que añadas o quites en el móvil también se añaden o se quitan aquí.",
+    "ia.relais.relie_aide_une": "La foto elegida en el móvil aparece aquí.",
+    "ia.relais.en_route": "Fotos en camino: {n}",
 
     "photo.meta_titre": "Envía tu foto | Memory Line",
     "photo.titre": "Envía tu foto",
@@ -4823,6 +4835,14 @@ export const ui = {
       "Demasiados envíos seguidos. Espera unos minutos y vuelve a intentarlo.",
     "photo.err.reseau":
       "El envío no se ha completado. Comprueba tu conexión y vuelve a intentarlo.",
+    "photo.seance.titre": "Envía tus fotos",
+    "photo.seance.intro": "Aparecerán en la tableta del puesto.",
+    "photo.seance.intro_site": "Aparecerán en tu otra pantalla.",
+    "photo.seance.autre":
+      "Este código ya se está usando en otro móvil. Pide un código nuevo en la tableta.",
+    "photo.seance.autre_site":
+      "Este código ya se está usando en otro móvil. Elige «Nuevo código» en tu otra pantalla.",
+    "photo.seance.en_route": "En camino a la pantalla",
 
 
     "panier.titre": "Tu cesta",
@@ -5826,14 +5846,8 @@ export const ui = {
     "ia.relais.preparation": "コードを準備中…",
     "ia.relais.scanner": "スマートフォンでこのコードを読み取ってください",
     "ia.relais.ou_adresse": "または次のアドレスを開いてください：",
-    "ia.relais.attente": "写真を待っています…",
+    "ia.relais.attente_telephone": "スマートフォンの接続を待っています…",
     "ia.relais.reste": "コードの有効時間：あと{minutes}分",
-    "ia.relais.recue": "スマートフォンから写真を受信しました。",
-    "ia.relais.recue_aide": "違う写真ですか？「別の写真を受け取る」をタップして、スマートフォンからもう一度送ってください。",
-    "ia.relais.recue_aide_site": "違う写真ですか？「別の写真を受け取る」をクリックして、スマートフォンからもう一度送ってください。",
-    "ia.relais.recue_ajout": "ほかの写真に追加されます。違う写真ですか？「×」で削除してから、別の写真を送ってください。",
-    "ia.relais.recue_croix": "違う写真ですか？「×」で削除してから、別の写真を送ってください。",
-    "ia.relais.autre": "別の写真を受け取る",
     "ia.relais.expire": "このコードは期限切れです。新しいコードを発行してください。",
     "ia.relais.nouveau_code": "新しいコード",
     "ia.relais.annuler": "キャンセル",
@@ -5843,6 +5857,11 @@ export const ui = {
     "ia.relais.rafale": "短時間にコードを何度も発行しています。数分ほどお待ちください。",
     "ia.relais.qr": "写真送信ページのQRコード",
     "ia.relais.nom_photo": "スマートフォンの写真",
+    "ia.relais.ouvrir_plusieurs": "スマートフォンから写真を送る",
+    "ia.relais.relie": "スマートフォンと接続しました",
+    "ia.relais.relie_aide": "スマートフォンで追加・削除した写真は、ここにも反映されます。",
+    "ia.relais.relie_aide_une": "スマートフォンで選んだ写真がここに表示されます。",
+    "ia.relais.en_route": "送信中の写真：{n}枚",
     "photo.meta_titre": "写真を送る | Memory Line",
     "photo.titre": "写真を送る",
     "photo.intro": "写真はスタンドのタブレットに表示されます。",
@@ -5864,6 +5883,12 @@ export const ui = {
     "photo.code_expire_site": "このコードは期限切れです。もう一方の画面で「新しいコード」を選んでください。",
     "photo.err.rafale": "短時間に送信が集中しています。数分ほど待ってから、もう一度お試しください。",
     "photo.err.reseau": "送信できませんでした。接続を確認して、もう一度お試しください。",
+    "photo.seance.titre": "写真を送る",
+    "photo.seance.intro": "写真はスタンドのタブレットに表示されます。",
+    "photo.seance.intro_site": "写真はもう一方の画面に表示されます。",
+    "photo.seance.autre": "このコードは別のスマートフォンで使用中です。タブレットで新しいコードを発行してください。",
+    "photo.seance.autre_site": "このコードは別のスマートフォンで使用中です。もう一方の画面で「新しいコード」を選んでください。",
+    "photo.seance.en_route": "画面へ送信中",
     "panier.titre": "カート",
     "panier.vide": "カートは空です。",
     "panier.continuer": "買い物を続ける",
@@ -6791,14 +6816,8 @@ export const ui = {
     "ia.relais.preparation": "正在生成二维码…",
     "ia.relais.scanner": "请用手机扫描此二维码",
     "ia.relais.ou_adresse": "或打开此网址：",
-    "ia.relais.attente": "等待照片中…",
+    "ia.relais.attente_telephone": "等待手机连接…",
     "ia.relais.reste": "二维码还有 {minutes} 分钟有效",
-    "ia.relais.recue": "已收到手机上的照片。",
-    "ia.relais.recue_aide": "不是这张？请点击“接收另一张照片”，再从手机发送一张。",
-    "ia.relais.recue_aide_site": "不是这张？请点击“接收另一张照片”，再从手机发送一张。",
-    "ia.relais.recue_ajout": "它会添加到其他照片中。不是这张？请点击它的“×”将其移除，再发送另一张。",
-    "ia.relais.recue_croix": "不是这张？请点击它的“×”将其移除，再发送另一张。",
-    "ia.relais.autre": "接收另一张照片",
     "ia.relais.expire": "此二维码已过期。请重新获取。",
     "ia.relais.nouveau_code": "新二维码",
     "ia.relais.annuler": "取消",
@@ -6808,6 +6827,11 @@ export const ui = {
     "ia.relais.rafale": "获取二维码过于频繁。请等待几分钟。",
     "ia.relais.qr": "照片上传页面的二维码",
     "ia.relais.nom_photo": "手机照片",
+    "ia.relais.ouvrir_plusieurs": "从手机发送照片",
+    "ia.relais.relie": "手机已连接",
+    "ia.relais.relie_aide": "在手机上添加或删除的照片，这里也会同步添加或删除。",
+    "ia.relais.relie_aide_une": "在手机上选择的照片会显示在这里。",
+    "ia.relais.en_route": "正在发送的照片：{n} 张",
     "photo.meta_titre": "发送您的照片 | Memory Line",
     "photo.titre": "发送您的照片",
     "photo.intro": "照片将显示在摊位的平板上。",
@@ -6829,6 +6853,12 @@ export const ui = {
     "photo.code_expire_site": "此代码已过期。请在另一块屏幕上选择“新二维码”。",
     "photo.err.rafale": "发送过于频繁。请等待几分钟后重试。",
     "photo.err.reseau": "发送未成功。请检查网络连接后重试。",
+    "photo.seance.titre": "发送您的照片",
+    "photo.seance.intro": "照片将显示在摊位的平板上。",
+    "photo.seance.intro_site": "照片将显示在您的另一块屏幕上。",
+    "photo.seance.autre": "此代码已被另一部手机使用。请在平板上获取新代码。",
+    "photo.seance.autre_site": "此代码已被另一部手机使用。请在另一块屏幕上选择“新二维码”。",
+    "photo.seance.en_route": "正在发往屏幕",
     "panier.titre": "您的购物车",
     "panier.vide": "您的购物车是空的。",
     "panier.continuer": "继续购物",

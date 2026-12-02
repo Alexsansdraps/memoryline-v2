@@ -25,6 +25,7 @@ import type {
   RegleParier,
   RemiseAppliquee,
 } from "@memoryline/types";
+import type { SeanceRelaisPhoto } from "../ia-relais-seance.js";
 import {
   type AnyPgColumn,
   pgTable,
@@ -2884,6 +2885,15 @@ export const aiPhotoRelays = pgTable(
     envois: integer("envois").notNull().default(0),
     recueAt: timestamp("recue_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /**
+     * La séance SYNCHRONISÉE (02/12, migration 0136, ia-relais-seance.ts) :
+     * la liste des photos, la même sur le téléphone et sur l'écran, avec
+     * l'empreinte du jeton du téléphone relié. NULL : un relais ouvert par
+     * un écran d'avant le 02/12, qui relève une photo à la fois
+     * (`photo_path`). Des clés, des noms de fichiers et des états — les
+     * photos et leurs vignettes vivent sur le disque, le temps du code.
+     */
+    seance: jsonb("seance").$type<SeanceRelaisPhoto>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

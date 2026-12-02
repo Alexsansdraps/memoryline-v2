@@ -353,6 +353,8 @@ export interface RelaisOuvert {
   resteSecondes: number;
   /** Absente d'une API d'avant le 21/11, qui n'ouvrait que des relais de stand. */
   origine?: OrigineRelais;
+  /** Le relais porte la séance synchronisée (02/12, lib/seance-photos.ts). */
+  synchro?: boolean;
 }
 
 /** L'origine annoncée par l'API, si elle est lisible. */
@@ -381,13 +383,16 @@ export class ErreurRelais extends Error {
  *
  * Sans numéro (le site, 21/11) : AUCUN en-tête — c'est son absence qui dit à
  * l'API « site » ; un numéro qui ne désigne aucun stand ouvert est refusé (403).
+ *
+ * X-Relais-Seance (02/12) : l'écran tient la séance synchronisée — la liste
+ * des photos, la même sur le téléphone et ici (lib/seance-photos.ts).
  */
 export async function ouvrirRelais(): Promise<RelaisOuvert> {
   let reponse: Response;
   try {
     reponse = await fetch(`${PUBLIC_API_URL}/ia/relais`, {
       method: "POST",
-      headers: enteteNumeroStand(),
+      headers: { ...enteteNumeroStand(), "X-Relais-Seance": "1" },
     });
   } catch {
     throw new ErreurRelais("injoignable");
@@ -403,88 +408,15 @@ export async function ouvrirRelais(): Promise<RelaisOuvert> {
     jeton: d.jeton,
     resteSecondes: Number(d.resteSecondes) || 0,
     origine: origineLue(d.origine),
+    synchro: d.synchro === true,
   };
 }
 
-/** Ce que la tablette trouve en passant relever le relais. */
-export type ReleveRelais =
-  | { etat: "attente"; resteSecondes: number | null }
-  | {
-      etat: "photo";
-      fichier: File;
-      /** Le numéro de la photo sur ce code : c'est lui qu'on confirme. */
-      envoi: number;
-      resteSecondes: number | null;
-    }
-  | { etat: "expire" };
-
-/**
- * Passe voir si le téléphone a déposé une photo.
- *
- * La photo revient comme un fichier, exactement comme si on l'avait choisie
- * sur la tablette : l'écran la traite ensuite par le même chemin. Une erreur
- * réseau LÈVE — l'appelant réessaie au passage suivant, un wifi de marché qui
- * hoquette ne ferme pas le relais. La photo reste sur le serveur tant que
- * `confirmerReception` n'a pas été appelée : une réponse coupée en route est
- * resservie au passage suivant.
+/*
+ * La relève d'une photo à la fois (GET /ia/relais, puis /ia/relais/recue) a
+ * laissé la place, le 02/12, à la séance synchronisée (lib/seance-photos.ts).
+ * L'API la sert encore aux tablettes dont la page date d'avant.
  */
-export async function releverRelais(jeton: string, nomFichier: string): Promise<ReleveRelais> {
-  const reponse = await fetch(`${PUBLIC_API_URL}/ia/relais`, {
-    // X-Relais-Confirmation : cette page confirme la réception
-    // (`confirmerReception`), le serveur garde donc la photo jusque-là.
-    headers: { "X-Relais-Jeton": jeton, "X-Relais-Confirmation": "1" },
-    cache: "no-store",
-  });
-  if (reponse.status === 404 || reponse.status === 410) return { etat: "expire" };
-  const reste = Number(reponse.headers.get("X-Relais-Reste"));
-  const resteSecondes = Number.isFinite(reste) && reponse.headers.has("X-Relais-Reste") ? reste : null;
-  if (reponse.status === 204) return { etat: "attente", resteSecondes };
-  if (!reponse.ok) throw new Error(`relais HTTP ${reponse.status}`);
-  const envoi = Number(reponse.headers.get("X-Relais-Envoi"));
-  // Lue en entier AVANT de répondre « photo » : une coupure au milieu du
-  // transfert lève ici, et la photo attend toujours sur le serveur.
-  const blob = await reponse.blob();
-  return {
-    etat: "photo",
-    fichier: new File([blob], nomFichier, { type: "image/jpeg" }),
-    envoi: Number.isInteger(envoi) && envoi > 0 ? envoi : 0,
-    resteSecondes,
-  };
-}
-
-/**
- * Dit au serveur que la photo n° `envoi` est arrivée entière : il l'efface.
- *
- * Renvoie `autre: true` quand le téléphone en a déposé une plus récente
- * entre-temps — la tablette doit alors repasser la chercher. Null si la
- * confirmation n'a pas pu partir, même après trois essais : la photo
- * s'efface de toute façon avec le code, le ménage du serveur y veille.
- */
-export async function confirmerReception(
-  jeton: string,
-  envoi: number,
-): Promise<{ autre: boolean } | null> {
-  for (let essai = 0; essai < 3; essai++) {
-    if (essai) await new Promise((r) => setTimeout(r, 1000));
-    try {
-      const reponse = await fetch(`${PUBLIC_API_URL}/ia/relais/recue`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Relais-Jeton": jeton },
-        body: JSON.stringify({ envoi }),
-      });
-      // Relais fermé ou inconnu : il n'y a plus rien à confirmer.
-      if (reponse.status === 404) return { autre: false };
-      // Refusée pour de bon : la redemander n'y changerait rien.
-      if (reponse.status >= 400 && reponse.status < 500) return null;
-      if (!reponse.ok) continue;
-      const d = (await reponse.json().catch(() => null)) as { autre?: unknown } | null;
-      return { autre: d?.autre === true };
-    } catch {
-      // Un hoquet du réseau : l'essai suivant.
-    }
-  }
-  return null;
-}
 
 /**
  * Ferme le relais : la photo qui attendrait encore est effacée du serveur, le
@@ -511,10 +443,13 @@ export type EtatCodeRelais = "valide" | "inconnu" | "expire" | "rafale" | "injoi
  * parle alors de « la tablette du stand » ou de « votre écran ». L'API la
  * donne pour un code valable ou expiré ; sans elle (code inconnu, API
  * d'avant le 21/11), `origine` est absente.
+ *
+ * `synchro` (02/12) : l'écran tient la séance synchronisée ; faux pour un
+ * écran dont la page date d'avant (une photo à la fois).
  */
 export async function verifierCodeRelais(
   code: string,
-): Promise<{ etat: EtatCodeRelais; origine?: OrigineRelais }> {
+): Promise<{ etat: EtatCodeRelais; origine?: OrigineRelais; synchro?: boolean }> {
   let reponse: Response;
   try {
     reponse = await fetch(`${PUBLIC_API_URL}/ia/relais/${encodeURIComponent(code)}`, {
@@ -534,8 +469,8 @@ export async function verifierCodeRelais(
           : "injoignable";
   if (etat !== "valide" && etat !== "expire") return { etat };
   // Un corps illisible ne change rien à l'état : seule l'origine manque.
-  const d = (await reponse.json().catch(() => null)) as { origine?: unknown } | null;
-  return { etat, origine: origineLue(d?.origine) };
+  const d = (await reponse.json().catch(() => null)) as { origine?: unknown; synchro?: unknown } | null;
+  return { etat, origine: origineLue(d?.origine), synchro: d?.synchro === true };
 }
 
 /** Pourquoi une photo n'est pas partie du téléphone. */
