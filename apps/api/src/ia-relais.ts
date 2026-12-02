@@ -639,9 +639,11 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
     const expireA = new Date(Date.now() + DUREE_MS);
     let code: string | null;
 
-    if (origine === "stand") {
-      const stand = await standDuNumero(numeroFourni(c));
-      if (!stand) return c.json({ error: "Tablette non reconnue : rouvrez l'adresse du stand." }, 403);
+    // 02/12, Alexandra : « enlève cette vérification Tablette non reconnue » :
+    // une tablette dont le stand n'est pas reconnu obtient quand même un code,
+    // comme une page du site (sans stand rattaché), au lieu d'un refus.
+    const stand = origine === "stand" ? await standDuNumero(numeroFourni(c)) : null;
+    if (stand) {
       if (!stand.ouvert) return c.json({ error: "Le stand est fermé." }, 403);
 
       // Les plus anciens relais encore valables de ce stand sont fermés au-delà
