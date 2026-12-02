@@ -960,6 +960,13 @@
       "when": 1795480000000,
       "tag": "0137_vos_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1795490000000,
+      "tag": "0138_description_vos_photos",
+      "breakpoints": true
     }
   ]
 }
