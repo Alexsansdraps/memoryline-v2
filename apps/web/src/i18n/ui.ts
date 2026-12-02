@@ -256,6 +256,13 @@ export const ui = {
     "mur.texte.caracteres": "Seules les lettres latines, les chiffres et la ponctuation s'impriment : les emojis et les autres écritures ont été retirés.",
     "mur.preparation": "Préparation de votre affiche…",
     "mur.apercu_alt": "Aperçu du montage",
+    // Le bloc de photos placé par le client (02/12, MurDePhotos.tsx).
+    "mur.zone.aide":
+      "Glissez les bords ou les coins du bloc de photos pour régler le blanc autour, ou sa poignée pour le déplacer ; à deux doigts, pincez-le.",
+    "mur.zone.deplacer": "Déplacer le bloc de photos (flèches ; Maj + flèches pour l'agrandir)",
+    "mur.zone.remettre": "Remettre comme au départ",
+
+    "mur.zone.indice": "Glissez les coins pour ajuster le blanc",
     "mur.photos.geste":
       "Photo choisie : glissez-la dans son cadre pour la recadrer, ou dans un autre cadre pour l'y déplacer. Molette ou pincement pour zoomer.",
     // Tout ce que sait faire la photo choisie, au clavier compris (01/12) : lu par les lecteurs d'écran.
@@ -1438,6 +1445,12 @@ export const ui = {
     "mur.texte.caracteres": "Only Latin letters, numbers and punctuation can be printed: emojis and other scripts have been removed.",
     "mur.preparation": "Preparing your poster…",
     "mur.apercu_alt": "Collage preview",
+    "mur.zone.aide":
+      "Drag the edges or corners of the photo block to adjust the white space around it, or its handle to move it; with two fingers, pinch it.",
+    "mur.zone.deplacer": "Move the photo block (arrow keys; Shift + arrows to resize it)",
+    "mur.zone.remettre": "Reset to the original layout",
+
+    "mur.zone.indice": "Drag the corners to adjust the white space",
     "mur.photos.geste":
       "Selected photo: drag it within its frame to adjust the crop, or into another frame to move it there. Scroll or pinch to zoom.",
     "mur.case.gestes":
@@ -2521,6 +2534,12 @@ export const ui = {
     "mur.texte.caracteres": "Nur lateinische Buchstaben, Ziffern und Satzzeichen werden gedruckt: Emojis und andere Schriften wurden entfernt.",
     "mur.preparation": "Ihr Poster wird vorbereitet…",
     "mur.apercu_alt": "Vorschau der Fotocollage",
+    "mur.zone.aide":
+      "Ziehen Sie die Ränder oder Ecken des Fotoblocks, um den weißen Rand anzupassen, oder seinen Griff, um ihn zu verschieben; mit zwei Fingern können Sie ihn zusammenziehen oder aufziehen.",
+    "mur.zone.deplacer": "Fotoblock verschieben (Pfeiltasten; Umschalt + Pfeiltasten zum Vergrößern)",
+    "mur.zone.remettre": "Wie am Anfang wiederherstellen",
+
+    "mur.zone.indice": "Ziehen Sie die Ecken, um den Rand anzupassen",
     "mur.photos.geste":
       "Ausgewähltes Foto: Ziehen Sie es innerhalb seines Rahmens, um den Ausschnitt zu ändern, oder in einen anderen Rahmen, um es dorthin zu verschieben. Mausrad oder Zwei-Finger-Geste zum Zoomen.",
     "mur.case.gestes":
@@ -3621,6 +3640,12 @@ export const ui = {
     "mur.texte.caracteres": "Si stampano solo lettere latine, cifre e punteggiatura: le emoji e gli altri alfabeti sono stati rimossi.",
     "mur.preparation": "Preparazione del poster…",
     "mur.apercu_alt": "Anteprima del collage",
+    "mur.zone.aide":
+      "Trascinate i bordi o gli angoli del blocco di foto per regolare il bianco intorno, oppure la sua maniglia per spostarlo; con due dita, pizzicatelo.",
+    "mur.zone.deplacer": "Spostare il blocco di foto (frecce; Maiusc + frecce per ingrandirlo)",
+    "mur.zone.remettre": "Ripristinare come all'inizio",
+
+    "mur.zone.indice": "Trascina gli angoli per regolare il bianco",
     "mur.photos.geste":
       "Foto scelta: trascinatela nella sua cornice per regolare il ritaglio, o in un'altra cornice per spostarla lì. Rotellina o pizzico per lo zoom.",
     "mur.case.gestes":
@@ -4701,6 +4726,12 @@ export const ui = {
     "mur.texte.caracteres": "Solo se imprimen letras latinas, cifras y signos de puntuación: se han quitado los emojis y otras escrituras.",
     "mur.preparation": "Preparando su póster…",
     "mur.apercu_alt": "Vista previa del collage",
+    "mur.zone.aide":
+      "Arrastre los bordes o las esquinas del bloque de fotos para ajustar el blanco que lo rodea, o su asa para moverlo; con dos dedos, pellízquelo.",
+    "mur.zone.deplacer": "Mover el bloque de fotos (flechas; Mayús + flechas para agrandarlo)",
+    "mur.zone.remettre": "Restablecer como al principio",
+
+    "mur.zone.indice": "Arrastra las esquinas para ajustar el blanco",
     "mur.photos.geste":
       "Foto elegida: arrástrela dentro de su marco para ajustar el recorte, o a otro marco para moverla allí. Rueda o pellizco para el zoom.",
     "mur.case.gestes":
@@ -5769,6 +5800,12 @@ export const ui = {
     "mur.texte.caracteres": "印刷できるのはローマ字・数字・記号のみです。絵文字やその他の文字は削除されました。",
     "mur.preparation": "ポスターを準備中…",
     "mur.apercu_alt": "コラージュのプレビュー",
+    "mur.zone.aide":
+      "写真ブロックの辺や角をドラッグすると周りの余白を調整でき、ハンドルをドラッグすると移動できます。2本指でピンチすることもできます。",
+    "mur.zone.deplacer": "写真ブロックを移動（矢印キー、Shift + 矢印キーでサイズ変更）",
+    "mur.zone.remettre": "最初の状態に戻す",
+
+    "mur.zone.indice": "角をドラッグして余白を調整",
     "mur.photos.geste":
       "選択中の写真：枠の中でドラッグするとトリミングを調整でき、別の枠へドラッグするとその枠へ移動します。ホイールまたはピンチでズーム。",
     "mur.case.gestes": "写真{n}：ドラッグでトリミング、Alt + 矢印キーで別の枠へ移動、Deleteキーで削除、+と−でズーム",
@@ -6740,6 +6777,12 @@ export const ui = {
     "mur.texte.caracteres": "仅可打印拉丁字母、数字和标点符号：表情符号和其他文字已被删除。",
     "mur.preparation": "正在准备您的海报…",
     "mur.apercu_alt": "拼贴预览",
+    "mur.zone.aide":
+      "拖动照片区块的边或角可调整四周留白，拖动其手柄可移动区块；也可用双指缩放。",
+    "mur.zone.deplacer": "移动照片区块（方向键；Shift + 方向键调整大小）",
+    "mur.zone.remettre": "恢复初始布局",
+
+    "mur.zone.indice": "拖动四角调整留白",
     "mur.photos.geste": "已选照片：在框内拖动可调整裁剪，拖到另一个框中即可移到那里。滚轮或双指缩放。",
     "mur.case.gestes": "照片{n}：拖动可调整裁剪，Alt + 方向键移到另一个框，Delete 键移除，+ 和 − 缩放",
     "mur.case.plus": "放大",

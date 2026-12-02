@@ -159,7 +159,27 @@ export const MESURES_MUR = {
    * plutôt que de les écraser.
    */
   bandeLignesMax: 0.6,
+  /**
+   * 02/12 : le plus petit côté du bloc de photos réglé par le client
+   * (`ZoneMur`), en fraction de la largeur ou de la hauteur de la page.
+   */
+  zoneMin: 0.2,
 } as const;
+
+/**
+ * La place du bloc de photos sur la page (02/12, Alexandra : « pouvoir
+ * moduler soi-même le "mur" par rapport au blanc, au doigt/souris ») : le
+ * rectangle que couvrent les photos, de leurs bords extérieurs, en fractions
+ * de la page (x, l de la largeur ; y, h de la hauteur). Les cases du modèle
+ * s'y découpent comme dans la zone de départ. Absente : la place de départ
+ * (marges fixes et bande des lignes), à l'identique d'avant le 02/12.
+ */
+export interface ZoneMur {
+  x: number;
+  y: number;
+  l: number;
+  h: number;
+}
 
 /** Sous 150 ppp au format imprimé, une photo « risque d'être floue ». */
 export const SEUIL_PPP_FLOU = 150;
@@ -190,6 +210,10 @@ export interface GeometrieMur {
  * texte de l'affiche, que le serveur ne dessine pas (mur-photos.ts), en
  * fraction du petit côté comme `bandeTexte` ; 0 : aucune. Sans effet avec
  * `avecTexte`, la ligne d'avant, qui a sa bande à elle.
+ *
+ * `zone` (02/12) : le bloc de photos placé par le client (ZoneMur) ; il
+ * remplace alors les marges et la bande pour les photos (la ligne d'avant
+ * garde sa place). Absente : rendu identique à avant.
  */
 export function geometrieDuMur(
   modele: ModeleMur,
@@ -197,6 +221,7 @@ export function geometrieDuMur(
   largeur: number,
   hauteur: number,
   bandeLignes = 0,
+  zone: ZoneMur | null = null,
 ): GeometrieMur {
   const S = Math.min(largeur, hauteur);
   const e = MESURES_MUR.espace * S;
@@ -205,10 +230,11 @@ export function geometrieDuMur(
   // La zone des photos élargie d'un demi-espace de chaque côté : chaque case
   // en reprend un demi sur ses bords — un espace entier entre deux photos,
   // la marge exacte autour du mur.
-  const zx = m - e / 2;
-  const zy = m - e / 2;
-  const zl = largeur - 2 * m + e;
-  const zh = hauteur - 2 * m - bande + e;
+  // Le bloc placé par le client (02/12) : ses bords sont ceux des photos.
+  const zx = (zone ? zone.x * largeur : m) - e / 2;
+  const zy = (zone ? zone.y * hauteur : m) - e / 2;
+  const zl = (zone ? zone.l * largeur : largeur - 2 * m) + e;
+  const zh = (zone ? zone.h * hauteur : hauteur - 2 * m - bande) + e;
   const cases = modele.cases.map((c) => {
     const x0 = Math.round(zx + c.x * zl + e / 2);
     const y0 = Math.round(zy + c.y * zh + e / 2);

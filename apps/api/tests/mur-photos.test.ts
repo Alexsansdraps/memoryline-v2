@@ -18,7 +18,9 @@
  *     arrondis, la ligne de texte dans sa bande, l'avertissement « floue » ;
  *   - la bande des lignes de l'affiche (02/12) : lue et bornée, ignorée avec
  *     la ligne d'avant, laissée vide sous les photos (l'impression y pose
- *     les lignes), sans rien changer à un mur qui n'en a pas.
+ *     les lignes), sans rien changer à un mur qui n'en a pas ;
+ *   - le bloc de photos placé par le client (02/12) : lu strictement, les
+ *     photos posées dedans, rien de changé sans lui.
  *
  * Si MUR_SORTIE est donné (dossier), le mur de sept photos d'essai y est
  * écrit en JPEG réduit, pour le regarder.
@@ -292,6 +294,58 @@ test("la bande des lignes de l'affiche (02/12) : lue, bornée, laissée vide sou
     .raw()
     .toBuffer();
   assert.ok(bande.every((v) => v > 250), "la bande reste du fond, sans encre");
+});
+
+test("le bloc de photos placé par le client (02/12) : lu strictement, posé là, rien sans lui", async () => {
+  // 02/12, Alexandra : « pouvoir moduler soi-même le "mur" par rapport au blanc, au doigt/souris ».
+  const quatre = { modele: "quatre", photos: [1, 2, 3, 4].map(nomPhoto) };
+  const zone = { x: 0.2, y: 0.1, l: 0.6, h: 0.5 };
+  const lu = lireDemandeMur({ ...quatre, fond: "blanc", zone });
+  assert.ok(lu.ok);
+  if (!lu.ok) return;
+  assert.deepEqual(lu.demande.zone, zone);
+  // Sans zone : la demande d'avant, au champ près.
+  const sans = lireDemandeMur(quatre);
+  assert.ok(sans.ok && !("zone" in sans.demande));
+  for (const mauvaise of [
+    "large",
+    [0.1, 0.1, 0.5, 0.5],
+    { x: 0.1, y: 0.1, l: 0.5 },
+    { x: "0.1", y: 0.1, l: 0.5, h: 0.5 },
+    { x: -0.1, y: 0.1, l: 0.5, h: 0.5 },
+    { x: 0.6, y: 0.1, l: 0.5, h: 0.5 },
+    { x: 0.1, y: 0.7, l: 0.5, h: 0.5 },
+    { x: 0.1, y: 0.1, l: MESURES_MUR.zoneMin / 2, h: 0.5 },
+    { x: 0.1, y: 0.1, l: 0.5, h: Number.NaN },
+  ])
+    assert.equal(lireDemandeMur({ ...quatre, zone: mauvaise }).ok, false, JSON.stringify(mauvaise));
+
+  // La géométrie : les photos couvrent exactement le bloc, à l'arrondi près ;
+  // sans bloc, rien ne change.
+  const { largeur, hauteur } = PAGE_MUR;
+  for (const m of MODELES_MUR) {
+    assert.deepEqual(geometrieDuMur(m, false, largeur, hauteur, 0.2, null), geometrieDuMur(m, false, largeur, hauteur, 0.2), m.id);
+    const g = geometrieDuMur(m, false, largeur, hauteur, 0.2, zone);
+    const minX = Math.min(...g.cases.map((c) => c.x));
+    const minY = Math.min(...g.cases.map((c) => c.y));
+    const maxX = Math.max(...g.cases.map((c) => c.x + c.l));
+    const maxY = Math.max(...g.cases.map((c) => c.y + c.h));
+    assert.ok(Math.abs(minX - zone.x * largeur) <= 1 && Math.abs(minY - zone.y * hauteur) <= 1, `${m.id} : haut/gauche`);
+    assert.ok(Math.abs(maxX - (zone.x + zone.l) * largeur) <= 1, `${m.id} : droite`);
+    assert.ok(Math.abs(maxY - (zone.y + zone.h) * hauteur) <= 1, `${m.id} : bas`);
+  }
+
+  // La composition : les photos dans le bloc, le fond tout autour.
+  const photos = await Promise.all(COULEURS.slice(0, 4).map((c) => unie(c)));
+  const r = await composerMur(lu.demande, photos);
+  const g = geometrieDuMur(MODELES_MUR_PAR_ID.get("quatre")!, false, largeur, hauteur, 0, zone);
+  for (let i = 0; i < g.cases.length; i++) {
+    const c = g.cases[i]!;
+    assert.ok(proche(await pixel(r.png, c.x + Math.floor(c.l / 2), c.y + Math.floor(c.h / 2)), hex(COULEURS[i]!)), `case ${i}`);
+  }
+  const blanc = hex("#ffffff");
+  assert.ok(proche(await pixel(r.png, Math.round(0.1 * largeur), Math.round(0.3 * hauteur)), blanc), "à gauche du bloc");
+  assert.ok(proche(await pixel(r.png, Math.round(0.5 * largeur), Math.round(0.8 * hauteur)), blanc), "sous le bloc");
 });
 
 test("composerMur : une photo trop petite est signalée « floue »", async () => {

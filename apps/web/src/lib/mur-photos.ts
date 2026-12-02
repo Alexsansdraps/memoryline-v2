@@ -48,6 +48,8 @@ export interface CatalogueMur {
     caracteresMax: number;
     /** 02/12 ; absente d'un catalogue lu avant (gardé une heure en cache). */
     bandeLignesMax?: number;
+    /** 02/12 : le plus petit côté du bloc de photos réglé par le client ; absente d'un catalogue lu avant. */
+    zoneMin?: number;
   };
   page: { largeur: number; hauteur: number };
   largeurMm: Record<string, number>;
@@ -82,6 +84,33 @@ export function lireCatalogueMur(): Promise<CatalogueMur> {
   return catalogue;
 }
 
+/**
+ * Le bloc de photos placé par le client (02/12, Alexandra : « pouvoir moduler
+ * soi-même le "mur" par rapport au blanc, au doigt/souris ») : le rectangle
+ * des photos, de leurs bords extérieurs, en fractions de la page. Comme
+ * ZoneMur du serveur (apps/api/src/mur-photos-modeles.ts).
+ */
+export interface ZoneMur {
+  x: number;
+  y: number;
+  l: number;
+  h: number;
+}
+
+/** Repli de MESURES_MUR.zoneMin (02/12) pour un catalogue lu avant lui. */
+export const ZONE_MIN_MUR = 0.2;
+
+/**
+ * La place de départ du bloc de photos (02/12), en fractions de la page :
+ * celle que donne geometrieDuMur sans zone (marges fixes, bande des lignes).
+ */
+export function zoneDeDepart(mesures: CatalogueMur["mesures"], largeur: number, hauteur: number, bandeLignes = 0): ZoneMur {
+  const S = Math.min(largeur, hauteur);
+  const m = mesures.marge * S;
+  const bande = Math.max(0, bandeLignes) * S;
+  return { x: m / largeur, y: m / hauteur, l: (largeur - 2 * m) / largeur, h: (hauteur - 2 * m - bande) / hauteur };
+}
+
 export interface RectPx {
   x: number;
   y: number;
@@ -101,6 +130,8 @@ export interface GeometrieMur {
  * Copie de geometrieDuMur (apps/api/src/mur-photos-modeles.ts) : mêmes arrondis.
  * `bandeLignes` (02/12) : la bande des lignes de l'affiche sous les photos,
  * en fraction du petit côté ; sans effet avec `avecTexte`.
+ * `zone` (02/12) : le bloc de photos placé par le client, à la place des
+ * marges et de la bande ; absente, rien ne change.
  */
 export function geometrieDuMur(
   mesures: CatalogueMur["mesures"],
@@ -109,15 +140,16 @@ export function geometrieDuMur(
   largeur: number,
   hauteur: number,
   bandeLignes = 0,
+  zone: ZoneMur | null = null,
 ): GeometrieMur {
   const S = Math.min(largeur, hauteur);
   const e = mesures.espace * S;
   const m = mesures.marge * S;
   const bande = (avecTexte ? mesures.bandeTexte : Math.max(0, bandeLignes)) * S;
-  const zx = m - e / 2;
-  const zy = m - e / 2;
-  const zl = largeur - 2 * m + e;
-  const zh = hauteur - 2 * m - bande + e;
+  const zx = (zone ? zone.x * largeur : m) - e / 2;
+  const zy = (zone ? zone.y * hauteur : m) - e / 2;
+  const zl = (zone ? zone.l * largeur : largeur - 2 * m) + e;
+  const zh = (zone ? zone.h * hauteur : hauteur - 2 * m - bande) + e;
   const cases = modele.cases.map((c) => {
     const x0 = Math.round(zx + c.x * zl + e / 2);
     const y0 = Math.round(zy + c.y * zh + e / 2);
@@ -248,6 +280,8 @@ export interface DemandeMur {
    * la ligne de panier (`texts.lines`), comme sur l'affiche photo.
    */
   bandeLignes?: number;
+  /** 02/12 : le bloc de photos placé par le client (fractions de la page) ; absent : la place de départ. */
+  zone?: ZoneMur;
   format: string;
 }
 

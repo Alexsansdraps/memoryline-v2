@@ -54,6 +54,7 @@ import {
   type FondMur,
   type FormatMur,
   type ModeleMur,
+  type ZoneMur,
 } from "./mur-photos-modeles.js";
 
 /** La partie gardée d'une photo, en fractions de la photo (tournée de `tour` quarts de tour). */
@@ -91,6 +92,12 @@ export interface DemandeMur {
    * aucune ; toujours 0 avec `texte`, la ligne d'avant, qui a sa bande.
    */
   bandeLignes?: number;
+  /**
+   * 02/12, Alexandra : « pouvoir moduler soi-même le "mur" par rapport au
+   * blanc, au doigt/souris » : le bloc de photos placé par le client sur la
+   * page (ZoneMur, fractions). Absente : la place de départ, comme avant.
+   */
+  zone?: ZoneMur;
   format: FormatMur;
 }
 
@@ -161,9 +168,36 @@ export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande:
       return { ok: false, error: "Place du texte invalide" };
     bandeLignes = Math.min(v, MESURES_MUR.bandeLignesMax);
   }
+  // Le bloc de photos placé par le client (02/12), facultatif : quatre
+  // nombres, dans la page, aucun côté sous MESURES_MUR.zoneMin.
+  let zone: ZoneMur | null = null;
+  if (b.zone != null) {
+    const z = b.zone as Record<string, unknown>;
+    if (typeof z !== "object" || Array.isArray(z)) return { ok: false, error: "Place des photos invalide" };
+    const vals = [z.x, z.y, z.l, z.h];
+    if (!vals.every((v) => typeof v === "number" && Number.isFinite(v)))
+      return { ok: false, error: "Place des photos invalide" };
+    const [x, y, l, h] = vals as [number, number, number, number];
+    const e = 1e-4;
+    const min = MESURES_MUR.zoneMin - e;
+    if (x < -e || y < -e || l < min || h < min || x + l > 1 + e || y + h > 1 + e)
+      return { ok: false, error: "Place des photos invalide" };
+    const zx = Math.max(0, x);
+    const zy = Math.max(0, y);
+    zone = { x: zx, y: zy, l: Math.min(l, 1 - zx), h: Math.min(h, 1 - zy) };
+  }
   return {
     ok: true,
-    demande: { modele, photos, cadrages, fond, texte, ...(texte || !bandeLignes ? {} : { bandeLignes }), format },
+    demande: {
+      modele,
+      photos,
+      cadrages,
+      fond,
+      texte,
+      ...(texte || !bandeLignes ? {} : { bandeLignes }),
+      ...(zone ? { zone } : {}),
+      format,
+    },
   };
 }
 
@@ -228,7 +262,8 @@ export async function composerMur(
 ): Promise<{ png: Buffer; largeur: number; hauteur: number; flous: number[] }> {
   const { largeur, hauteur } = PAGE_MUR;
   // Les lignes de l'affiche (02/12) : leur bande, vide ici, sous les photos.
-  const g = geometrieDuMur(d.modele, d.texte != null, largeur, hauteur, d.bandeLignes ?? 0);
+  // Le bloc de photos placé par le client (02/12), sinon la place de départ.
+  const g = geometrieDuMur(d.modele, d.texte != null, largeur, hauteur, d.bandeLignes ?? 0, d.zone ?? null);
   const fond = FONDS_MUR.find((f) => f.id === d.fond)!;
   const calques: { input: Buffer; left: number; top: number }[] = [];
   const flous: number[] = [];
@@ -326,7 +361,8 @@ export function mountMurPhotosRoutes(app: Hono): void {
    * POST /ia/mur { productId, cartId, modele, photos: ["ia/<uuid>.jpg", …],
    *                cadrages?: [{ x, y, l, h, tour? } | null, …],
    *                fond?: "blanc"|"creme"|"noir", texte?: { texte, police, x?, y? },
-   *                bandeLignes?: number (02/12), format?: "A4"|"A3" }
+   *                bandeLignes?: number (02/12), zone?: { x, y, l, h } (02/12),
+   *                format?: "A4"|"A3" }
    * → { publicId, status: "prete", apercu, flous: [indices des cases] } —
    * la même réponse que /ia/generer et /ia/ciel, plus les photos qui
    * risquent d'être floues au format choisi.
@@ -394,6 +430,7 @@ export function mountMurPhotosRoutes(app: Hono): void {
             fond: d.fond,
             texte: d.texte,
             ...(d.bandeLignes ? { bandeLignes: d.bandeLignes } : {}),
+            ...(d.zone ? { zone: d.zone } : {}),
             format: d.format,
           }),
           model: MODELE_MUR,

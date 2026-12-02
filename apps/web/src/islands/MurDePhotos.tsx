@@ -36,11 +36,14 @@ import {
   geometrieDuMur,
   lireCatalogueMur,
   pppDansLaCase,
+  zoneDeDepart,
+  ZONE_MIN_MUR,
   type CadrageMur,
   type CatalogueMur,
   type DemandeMur,
   type EchecMur,
   type ModeleMur,
+  type ZoneMur,
 } from "../lib/mur-photos.ts";
 import {
   calerSurLesReperes,
@@ -490,13 +493,30 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       typeof l.x === "number" && typeof l.y === "number" ? l : { ...l, ...placesDuMontage().places.get(l.rang) },
     );
 
+  /**
+   * Le bloc de photos placé par le client (02/12, Alexandra, sur une capture
+   * du montage : « pouvoir moduler soi-même le "mur" par rapport au blanc, au
+   * doigt/souris ») : null = la place de départ (marges fixes, bande des
+   * lignes), exactement comme avant. Il part au serveur (`zone`) : il change
+   * la signature, et le rendu final se recompose comme après un recadrage.
+   */
+  const [zone, setZone] = createSignal<ZoneMur | null>(null);
+  const zoneMin = () => catalogue()?.mesures.zoneMin ?? ZONE_MIN_MUR;
+  /** La place du bloc telle qu'on la voit : celle du client, sinon celle de départ. */
+  const zoneVue = createMemo<ZoneMur | null>(() => {
+    const c = catalogue();
+    if (!c) return null;
+    return zone() ?? zoneDeDepart(c.mesures, c.page.largeur, c.page.hauteur, bandeLignes());
+  });
+
   /** La feuille entière, en pixels de 300 ppp : l'aperçu et le serveur tombent au même endroit. */
   const geo = createMemo(() => {
     const c = catalogue();
     const m = modele();
     if (!c || !m) return null;
-    // Plus de ligne dessinée par le serveur (02/12) : la bande des lignes de l'affiche.
-    return geometrieDuMur(c.mesures, m, false, c.page.largeur, c.page.hauteur, bandeLignes());
+    // Plus de ligne dessinée par le serveur (02/12) : la bande des lignes de
+    // l'affiche ; le bloc placé par le client (02/12), s'il l'a déplacé.
+    return geometrieDuMur(c.mesures, m, false, c.page.largeur, c.page.hauteur, bandeLignes(), zone());
   });
 
   /** Le cadrage utilisé pour la photo de la case `i`. */
@@ -996,10 +1016,18 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    */
   function appuiApercu(e: PointerEvent, surLaPhotoChoisie: boolean) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Le bloc de photos se règle déjà (02/12) : ce doigt-là le pince avec l'autre.
+    if (gesteBloc) {
+      attraperBloc(e, "deplacer");
+      return;
+    }
     // Le même pointeur appuie de nouveau sans avoir été vu lâcher (fenêtre
     // quittée en plein geste) : l'ancien geste s'arrête là.
     if (geste && pointeurs.has(e.pointerId)) arreterGeste();
     if (geste) {
+      // Un deuxième doigt sur une photo qui n'était pas encore choisie
+      // (02/12) : c'est le bloc de photos qui se pince, pas elle.
+      if (pincerLeBlocDepuisLaPhoto(e)) return;
       // Un deuxième doigt : la photo choisie se zoome, jamais pendant un déplacement.
       if (!geste.libre || geste.deplace || pointeurs.size !== 1) return;
       tenir(e);
@@ -1117,6 +1145,253 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     window.removeEventListener("pointercancel", gesteFin);
   }
   onCleanup(arreterGeste);
+
+  /*
+   * Le bloc de photos à sa place (02/12, Alexandra, sur une capture du
+   * montage : « pouvoir moduler soi-même le "mur" par rapport au blanc, au
+   * doigt/souris ») : sur l'aperçu en direct, quand aucune photo n'est
+   * choisie, le bloc a des poignées comme dans Canva :
+   *  - ses quatre bords s'étirent (un seul côté bouge) ;
+   *  - ses quatre coins l'agrandissent ou le rétrécissent sans le déformer,
+   *    le coin opposé restant en place ;
+   *  - sa poignée (sous le bloc), ou son cadre hors des photos, le déplacent,
+   *    calé sur le centre de la page avec les repères roses ;
+   *  - deux doigts posés sur le bloc le pincent (une photo déjà choisie, elle,
+   *    se zoome toujours).
+   * Pendant le geste, seul un cadre pointillé suit ; au lâcher, le bloc s'y
+   * pose et les cases s'y redécoupent (les cadrages suivent leurs nouvelles
+   * proportions, cadrageDansLaCase). Jamais hors de la page, jamais un côté
+   * sous `zoneMin`. Au clavier : la poignée, flèches pour le déplacer,
+   * Maj + flèches pour l'élargir ou l'allonger.
+   */
+  type PoigneeBloc = "deplacer" | "n" | "s" | "e" | "o" | "no" | "ne" | "so" | "se";
+  /** Le bloc se règle sur l'aperçu en direct seulement (le rendu final est une image). */
+  const blocReglable = () => !renduMontre() && !!geo() && !!zoneVue();
+  /** Le cadre pointillé qui suit le geste ; null hors du geste. */
+  const [zoneEnCours, setZoneEnCours] = createSignal<ZoneMur | null>(null);
+  let gesteBloc: {
+    poignee: PoigneeBloc | "pince";
+    /** La place du bloc au début du geste (ou du changement de doigts). */
+    depart: ZoneMur;
+    /** Les pointeurs posés, et où ils étaient au début. */
+    pointeurs: Map<number, { x: number; y: number }>;
+    debut: Map<number, { x: number; y: number }>;
+    reperes: ReturnType<typeof creerReperes> | null;
+    calage: Calage;
+  } | null = null;
+
+  /** Dans la page, aucun côté sous le minimum, arrondie au dix-millième (sans jamais déborder). */
+  function bornerZone(z: ZoneMur): ZoneMur {
+    const min = zoneMin();
+    const l = Math.round(Math.min(1, Math.max(min, z.l)) * 1e4);
+    const h = Math.round(Math.min(1, Math.max(min, z.h)) * 1e4);
+    const x = Math.min(Math.max(0, Math.round(z.x * 1e4)), 1e4 - l);
+    const y = Math.min(Math.max(0, Math.round(z.y * 1e4)), 1e4 - h);
+    return { x: x / 1e4, y: y / 1e4, l: l / 1e4, h: h / 1e4 };
+  }
+  /** La place de départ retrouvée (à un rien près) : le bloc redevient « par défaut ». */
+  function poserZone(z: ZoneMur | null) {
+    const d = untrack(() => {
+      const c = catalogue();
+      return c ? zoneDeDepart(c.mesures, c.page.largeur, c.page.hauteur, bandeLignes()) : null;
+    });
+    if (!z || (d && Math.abs(z.x - d.x) < 5e-4 && Math.abs(z.y - d.y) < 5e-4 && Math.abs(z.l - d.l) < 5e-4 && Math.abs(z.h - d.h) < 5e-4))
+      setZone(null);
+    else setZone(z);
+  }
+  /** Le centre du bloc calé sur celui de la page (repères roses, comme les lignes de texte). */
+  function calerLeBloc(z: ZoneMur, b: DOMRect): ZoneMur {
+    if (!gesteBloc) return z;
+    const cale = calerSurLesReperes({ x: z.x + z.l / 2, y: z.y + z.h / 2 }, [], b.width, b.height, gesteBloc.calage);
+    gesteBloc.calage = cale.calage;
+    gesteBloc.reperes?.montrer(cale.calage);
+    return { ...z, x: cale.position.x - z.l / 2, y: cale.position.y - z.h / 2 };
+  }
+  /** La nouvelle place du bloc, d'après les pointeurs (fractions de la page). */
+  function zoneDuGeste(): ZoneMur | null {
+    const gb = gesteBloc;
+    const f = feuilleALEcran();
+    if (!gb || !f) return null;
+    const d = gb.depart;
+    const min = zoneMin();
+    if (gb.poignee === "pince") {
+      const ids = [...gb.pointeurs.keys()].slice(0, 2);
+      const [a1, b1] = ids.map((id) => gb.pointeurs.get(id)!);
+      const [a0, b0] = ids.map((id) => gb.debut.get(id)!);
+      if (!a1 || !b1 || !a0 || !b0) return null;
+      const d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y);
+      const d1 = Math.hypot(a1.x - b1.x, a1.y - b1.y);
+      const kMin = Math.max(min / d.l, min / d.h);
+      const kMax = Math.min(1 / d.l, 1 / d.h);
+      const k = kMin > kMax ? 1 : Math.min(kMax, Math.max(kMin, d0 > 0 ? d1 / d0 : 1));
+      // Le milieu des doigts déplace le bloc en même temps.
+      const cx = d.x + d.l / 2 + ((a1.x + b1.x - a0.x - b0.x) / 2) / f.b.width;
+      const cy = d.y + d.h / 2 + ((a1.y + b1.y - a0.y - b0.y) / 2) / f.b.height;
+      const l = d.l * k;
+      const h = d.h * k;
+      return bornerZone(calerLeBloc(bornerZone({ x: cx - l / 2, y: cy - h / 2, l, h }), f.b));
+    }
+    const [id] = gb.pointeurs.keys();
+    const p = id == null ? undefined : gb.pointeurs.get(id);
+    const p0 = id == null ? undefined : gb.debut.get(id);
+    if (!p || !p0) return null;
+    const dx = (p.x - p0.x) / f.b.width;
+    const dy = (p.y - p0.y) / f.b.height;
+    const x1 = d.x + d.l;
+    const y1 = d.y + d.h;
+    switch (gb.poignee) {
+      case "deplacer":
+        return bornerZone(calerLeBloc(bornerZone({ ...d, x: d.x + dx, y: d.y + dy }), f.b));
+      case "e":
+        return bornerZone({ ...d, l: Math.min(1 - d.x, Math.max(min, d.l + dx)) });
+      case "s":
+        return bornerZone({ ...d, h: Math.min(1 - d.y, Math.max(min, d.h + dy)) });
+      case "o": {
+        const x = Math.min(x1 - min, Math.max(0, d.x + dx));
+        return bornerZone({ ...d, x, l: x1 - x });
+      }
+      case "n": {
+        const y = Math.min(y1 - min, Math.max(0, d.y + dy));
+        return bornerZone({ ...d, y, h: y1 - y });
+      }
+      default: {
+        // Un coin : le bloc grandit sans se déformer, le coin opposé reste en
+        // place. Le geste se lit le long de la diagonale, en pixels de la page.
+        const sx = gb.poignee.endsWith("e") ? 1 : -1;
+        const sy = gb.poignee.startsWith("s") ? 1 : -1;
+        const w0 = d.l * f.g.largeur;
+        const h0 = d.h * f.g.hauteur;
+        const dX = dx * f.g.largeur;
+        const dY = dy * f.g.hauteur;
+        const brut = ((w0 + sx * dX) * w0 + (h0 + sy * dY) * h0) / (w0 * w0 + h0 * h0);
+        const kMin = Math.max(min / d.l, min / d.h);
+        const kMax = Math.min((sx > 0 ? 1 - d.x : x1) / d.l, (sy > 0 ? 1 - d.y : y1) / d.h);
+        const k = kMin > kMax ? 1 : Math.min(kMax, Math.max(kMin, brut));
+        const l = d.l * k;
+        const h = d.h * k;
+        return bornerZone({ x: sx > 0 ? d.x : x1 - l, y: sy > 0 ? d.y : y1 - h, l, h });
+      }
+    }
+  }
+  /** Le geste repart de la place actuelle du cadre (un doigt posé ou levé en route). */
+  function reprendreLeGesteBloc(poignee: PoigneeBloc | "pince") {
+    const gb = gesteBloc;
+    if (!gb) return;
+    gb.depart = untrack(zoneEnCours) ?? gb.depart;
+    gb.debut = new Map(gb.pointeurs);
+    gb.poignee = poignee;
+    gb.calage = { x: null, y: null };
+    gb.reperes?.effacer();
+  }
+  function commencerGesteBloc(poignee: PoigneeBloc | "pince", pointeursPoses: [number, { x: number; y: number }][]) {
+    const depart = zoneVue();
+    if (!depart || !boiteApercu) return;
+    gesteBloc = {
+      poignee,
+      depart,
+      pointeurs: new Map(pointeursPoses),
+      debut: new Map(pointeursPoses),
+      reperes: creerReperes(boiteApercu),
+      calage: { x: null, y: null },
+    };
+    setZoneEnCours(depart);
+    window.addEventListener("pointermove", gesteBlocMouvement, { passive: false });
+    window.addEventListener("pointerup", gesteBlocFin);
+    window.addEventListener("pointercancel", gesteBlocFin);
+  }
+  /** Un appui sur une poignée du bloc, ou sur son cadre hors des photos. */
+  function attraperBloc(e: PointerEvent, poignee: PoigneeBloc) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // Un doigt déjà sur une photo : les deux doigts pincent le bloc.
+    if (geste) {
+      pincerLeBlocDepuisLaPhoto(e);
+      return;
+    }
+    if (gesteBloc) {
+      // Un deuxième doigt : le bloc se pince.
+      if (gesteBloc.pointeurs.size !== 1 || gesteBloc.pointeurs.has(e.pointerId)) return;
+      gesteBloc.pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      tenir(e);
+      reprendreLeGesteBloc("pince");
+      return;
+    }
+    if (!blocReglable()) return;
+    tenir(e);
+    commencerGesteBloc(poignee, [[e.pointerId, { x: e.clientX, y: e.clientY }]]);
+  }
+  /**
+   * Un deuxième doigt pendant le geste d'une photo (02/12) : si elle n'était
+   * pas déjà choisie avant ce geste, et qu'elle n'est pas partie vers un
+   * autre cadre, c'est le bloc qui se pince — la photo revient comme avant.
+   * Rend vrai quand le geste est passé au bloc.
+   */
+  function pincerLeBlocDepuisLaPhoto(e: PointerEvent): boolean {
+    const g = geste;
+    if (!g || g.dejaChoisie || g.deplace || g.pince || pointeurs.size !== 1 || pointeurs.has(e.pointerId) || !blocReglable())
+      return false;
+    const [premier] = [...pointeurs.entries()];
+    if (!premier) return false;
+    majPhoto(g.id, (x) => ({ ...x, cadrage: g.avant }));
+    arreterGeste();
+    setChoisie(null);
+    tenir(e);
+    commencerGesteBloc("pince", [premier, [e.pointerId, { x: e.clientX, y: e.clientY }]]);
+    return true;
+  }
+  function gesteBlocMouvement(e: PointerEvent) {
+    const gb = gesteBloc;
+    if (!gb || !gb.pointeurs.has(e.pointerId)) return;
+    e.preventDefault();
+    gb.pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const z = zoneDuGeste();
+    if (z) setZoneEnCours(z);
+  }
+  function gesteBlocFin(e: PointerEvent) {
+    const gb = gesteBloc;
+    if (!gb || !gb.pointeurs.delete(e.pointerId)) return;
+    // Un doigt levé d'un pincement : l'autre continue de déplacer le bloc.
+    if (gb.pointeurs.size > 0) {
+      reprendreLeGesteBloc("deplacer");
+      return;
+    }
+    const z = zoneEnCours();
+    const annule = e.type === "pointercancel";
+    arreterGesteBloc();
+    // Au lâcher, le bloc se pose : l'aperçu suit, et le rendu final se recompose.
+    if (z && !annule) poserZone(z);
+  }
+  function arreterGesteBloc() {
+    gesteBloc?.reperes?.effacer();
+    gesteBloc = null;
+    setZoneEnCours(null);
+    window.removeEventListener("pointermove", gesteBlocMouvement);
+    window.removeEventListener("pointerup", gesteBlocFin);
+    window.removeEventListener("pointercancel", gesteBlocFin);
+  }
+  onCleanup(arreterGesteBloc);
+  /** Au clavier, sur la poignée : flèches pour déplacer, Maj + flèches pour élargir ou allonger (1 % de la page). */
+  function toucheBloc(e: KeyboardEvent) {
+    const z = zoneVue();
+    if (!z) return;
+    const pas = 0.01;
+    const sens: Record<string, [number, number]> = {
+      ArrowLeft: [-pas, 0],
+      ArrowRight: [pas, 0],
+      ArrowUp: [0, -pas],
+      ArrowDown: [0, pas],
+    };
+    const v = sens[e.key];
+    if (!v) return;
+    e.preventDefault();
+    if (e.shiftKey) {
+      // Élargi ou allongé autour de son centre.
+      const l = z.l + 2 * v[0];
+      const h = z.h - 2 * v[1];
+      poserZone(bornerZone({ x: z.x + z.l / 2 - l / 2, y: z.y + z.h / 2 - h / 2, l, h }));
+    } else poserZone(bornerZone({ ...z, x: z.x + v[0], y: z.y + v[1] }));
+  }
 
   /*
    * 02/12, Alexandra : « si on clique à côté ça doit enlever le focus sur
@@ -1334,6 +1609,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       // les glisser ne recompose rien, sauf quand la bande change.
       texte: null,
       ...(bandeLignes() > 0 ? { bandeLignes: bandeLignes() } : {}),
+      // Le bloc de photos placé par le client (02/12) ; absent : la place de départ.
+      ...(zone() ? { zone: zone()! } : {}),
       format: format() === "A3" ? "A3" : "A4",
     };
   });
@@ -1580,6 +1857,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   });
   function surTouche(e: KeyboardEvent) {
     if (e.key !== "Escape" || !ouverte()) return;
+    // Le bloc de photos en plein geste (02/12) : il reste où il était.
+    if (gesteBloc) {
+      arreterGesteBloc();
+      return;
+    }
     // La photo choisie se libère d'abord (01/12) ; une photo en route vers
     // un autre cadre reste où elle était. Le focus était sur elle — sa
     // surface, sa barre, qui s'en vont — : il revient sur sa photo (01/12),
@@ -1924,6 +2206,124 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     if (b.x >= x1 || b.x + b.l <= x0 || b.y >= y1 || b.y + b.h <= y0) return "centre";
     return b.y + b.h / 2 < (y0 + y1) / 2 ? "bas" : "haut";
   };
+
+  /**
+   * Les poignées du bloc de photos (02/12, voir attraperBloc) : son cadre
+   * (hors des photos, et 6 px autour) et la poignée ronde au milieu du bord
+   * du haut le déplacent ; une bande de 14 px sur chaque bord l'étire ; un
+   * rond à chaque coin l'agrandit sans le déformer. Pendant le geste, un
+   * cadre pointillé rouge montre où il se posera.
+   */
+  const BORDS_BLOC = [
+    { id: "n", curseur: "cursor-ns-resize" },
+    { id: "s", curseur: "cursor-ns-resize" },
+    { id: "o", curseur: "cursor-ew-resize" },
+    { id: "e", curseur: "cursor-ew-resize" },
+  ] as const;
+  const COINS_BLOC = [
+    { id: "no", curseur: "cursor-nwse-resize" },
+    { id: "ne", curseur: "cursor-nesw-resize" },
+    { id: "so", curseur: "cursor-nesw-resize" },
+    { id: "se", curseur: "cursor-nwse-resize" },
+  ] as const;
+  const cadreDuBloc = () => (
+    <Show when={blocReglable() && caseActive() === null && !glisse() ? (zoneEnCours() ?? zoneVue()) : null}>
+      {(z) => {
+        const pct = (v: number) => `${v * 100}%`;
+        const styleBord = (id: (typeof BORDS_BLOC)[number]["id"]): JSX.CSSProperties => {
+          const { x, y, l, h } = z();
+          if (id === "n" || id === "s")
+            return { left: pct(x), width: pct(l), top: `calc(${pct(id === "n" ? y : y + h)} - 7px)`, height: "14px" };
+          return { top: pct(y), height: pct(h), left: `calc(${pct(id === "o" ? x : x + l)} - 7px)`, width: "14px" };
+        };
+        const styleCoin = (id: (typeof COINS_BLOC)[number]["id"]): JSX.CSSProperties => {
+          const { x, y, l, h } = z();
+          return {
+            left: `calc(${pct(id.endsWith("e") ? x + l : x)} - 16px)`,
+            top: `calc(${pct(id.startsWith("s") ? y + h : y)} - 16px)`,
+          };
+        };
+        return (
+          <>
+            {/* Le cadre du bloc : là où il n'y a pas de photo, il déplace le bloc. */}
+            <div
+              aria-hidden="true"
+              class="absolute z-[3] cursor-move"
+              style={{
+                left: `calc(${pct(z().x)} - 6px)`,
+                top: `calc(${pct(z().y)} - 6px)`,
+                width: `calc(${pct(z().l)} + 12px)`,
+                height: `calc(${pct(z().h)} + 12px)`,
+                "touch-action": "none",
+              }}
+              onPointerDown={(e) => attraperBloc(e, "deplacer")}
+              data-mur-bloc
+            />
+            <Show when={zoneEnCours()}>
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute z-[6] border-2 border-dashed border-terracotta"
+                style={{ left: pct(z().x), top: pct(z().y), width: pct(z().l), height: pct(z().h) }}
+                data-mur-bloc-geste
+              />
+            </Show>
+            <For each={BORDS_BLOC}>
+              {(b) => (
+                <div
+                  aria-hidden="true"
+                  class={`absolute z-[5] flex items-center justify-center ${b.curseur}`}
+                  style={{ ...styleBord(b.id), "touch-action": "none" }}
+                  onPointerDown={(e) => attraperBloc(e, b.id)}
+                  data-mur-bloc-bord={b.id}
+                >
+                  {/* Le bord du haut a la poignée de déplacement en son milieu. */}
+                  <Show when={b.id !== "n"}>
+                    <span
+                      class={`block rounded-full bg-paper shadow ring-1 ring-ink/60 ${b.id === "s" ? "h-1.5 w-6" : "h-6 w-1.5"}`}
+                    />
+                  </Show>
+                </div>
+              )}
+            </For>
+            <For each={COINS_BLOC}>
+              {(c) => (
+                <div
+                  aria-hidden="true"
+                  class={`absolute z-[6] flex h-8 w-8 items-center justify-center ${c.curseur}`}
+                  style={{ ...styleCoin(c.id), "touch-action": "none" }}
+                  onPointerDown={(e) => attraperBloc(e, c.id)}
+                  data-mur-bloc-coin={c.id}
+                >
+                  <span class="block h-3.5 w-3.5 rounded-full border-2 border-ink bg-paper shadow" />
+                </div>
+              )}
+            </For>
+            {/* La poignée de déplacement, au milieu du bord du haut : la seule au
+                clavier (flèches, Maj + flèches). */}
+            <button
+              type="button"
+              class="absolute z-[6] flex h-8 w-8 cursor-move items-center justify-center rounded-full bg-paper text-ink shadow ring-1 ring-ink/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+              style={{
+                left: `calc(${pct(z().x + z().l / 2)} - 16px)`,
+                top: `calc(${pct(z().y)} - 16px)`,
+                "touch-action": "none",
+              }}
+              title={tr("mur.zone.deplacer")}
+              aria-label={tr("mur.zone.deplacer")}
+              aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+              onPointerDown={(e) => attraperBloc(e, "deplacer")}
+              onKeyDown={toucheBloc}
+              data-mur-bloc-poignee
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />
+              </svg>
+            </button>
+          </>
+        );
+      }}
+    </Show>
+  );
 
   /** Le relais du téléphone, à amener à l'écran au stand. */
   let boiteRelais: HTMLDivElement | undefined;
@@ -2336,6 +2736,45 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     texte: () => tr("mur.photos.aide"),
   });
 
+  /*
+   * 02/12, Alexandra : « faut juste qu'on ait une mini animation qui montre que
+   * c'est possible » : la première fois dans la session (la tablette du stand
+   * sert à tous les clients du jour), le coin bas-droit du bloc de photos
+   * s'écarte un peu puis revient, avec une courte étiquette. Rien ne reste
+   * dessiné : l'étiquette part au premier geste ou après quelques secondes.
+   */
+  let indiceZoneVu = false;
+  try {
+    indiceZoneVu = sessionStorage.getItem("ml-mur-indice-zone") === "1";
+  } catch {
+    // Stockage refusé : retenu le temps de cette fenêtre seulement.
+  }
+  createIndiceGlisser({
+    cle: "mur-zone",
+    actif: () => !indiceZoneVu && ouverte() && photos().length >= 2 && caseActive() === null && !glisse(),
+    trouver: () => {
+      if (indiceZoneVu || !boiteApercu) return null;
+      const ligne = boiteApercu.querySelector<HTMLElement>('[data-mur-bloc-coin="se"] span');
+      const conteneur = boiteApercu.querySelector<HTMLElement>("[data-mur-indice-photos]");
+      if (!ligne || !conteneur || !aLEcran(ligne)) return null;
+      indiceZoneVu = true;
+      try {
+        sessionStorage.setItem("ml-mur-indice-zone", "1");
+      } catch {
+        // Stockage refusé.
+      }
+      queueMicrotask(() => {
+        try {
+          localStorage.removeItem("ml-indice-glisser-mur-zone");
+        } catch {
+          // Rien à effacer.
+        }
+      });
+      return { ligne, conteneur, pas: -10 };
+    },
+    texte: () => tr("mur.zone.indice"),
+  });
+
   /** Les avertissements de netteté, sous l'aperçu. */
   const avertissements = () => (
     <Show when={flous().length > 0}>
@@ -2505,6 +2944,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </Show>
                       {prisesDesPhotos()}
                       {calqueDesPhotos()}
+                      {cadreDuBloc()}
                       {gestesDeLaCase()}
                       {calqueDesLignes()}
                       {barreDeLaPhoto()}
@@ -2540,6 +2980,21 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       }
                     >
                       <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.geste")}</p>
+                    </Show>
+                    {/* Le bloc de photos à sa place (02/12) : ce qui se fait, et
+                        de quoi revenir à la place de départ. */}
+                    <Show when={blocReglable() && caseActive() === null}>
+                      <p class="mt-2 text-xs text-ink-soft">{tr("mur.zone.aide")}</p>
+                    </Show>
+                    <Show when={zone()}>
+                      <button
+                        type="button"
+                        class="mt-1 inline-flex min-h-8 items-center text-xs text-ink-soft underline underline-offset-2 transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+                        onClick={() => setZone(null)}
+                        data-mur-bloc-remettre
+                      >
+                        {tr("mur.zone.remettre")}
+                      </button>
                     </Show>
                     {avertissements()}
                   </div>
