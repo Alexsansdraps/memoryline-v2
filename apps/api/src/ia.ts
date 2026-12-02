@@ -2844,6 +2844,11 @@ export function mountIaRoutes(app: Hono): void {
       })
       .from(schema.aiGenerations)
       .where(and(gte(schema.aiGenerations.createdAt, debut), filtreDuPerimetre("fonds")));
+    // Tous les fonds depuis le début (02/12, Alexandra : « afficher les dépenses totales en IA »).
+    const [fondsTout] = await db
+      .select({ coutCents: raw<number>`coalesce(sum(${schema.aiGenerations.costCents}), 0)::int` })
+      .from(schema.aiGenerations)
+      .where(filtreDuPerimetre("fonds"));
     const plafondFonds = await plafondDesFondsDuMois(reg["ia.plafondMensuelCents"]);
     const depenseFondsCents = Number(fondsDuMois?.coutCents ?? 0);
 
@@ -2975,6 +2980,7 @@ export function mountIaRoutes(app: Hono): void {
       fonds: {
         versions: Number(fondsDuMois?.versions ?? 0),
         depenseCents: depenseFondsCents,
+        totalCents: Number(fondsTout?.coutCents ?? 0),
         plafondCents: plafondFonds.cents,
         plafondParDefaut: plafondFonds.parDefaut,
         resteCents: Math.max(0, plafondFonds.cents - depenseFondsCents),

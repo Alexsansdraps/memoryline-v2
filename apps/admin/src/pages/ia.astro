@@ -483,6 +483,16 @@ const derniere = premiere + lignes.length;
                 ? "Le plafond approche. Au-delà, la génération s'arrête d'elle-même."
                 : `Il reste ${formatPrice(stats?.resteCents ?? 0)} ce mois-ci. Chaque aperçu demandé est facturé, que le visiteur achète ou non.`}
         </p>
+        {stats && (
+          <p class="mt-2 text-sm">
+            {/* 02/12, Alexandra : « pouvoir afficher les dépenses totales en IA ». */}
+            Depuis le début : <strong>{formatPrice((stats.total?.coutCents ?? 0) + (stats.fonds?.totalCents ?? 0))}</strong> en tout
+            <span class="text-bo-muted">
+              {" "}({formatPrice(stats.total?.coutCents ?? 0)} pour les affiches des clients, {stats.total?.essais ?? 0} aperçus ;
+              {" "}{formatPrice(stats.fonds?.totalCents ?? 0)} pour les fonds)
+            </span>
+          </p>
+        )}
         {fondsDuMois && (
           <p class="mt-1 text-xs text-bo-muted">
             À part : les fonds de
@@ -557,8 +567,18 @@ const derniere = premiere + lignes.length;
   {/* =============================================================== */}
   {/* 2 — Réglages communs                                            */}
   {/* =============================================================== */}
-  <section id="reglages" class="mb-6 rounded-lg border border-bo-border bg-bo-surface p-5">
-    <h3 class="mb-1 font-semibold">Réglages</h3>
+  {/* Replié par défaut (02/12, Alexandra : « toggle ça ») ; ouvert d'office
+      quand on y est envoyé (#reglages) ou qu'un réglage est refusé. */}
+  <details
+    id="reglages"
+    open={!!erreurReglages}
+    class="group mb-6 rounded-lg border border-bo-border bg-bo-surface px-5 py-3"
+  >
+    <summary class="flex cursor-pointer list-none items-center gap-2 py-1">
+      <span aria-hidden="true" class="text-bo-muted transition-transform group-open:rotate-90">▸</span>
+      <h3 class="font-semibold">Réglages</h3>
+    </summary>
+    <div class="pt-2">
     {/* Réécrit le 26/11 : « vient s'ajouter à celui-ci » n'est plus vrai
         depuis le 25/11 (la consigne d'un style part seule), et la phrase
         contredisait l'aide du style commun juste en dessous. */}
@@ -720,7 +740,12 @@ const derniere = premiere + lignes.length;
         Enregistrer les réglages
       </button>
     </form>
-  </section>
+    </div>
+  </details>
+  <script is:inline>
+    // Arrivée par #reglages (« réglez un plafond dans les réglages ») : on déplie.
+    if (location.hash === "#reglages") document.getElementById("reglages")?.setAttribute("open", "");
+  </script>
 
   {/* =============================================================== */}
   {/* 3 — Galerie des générations                                     */}

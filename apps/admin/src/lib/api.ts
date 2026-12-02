@@ -1949,6 +1949,8 @@ export interface FondsDuMoisIa {
   versions: number;
   /** Versions en cours comprises : leur coût est réservé au lancement. */
   depenseCents: number;
+  /** Tous les fonds depuis le début (02/12) ; absent d'une API plus ancienne. */
+  totalCents?: number;
   plafondCents: number;
   /** Vrai sans réglage : c'est alors la moitié du plafond des affiches. */
   plafondParDefaut: boolean;
