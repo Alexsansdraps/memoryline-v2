@@ -103,6 +103,7 @@ import { mountFondsIa } from "./fonds-ia.js";
 import { mountCouleursDessins } from "./couleurs-dessins.js";
 import { mountCourriers } from "./courriers.js";
 import { mountModeEssai } from "./mode-essai.js";
+import { mountEnCeMoment } from "./en-ce-moment.js";
 import { mountPromotions } from "./promotions.js";
 import { mountBandeau } from "./bandeau.js";
 import { mountArchives } from "./archives.js";
@@ -2645,6 +2646,8 @@ mountCourriers(app);
 // Le mode essai, tel que le back-office le lit pour n'afficher qu'en essai
 // l'aide des commandes test et la marche à suivre pour en sortir.
 mountModeEssai(app);
+// « En ce moment » sur l'accueil du BO : qui compose, qui remplit un panier.
+mountEnCeMoment(app);
 // Les promotions : celles du panier et de la caisse (/promos,
 // /promos/verifier), et l'écran qui les règle (/admin/promos…).
 mountPromotions(app);

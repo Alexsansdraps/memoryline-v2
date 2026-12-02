@@ -12,7 +12,7 @@ import { apiInterne } from "../lib/api-interne.ts";
  * Les montants sont réservés à la propriétaire. Une vendeuse recrutée pour un
  * salon voit ce qu'elle a à voir : les ventes du stand, et rien du site.
  */
-import { url } from "../lib/url.ts";
+import { apiUrl, url } from "../lib/url.ts";
 import Admin from "../layouts/Admin.astro";
 import { adminApi, formatPrice, type Stats } from "../lib/api.ts";
 import { modeEssai } from "../lib/mode-essai.ts";
@@ -35,6 +35,25 @@ const PERIODES = [
 ];
 const demande = Number(Astro.url.searchParams.get("jours"));
 const jours = PERIODES.some((p) => p.jours === demande) ? demande : 30;
+
+/**
+ * « En ce moment » (02/12, Alexandra : savoir si quelqu'un crée son affiche,
+ * sur les stands et en ligne). Lu une première fois ici pour que l'encadré
+ * arrive rempli, puis relu toutes les 30 secondes par le petit script en bas
+ * de page. Des comptes seulement (GET /admin/en-ce-moment, en-ce-moment.ts),
+ * réservés au propriétaire : la garde de l'API refuse cette route au vendeur.
+ */
+let enCeMoment: unknown = null;
+if (isOwner) {
+  try {
+    const res = await fetch(`${apiInterne()}/admin/en-ce-moment`, {
+      headers: { cookie: Astro.request.headers.get("cookie") ?? "" },
+    });
+    if (res.ok) enCeMoment = await res.json();
+  } catch {
+    // Le script réessaiera dans 30 secondes.
+  }
+}
 
 let stats: Stats | null = null;
 let error: string | null = null;
@@ -199,6 +218,26 @@ const teinte = (sens: string) =>
 
 <Admin title="Accueil">
   {error && <p class="mb-4 text-sm text-red-600">API injoignable : {error}</p>}
+
+  {/* « En ce moment » : y a-t-il des clients en train de composer, sur le
+      site ou au stand ? Tout à zéro, c'est le calme : le bon moment pour une
+      mise en ligne. Les lignes sont écrites par le script en bas de page. */}
+  {isOwner && (
+    <section
+      id="en-ce-moment"
+      class="mb-6 rounded-lg border border-bo-border bg-bo-surface p-4"
+      aria-live="polite"
+    >
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold">En ce moment</h2>
+        <span data-pastille class="hidden rounded-full px-2 py-0.5 text-xs"></span>
+      </div>
+      <ul data-lignes class="space-y-1 text-sm">
+        <li class="text-bo-muted">Lecture…</li>
+      </ul>
+      <p data-maj class="mt-2 text-xs text-bo-muted"></p>
+    </section>
+  )}
 
   {/* Les ventes des stands en cours (17/11) : ce qu'on regarde d'abord un
       jour de marché. Rien quand aucun stand ne se tient aujourd'hui. */}
@@ -448,4 +487,78 @@ const teinte = (sens: string) =>
       )}
     </ul>
   </div>
+
+  {isOwner && (
+    <script
+      is:inline
+      define:vars={{ adresseEnCeMoment: apiUrl("/admin/en-ce-moment"), premiereLecture: enCeMoment }}
+    >
+      // « En ce moment » : relu toutes les 30 secondes, sans recharger la
+      // page, et seulement quand l'onglet est visible (un onglet oublié en
+      // arrière-plan n'interroge pas l'API pour rien).
+      (() => {
+        const boite = document.getElementById("en-ce-moment");
+        if (!boite) return;
+        const lignes = boite.querySelector("[data-lignes]");
+        const pastille = boite.querySelector("[data-pastille]");
+        const maj = boite.querySelector("[data-maj]");
+
+        /** « 1 panier », « 0 panier », « 2 paniers » : le pluriel à partir de 2. */
+        const pl = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+        const heure = (d) =>
+          d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+        function afficher(d) {
+          const telephones = d.telephones.site + d.telephones.stand;
+          const qr = d.qrOuverts.site + d.qrOuverts.stand;
+          const textes = [
+            `${pl(d.paniers.site, "panier")} en cours sur le site, ${d.paniers.stand} au stand`,
+            `${pl(d.creations.site, "affiche")} en création sur le site, ${d.creations.stand} au stand`,
+            `${pl(telephones, "téléphone")} relié${telephones > 1 ? "s" : ""}` +
+              (qr > telephones ? ` (${pl(qr, "QR code")} ouvert${qr > 1 ? "s" : ""})` : ""),
+            `${pl(d.commandes.site, "commande")} passée${d.commandes.site > 1 ? "s" : ""} sur le site, ${d.commandes.stand} au stand`,
+          ];
+          lignes.replaceChildren(
+            ...textes.map((t) => {
+              const li = document.createElement("li");
+              li.textContent = t;
+              return li;
+            }),
+          );
+          pastille.classList.remove("hidden", "bg-green-100", "text-green-800", "bg-amber-100", "text-amber-900");
+          if (d.calme) {
+            pastille.textContent = "Calme";
+            pastille.title = "Personne sur le site ni au stand : le bon moment pour une mise en ligne.";
+            pastille.classList.add("bg-green-100", "text-green-800");
+          } else {
+            pastille.textContent = "Des clients sont là";
+            pastille.title = "Mieux vaut attendre le calme avant une mise en ligne.";
+            pastille.classList.add("bg-amber-100", "text-amber-900");
+          }
+          maj.textContent = `Sur les ${d.minutes} dernières minutes (affiches, murs et ciels compris). Mis à jour à ${heure(new Date(d.lueA))}.`;
+        }
+
+        async function relire() {
+          try {
+            const res = await fetch(adresseEnCeMoment, { credentials: "include", cache: "no-store" });
+            if (!res.ok) throw new Error(String(res.status));
+            afficher(await res.json());
+          } catch {
+            // On garde les derniers chiffres, en disant qu'ils ne sont plus frais.
+            maj.textContent = `Mise à jour impossible à ${heure(new Date())} : nouvel essai dans 30 secondes.`;
+          }
+        }
+
+        if (premiereLecture) afficher(premiereLecture);
+        else relire();
+        setInterval(() => {
+          if (document.visibilityState === "visible") relire();
+        }, 30000);
+        // De retour sur l'onglet : relu tout de suite, sans attendre le prochain tour.
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") relire();
+        });
+      })();
+    </script>
+  )}
 </Admin>
