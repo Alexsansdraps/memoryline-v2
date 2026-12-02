@@ -142,8 +142,13 @@ export interface MurDePhotosProps {
   onStyles?: (premiere: File | null, relais?: RelaisTransmis) => void;
 }
 
-type Onglet = "modele" | "photos" | "texte" | "format";
-const ONGLETS: readonly Onglet[] = ["modele", "photos", "texte", "format"];
+/**
+ * Les onglets du montage. « Modèle » et « Photos » n'en font plus qu'un
+ * (02/12, Alexandra : « le modèle doit être dans le même onglet que
+ * photos ») : on ajoute ses photos, puis le modèle juste en dessous.
+ */
+type Onglet = "photos" | "texte" | "format";
+const ONGLETS: readonly Onglet[] = ["photos", "texte", "format"];
 
 /** Une photo du montage : l'original (envoyé au serveur, et rendu à l'affiche IA quand il reste seul), sa vignette, son envoi. */
 interface PhotoMur {
@@ -357,7 +362,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   }
 
   const [ouverte, setOuverte] = createSignal(false);
-  const [volet, setVolet] = createSignal<Onglet>("modele");
+  const [volet, setVolet] = createSignal<Onglet>("photos");
   const [modeleId, setModeleId] = createSignal("sept");
   // « la couleur du fond est blanc pas crème » (Alexandra, 30/11).
   const [fondId, setFondId] = createSignal("blanc");
@@ -1997,8 +2002,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   }
   /*
    * Venu de l'affiche photo (01/12, AffichePhoto.tsx) : la fenêtre s'ouvre
-   * aussitôt, avec les photos choisies là-bas. Plusieurs : on regarde le
-   * modèle qu'elles remplissent ; aucune ou une : on en ajoute d'abord.
+   * aussitôt, avec les photos choisies là-bas, sur l'onglet « Photos »
+   * (02/12 : le modèle y est aussi, sous les photos).
    * Toutes passent par ajouterFichiers (01/12) : au-delà de 9, les suivantes
    * ne s'ajoutent pas, et l'étape « Photos », ouverte alors, le dit
    * aussitôt (mur.photos.max).
@@ -2013,11 +2018,12 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const depart = props.photosDeDepart ?? [];
     if (!props.ouvrirDEmblee && !depart.length) return;
     ouvrir();
-    setVolet(!props.relaisDeDepart && depart.length > 1 && depart.length <= PHOTOS_MAX ? "modele" : "photos");
-    if (depart.length)
-      void ajouterFichiers(depart).then(() => {
-        if (message()) setVolet("photos");
-      });
+    // 02/12 (Alexandra : « quand on clique sur mur de photos on doit pouvoir
+    // choisir nos photos avec 9 max ») : toujours l'onglet « Photos », qui
+    // porte aussi le modèle, « Ajouter des photos » en tête ; les photos
+    // déjà choisies y sont, un refus s'y lit.
+    setVolet("photos");
+    if (depart.length) void ajouterFichiers(depart);
   });
   function surTouche(e: KeyboardEvent) {
     if (e.key !== "Escape" || !ouverte()) return;
@@ -3212,9 +3218,86 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </For>
                     </div>
 
-                    {/* 1. Le modèle et le fond. */}
-                    <div id={idEtape("modele")} hidden={volet() !== "modele"}>
-                      <p class="mt-5 text-sm font-medium">{tr("mur.modele.titre")}</p>
+                    {/* 1. Les photos, puis le modèle juste en dessous (02/12). La rangée des vignettes et le panneau
+                        « Photo N » (Recadrer, ←, →, Retirer) ne sont plus là
+                        (01/12, Alexandra : « enlève ça ») : tout se fait sur
+                        l'aperçu, sur la photo choisie. */}
+                    <div id={idEtape("photos")} hidden={volet() !== "photos"}>
+                      <div
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setSurvolDepot(true);
+                        }}
+                        onDragLeave={() => setSurvolDepot(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setSurvolDepot(false);
+                          const l = [...(e.dataTransfer?.files ?? [])];
+                          if (l.length) void ajouterFichiers(l);
+                        }}
+                        class={`mt-5 border-2 border-dashed px-4 py-5 text-center transition-colors ${
+                          survolDepot() ? "border-ink bg-ink/5" : "border-ink/25"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => choisirFichiers()}
+                          disabled={photos().length >= maxPhotos()}
+                          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+                          data-mur-ajouter
+                        >
+                          {tr("mur.photos.bouton")}
+                        </button>
+                        <p class="mt-2 hidden text-sm text-ink-soft md:block">{tr("mur.photos.depot")}</p>
+                        <p class="mt-2 text-sm text-ink-soft">
+                          {tr("mur.photos.compte")
+                            .replace("{n}", String(Math.min(photos().length, nombre())))
+                            .replace("{total}", String(nombre()))}
+                        </p>
+                        {/* Plus de « Créer l'affiche avec cette seule photo » (02/12, Alexandra :
+                            « enlève ça ») : pour une seule photo, on choisit un autre style. */}
+                      </div>
+                      <Show when={message()}>
+                        <p role="status" class="mt-3 text-sm text-terracotta-deep">
+                          {message()}
+                        </p>
+                      </Show>
+                      {/* Les photos du téléphone s'ajoutent au bout ; le
+                          relais de l'affiche photo, s'il était ouvert,
+                          continue ici (`reprise`), et y retourne avec la
+                          seule photo qui reste (`passerLaMain`, 01/12).
+                          Au stand, « Ajouter une photo » sur un cadre vide
+                          l'amène à l'écran (boiteRelais, 01/12). */}
+                      {/* La séance synchronisée (02/12) : le téléphone voit
+                          les photos du montage dans leur ordre (`photos`),
+                          en ajoute plusieurs d'un coup, et en retire d'une
+                          croix (`onRetrait`). Il s'ouvre même à 9 photos :
+                          le téléphone sert aussi à en retirer. */}
+                      <Show when={props.stand || grandEcran()}>
+                        <div ref={boiteRelais} data-mur-relais>
+                          <RelaisPhoto
+                            langue={props.langue}
+                            stand={!!props.stand}
+                            disponible={true}
+                            occupe={false}
+                            photos={photos().map((p) => p.fichier)}
+                            max={PHOTOS_MAX}
+                            reprise={() => {
+                              const r = relaisAReprendre;
+                              relaisAReprendre = null;
+                              return r;
+                            }}
+                            passerLaMain={(f) => (passerLeRelais = f)}
+                            onPhotos={(l) => void ajouterFichiers(l, true)}
+                            onRetrait={retireesDuTelephone}
+                          />
+                        </div>
+                      </Show>
+                      {/* Le modèle et le sens (02/12, Alexandra : « le modèle doit être dans
+                          le même onglet que photos ») : l'ancien onglet « Modèle », juste sous
+                          les photos. Il suit le nombre de photos tant que le client n'en a pas
+                          choisi un lui-même (modeleALaMain, plus haut). */}
+                      <p class="mt-6 text-sm font-medium">{tr("mur.modele.titre")}</p>
                       <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
                         <For each={catalogue()!.modeles}>
                           {(m) => {
@@ -3301,84 +3384,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </Show>
                     </div>
 
-                    {/* 2. Les photos. La rangée des vignettes et le panneau
-                        « Photo N » (Recadrer, ←, →, Retirer) ne sont plus là
-                        (01/12, Alexandra : « enlève ça ») : tout se fait sur
-                        l'aperçu, sur la photo choisie. */}
-                    <div id={idEtape("photos")} hidden={volet() !== "photos"}>
-                      <div
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setSurvolDepot(true);
-                        }}
-                        onDragLeave={() => setSurvolDepot(false)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setSurvolDepot(false);
-                          const l = [...(e.dataTransfer?.files ?? [])];
-                          if (l.length) void ajouterFichiers(l);
-                        }}
-                        class={`mt-5 border-2 border-dashed px-4 py-5 text-center transition-colors ${
-                          survolDepot() ? "border-ink bg-ink/5" : "border-ink/25"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => choisirFichiers()}
-                          disabled={photos().length >= maxPhotos()}
-                          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                          data-mur-ajouter
-                        >
-                          {tr("mur.photos.bouton")}
-                        </button>
-                        <p class="mt-2 hidden text-sm text-ink-soft md:block">{tr("mur.photos.depot")}</p>
-                        <p class="mt-2 text-sm text-ink-soft">
-                          {tr("mur.photos.compte")
-                            .replace("{n}", String(Math.min(photos().length, nombre())))
-                            .replace("{total}", String(nombre()))}
-                        </p>
-                        {/* Plus de « Créer l'affiche avec cette seule photo » (02/12, Alexandra :
-                            « enlève ça ») : pour une seule photo, on choisit un autre style. */}
-                      </div>
-                      <Show when={message()}>
-                        <p role="status" class="mt-3 text-sm text-terracotta-deep">
-                          {message()}
-                        </p>
-                      </Show>
-                      {/* Les photos du téléphone s'ajoutent au bout ; le
-                          relais de l'affiche photo, s'il était ouvert,
-                          continue ici (`reprise`), et y retourne avec la
-                          seule photo qui reste (`passerLaMain`, 01/12).
-                          Au stand, « Ajouter une photo » sur un cadre vide
-                          l'amène à l'écran (boiteRelais, 01/12). */}
-                      {/* La séance synchronisée (02/12) : le téléphone voit
-                          les photos du montage dans leur ordre (`photos`),
-                          en ajoute plusieurs d'un coup, et en retire d'une
-                          croix (`onRetrait`). Il s'ouvre même à 9 photos :
-                          le téléphone sert aussi à en retirer. */}
-                      <Show when={props.stand || grandEcran()}>
-                        <div ref={boiteRelais} data-mur-relais>
-                          <RelaisPhoto
-                            langue={props.langue}
-                            stand={!!props.stand}
-                            disponible={true}
-                            occupe={false}
-                            photos={photos().map((p) => p.fichier)}
-                            max={PHOTOS_MAX}
-                            reprise={() => {
-                              const r = relaisAReprendre;
-                              relaisAReprendre = null;
-                              return r;
-                            }}
-                            passerLaMain={(f) => (passerLeRelais = f)}
-                            onPhotos={(l) => void ajouterFichiers(l, true)}
-                            onRetrait={retireesDuTelephone}
-                          />
-                        </div>
-                      </Show>
-                    </div>
-
-                    {/* 3. Le texte (02/12) : l'étape Texte de l'affiche photo, à
+                    {/* 2. Le texte (02/12) : l'étape Texte de l'affiche photo, à
                         l'identique (AfficheIA.tsx, blocTextes) — Alexandra : « il
                         faut garder même en mur de photo, la possibilité de mettre
                         plusieurs lignes de texte donc faut rien changer ». Trois
@@ -3499,7 +3505,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </div>
                     </div>
 
-                    {/* 4. Le format, le rendu final, le panier. */}
+                    {/* 3. Le format, le rendu final, le panier. */}
                     <div id={idEtape("format")} hidden={volet() !== "format"}>
                       <Show when={formats().length > 1}>
                         <p class="mt-5 text-sm font-medium">{tr("produit.format")}</p>
