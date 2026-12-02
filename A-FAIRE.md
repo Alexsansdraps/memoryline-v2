@@ -19,6 +19,7 @@ Fichier de reprise, à lire en premier. **`main` fait foi** : la prod est une mi
     - « + Ajouter une photo » dans un cadre vide ;
   - plus de vignettes numérotées ni de panneau « Recadrer ← → Retirer » ;
   - le relais du téléphone passe d'une fenêtre à l'autre sans rescanner.
+- **Puis en prod** : `bec1635` (étiquette `prod-02-12-09h40`, mail `2026-12-02-0935.md`), mis en ligne le 02/12 vers 9 h 40 sur sa demande (« tout est prêt à mettre en ligne ? Si oui mets en ligne »). C'est le texte du montage, comme partout (« garder même en mur de photo la possibilité de mettre plusieurs lignes de texte ») : la même étape Texte que l'affiche photo (3 lignes, polices, tailles, couleur, glisser avec repères), lignes au format `texts.lines` imprimées par le même chemin que l'affiche photo ; le serveur garde une bande vide sous les photos (`bandeLignes`) ; montages d'avant inchangés. À tester : un montage avec 1 à 3 lignes, glisser une ligne, le panier, « Modifier » depuis le panier ; les 9 clés `mur.texte.*` de ui.ts ne servent plus (laissées).
 - **À tester par Alexandra** : rien n'a été essayé au navigateur. Compilé ; 670 tests de l'API sur 685 passent sur base jetable, et les 3 échecs viennent de la base vide et du conteneur.
   - Ciel : glisser une ombre sur la tablette ; « Modifier » depuis le panier.
   - BO › Clients : cocher et exporter des lignes arrivées en descendant. BO › Produits : un tri de colonne.
@@ -234,7 +235,8 @@ ssh -n -i ~/.ssh/memoryline_deploiement debian@51.255.34.187 "tar -xzf ~/memoryl
   - Le service `db18` (postgres:18, conteneur `memoryline-db18`) est déclaré dans `docker-compose.override.yml` (exclu de git).
   - Les images de prod sont copiées dans `data/assets`.
   - PC de la maison : pour recharger la copie, voir `Documents/memory-line/copie-prod/LISEZMOI.txt`.
-- **Docker Desktop** peut être arrêté : le relancer, puis `docker start memoryline-db18` si la base n'est pas démarrée.
+- **Docker Desktop** peut être arrêté : le relancer, puis `docker start memoryline-db18` si la base n'est pas démarrée (puis `docker restart memoryline-api` si le site répond 503).
+- **Mémoire de Docker (PC du bureau)** : plafonnée à 4 Go par `C:\Users\Porhansl\.wslconfig` (02/12, « il faudrait que docker prenne moins de ram » ; 2 Go d'échange, mémoire inutilisée rendue à Windows). Prend effet après `wsl --shutdown`. Pour revenir en arrière : supprimer le fichier, puis `wsl --shutdown`.
 - **Adresses** : site `http://localhost:8080`, BO `http://localhost:4322/bo`.
 - **Recette des tests** sur une base JETABLE (Git Bash, racine du dépôt), conteneur `memoryline-db` (ou `memoryline-db18`) :
   ```
