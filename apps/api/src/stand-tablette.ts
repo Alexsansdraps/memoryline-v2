@@ -45,3 +45,21 @@ export async function standDuNumero(valeur: string) {
 export function valeurInterneDeCode(): string {
   return randomBytes(12).toString("hex");
 }
+
+/**
+ * Le stand de la tablette, même quand son numéro manque ou n'est pas reconnu
+ * (02/12, Alexandra : « enlève cette vérification Tablette non reconnue »,
+ * « ça doit pas être écrit, faut arrêter avec ça ») : le numéro s'il est bon,
+ * sinon LE stand ouvert quand il n'y en a qu'un (le cas de la boutique). Pour
+ * les routes que seule la tablette appelle (/salon/*, relais ouvert au stand) :
+ * jamais pour une page du site, qu'il ne faut pas faire passer pour le stand.
+ */
+export async function standDeLaTablette(c: Context) {
+  const stand = await standDuNumero(numeroFourni(c));
+  if (stand) return stand;
+  const ouverts = await db
+    .select()
+    .from(schema.stands)
+    .where(and(eq(schema.stands.ouvert, true), isNull(schema.stands.archivedAt)));
+  return ouverts.length === 1 ? ouverts[0] : undefined;
+}

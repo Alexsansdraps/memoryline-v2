@@ -38,7 +38,7 @@ import { and, asc, count, desc, eq, inArray, isNull, like, ne, notInArray, sql a
 import { FUSEAU_BOUTIQUE } from "@memoryline/types";
 import { randomInt } from "node:crypto";
 import { db, schema } from "./db/client.js";
-import { numeroFourni, standDuNumero, valeurInterneDeCode } from "./stand-tablette.js";
+import { numeroFourni, standDeLaTablette, standDuNumero, valeurInterneDeCode } from "./stand-tablette.js";
 import { fr } from "./courriels/fr.js";
 import { enregistrerFichiersDImpression } from "./configurator-routes.js";
 import { rattacherGenerationsAuPanier } from "./ia.js";
@@ -90,7 +90,7 @@ export function mountSalonRoutes(app: Hono): void {
    * faut dire que le stand est fermé.
    */
   app.get("/salon/etat", async (c) => {
-    const stand = await standDuNumero(numeroFourni(c));
+    const stand = await standDeLaTablette(c);
     const autorise = !!stand?.ouvert;
     // « ouvert » répond à « y a-t-il un stand ouvert quelque part ».
     const [ouverts] = await db
@@ -138,7 +138,7 @@ export function mountSalonRoutes(app: Hono): void {
    */
   app.post("/salon/commandes/rouvrir", async (c) => {
     // Le numéro de la tablette (en-tête X-Stand), plus de code (30/11).
-    const stand = await standDuNumero(numeroFourni(c));
+    const stand = await standDeLaTablette(c);
     if (!stand) return c.json({ error: "Tablette non reconnue : rouvrez l'adresse du stand." }, 403);
     // Stand fermé : la revalidation serait refusée (« Le stand est fermé »),
     // et la vente, payée, resterait un panier invisible.
@@ -295,7 +295,7 @@ export function mountSalonRoutes(app: Hono): void {
   app.post("/salon/commandes", async (c) => {
     // Le numéro de la tablette (en-tête X-Stand) dit QUEL stand (30/11,
     // plus de code à taper) ; sans numéro d'un stand existant, refus.
-    const stand = await standDuNumero(numeroFourni(c));
+    const stand = await standDeLaTablette(c);
     if (!stand) return c.json({ error: "Tablette non reconnue : rouvrez l'adresse du stand." }, 403);
     if (!stand.ouvert) return c.json({ error: "Le stand est fermé." }, 403);
 

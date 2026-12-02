@@ -116,7 +116,9 @@ export default function CommandeStand(props: {
       }
       const ferme = etat.standFerme === true || !etat.ouvert;
       setStandFerme(ferme);
-      setErreurStand(tr(ferme ? "stand.ferme" : "stand.adresse_refusee"));
+      // 02/12, Alexandra : « Tablette non reconnue » ne doit plus jamais s'écrire ;
+      // seul « stand fermé » se dit (le serveur prend d'office le stand ouvert).
+      setErreurStand(ferme ? tr("stand.ferme") : null);
     } catch {
       // Le stand n'a pas répondu : rien à dire tant qu'on ne valide pas.
     }
@@ -184,7 +186,7 @@ export default function CommandeStand(props: {
         // Stand refermé (ou archivé) en plein salon : le panier, le nom et
         // l'adresse restent en l'état ; on dit lequel.
         await lireEtat();
-        if (!erreurStand()) setErreurStand(tr("stand.adresse_refusee"));
+        if (!erreurStand()) setErreur(tr("stand.erreur"));
       } else {
         setErreur(
           err instanceof ErreurSalon && err.message ? err.message : tr("stand.erreur"),

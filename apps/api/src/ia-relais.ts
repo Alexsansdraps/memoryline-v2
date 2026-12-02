@@ -88,6 +88,7 @@ import {
   normaliserPhoto,
 } from "./ia.js";
 import { ALPHABET, nouveauCode, numeroFourni, standDuNumero } from "./salon.js";
+import { standDeLaTablette } from "./stand-tablette.js";
 import {
   MAX_PHOTOS_SEANCE,
   annoncer,
@@ -642,7 +643,7 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
     // 02/12, Alexandra : « enlève cette vérification Tablette non reconnue » :
     // une tablette dont le stand n'est pas reconnu obtient quand même un code,
     // comme une page du site (sans stand rattaché), au lieu d'un refus.
-    const stand = origine === "stand" ? await standDuNumero(numeroFourni(c)) : null;
+    const stand = origine === "stand" ? ((await standDeLaTablette(c)) ?? null) : null;
     if (stand) {
       if (!stand.ouvert) return c.json({ error: "Le stand est fermé." }, 403);
 

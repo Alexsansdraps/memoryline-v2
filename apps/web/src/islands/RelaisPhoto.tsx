@@ -339,7 +339,7 @@ export default function RelaisPhoto(props: {
           cause === "rafale"
             ? "ia.relais.rafale"
             : cause === "stand_refuse" && auStand
-              ? "stand.adresse_refusee"
+              ? "ia.relais.injoignable"
               : "ia.relais.injoignable",
         ),
       );
