@@ -476,15 +476,25 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     // plus haut qu'elle (trois grandes lignes coupées à la main), il monte
     // sur les photos plutôt que de sortir de la feuille.
     let y = 1 - marge - ecart - bloc + boites[0]!.deborde;
-    // 02/12, Alexandra : « faut que ça pousse le texte quand on descend » : le
-    // bloc de photos réglé à la main, les lignes non glissées se posent juste
-    // sous lui (un espace entre photos), sans sortir de la marge du bas.
+    // 02/12, Alexandra : « faut que ça pousse le texte quand on descend »,
+    // puis « faut que ça pousse quitte à ce que les textes se superposent » :
+    // le bloc de photos réglé à la main, les lignes non glissées se posent
+    // TOUJOURS sous lui (un espace entre photos), jamais sur les photos. Sans
+    // la place pour tout le bloc avant la marge du bas, leurs écarts se
+    // resserrent jusqu'à se chevaucher, chaque ligne restant dans la page.
     const z = zone();
-    if (z) y = Math.min(z.y + z.h + ecart, 1 - marge - bloc) + boites[0]!.deborde;
+    let serre = 1;
+    if (z) {
+      const haut = z.y + z.h + ecart;
+      const place = 1 - marge - haut;
+      y = haut + boites[0]!.deborde;
+      if (bloc > place) serre = Math.max(0, (place - boites[0]!.deborde) / Math.max(1e-6, bloc - boites[0]!.deborde));
+    }
     remplies.forEach((l, i) => {
       const b = boites[i]!;
-      places.set(l.rang, { x: 0.5, y: Math.round((y + b.boite / 2) * 1e4) / 1e4 });
-      y += b.boite + (ecarts[i] ?? 0);
+      const centre = Math.min(y + b.boite / 2, 1 - b.boite / 2);
+      places.set(l.rang, { x: 0.5, y: Math.round(centre * 1e4) / 1e4 });
+      y += (b.boite + (ecarts[i] ?? 0)) * serre;
     });
     return { places, bande };
   });
