@@ -121,6 +121,7 @@ export function messagesDuConfigurateur(
     // 01/12, Alexandra : « montrer qu'on peut bouger les textes ».
     indiceGlisserTexte: tr("texte.glisser_indice"),
     astuceGlisserTexte: tr("texte.glisser_astuce"),
+    viderTexte: tr("texte.vider"),
     murVoir: tr("cfg.mur.voir"),
     murTitre: tr("cfg.mur.titre"),
     murFermer: tr("cfg.mur.fermer"),

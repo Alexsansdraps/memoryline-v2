@@ -411,6 +411,7 @@ export function StepBackgroundText(props: {
                 la longueur du texte (brancherHauteurDuChamp). La phrase qui
                 l'expliquait sous les champs est partie à la demande de la
                 boutiquière : le geste reste, sans mode d'emploi. */}
+            <div style={{ position: "relative" }}>
             <textarea
               ref={(champ) => brancherHauteurDuChamp(champ, () => ligne.value)}
               rows={Math.min(MORCEAUX_PAR_LIGNE, ligne.value.split("\n").length)}
@@ -423,8 +424,34 @@ export function StepBackgroundText(props: {
                 if (value !== champ.value) champ.value = value;
                 props.onTextValue(i(), value);
               }}
-              style={{ ...inputStyle, resize: "none", "line-height": "1.4" }}
+              style={{ ...inputStyle, resize: "none", "line-height": "1.4", "padding-right": "34px" }}
             />
+            {/* 02/12, Alexandra : « un bouton sur chaque champ de texte pour
+                vider direct (une petite croix) ». */}
+            <Show when={ligne.value !== ""}>
+              <button
+                type="button"
+                aria-label={m().viderTexte}
+                title={m().viderTexte}
+                onClick={() => props.onTextValue(i(), "")}
+                style={{
+                  position: "absolute",
+                  right: "4px",
+                  top: "4px",
+                  width: "28px",
+                  height: "28px",
+                  border: "none",
+                  background: "transparent",
+                  color: "#6b7280",
+                  "font-size": "16px",
+                  "line-height": "1",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </Show>
+            </div>
             {/* Toujours là, vide le plus souvent : un lecteur d'écran annonce
                 la phrase quand elle arrive. Sans emoji manquant, rien ne
                 s'affiche et rien ne bouge. */}

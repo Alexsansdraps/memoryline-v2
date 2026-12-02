@@ -168,6 +168,8 @@ export interface MessagesConfigurateur {
    */
   indiceGlisserTexte: string;
   astuceGlisserTexte: string;
+  /** 02/12 : la petite croix qui vide un champ de texte. */
+  viderTexte: string;
   murVoir: string;
   murTitre: string;
   murFermer: string;
@@ -283,6 +285,7 @@ export const MESSAGES_DEFAUT: MessagesConfigurateur = {
   deplacerLigneAide: "Glissez le texte pour le placer",
   indiceGlisserTexte: "Faites glisser le texte pour le déplacer",
   astuceGlisserTexte: "Astuce : faites glisser le texte sur l'affiche pour le placer où vous voulez.",
+  viderTexte: "Effacer le texte",
   murVoir: "Voir sur un mur",
   murTitre: "Votre affiche au mur",
   murFermer: "Fermer",

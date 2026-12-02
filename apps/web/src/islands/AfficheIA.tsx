@@ -2736,6 +2736,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             {/* Une zone de texte : la touche Entrée coupe la ligne,
                 trois morceaux au plus, comme au configurateur — qui
                 ne l'écrit plus sous les champs, ici non plus. */}
+            <span class="relative mt-1 block">
             <textarea
               rows={Math.min(MORCEAUX_PAR_LIGNE, ligne().value.split("\n").length)}
               value={ligne().value}
@@ -2743,8 +2744,25 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               placeholder={tr(CLES_LIGNES[rang]!.exemple)}
               onInput={(e) => saisirLigne(rang, e.currentTarget)}
               aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `ml-ia-emoji-${rang}` : undefined}
-              class="mt-1 w-full resize-none border border-ink/20 bg-paper px-3 py-2 text-sm leading-snug focus:border-ink focus:outline-none"
+              class="w-full resize-none border border-ink/20 bg-paper py-2 pl-3 pr-9 text-sm leading-snug focus:border-ink focus:outline-none"
             />
+            {/* 02/12, Alexandra : « un bouton sur chaque champ de texte pour
+                vider direct (une petite croix) ». */}
+            <Show when={ligne().value !== ""}>
+              <button
+                type="button"
+                aria-label={tr("texte.vider")}
+                title={tr("texte.vider")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  modifierLigne(rang, { value: "" });
+                }}
+                class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center text-base leading-none text-ink/50 hover:text-ink"
+              >
+                ✕
+              </button>
+            </Show>
+            </span>
             {/* 30/11 : l'emoji que le papier n'aura pas, dit sous la ligne
                 (comme au configurateur). Toujours là, vide le plus souvent :
                 un lecteur d'écran annonce la phrase quand elle arrive. */}

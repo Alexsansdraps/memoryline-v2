@@ -275,6 +275,8 @@ export const ui = {
     "mur.texte.glisser": "Vous pouvez aussi glisser le texte sur l'aperçu.",
     // 01/12, Alexandra : « montrer qu'on peut bouger les textes » (IndiceGlisser.ts).
     "texte.glisser_indice": "Faites glisser le texte pour le déplacer",
+
+    "texte.vider": "Effacer le texte",
     "texte.glisser_astuce": "Astuce : faites glisser le texte sur l'affiche pour le placer où vous voulez.",
     "mur.texte.gauche": "À gauche",
     "mur.texte.centre": "Au centre",
@@ -1461,6 +1463,8 @@ export const ui = {
     "mur.texte.place": "Text position",
     "mur.texte.glisser": "You can also drag the text on the preview.",
     "texte.glisser_indice": "Drag the text to move it",
+
+    "texte.vider": "Clear the text",
     "texte.glisser_astuce": "Tip: drag the text on the poster to place it wherever you like.",
     "mur.texte.gauche": "Left",
     "mur.texte.centre": "Centre",
@@ -2550,6 +2554,8 @@ export const ui = {
     "mur.texte.place": "Position des Textes",
     "mur.texte.glisser": "Sie können den Text auch in der Vorschau ziehen.",
     "texte.glisser_indice": "Ziehen Sie den Text, um ihn zu verschieben",
+
+    "texte.vider": "Text löschen",
     "texte.glisser_astuce": "Tipp: Ziehen Sie den Text auf dem Poster dorthin, wo Sie ihn haben möchten.",
     "mur.texte.gauche": "Links",
     "mur.texte.centre": "Mitte",
@@ -3656,6 +3662,8 @@ export const ui = {
     "mur.texte.place": "Posizione del testo",
     "mur.texte.glisser": "Potete anche trascinare il testo sull'anteprima.",
     "texte.glisser_indice": "Trascinate il testo per spostarlo",
+
+    "texte.vider": "Cancella il testo",
     "texte.glisser_astuce": "Suggerimento: trascinate il testo sul poster per posizionarlo dove volete.",
     "mur.texte.gauche": "A sinistra",
     "mur.texte.centre": "Al centro",
@@ -4742,6 +4750,8 @@ export const ui = {
     "mur.texte.place": "Posición del texto",
     "mur.texte.glisser": "También puede arrastrar el texto en la vista previa.",
     "texte.glisser_indice": "Arrastre el texto para moverlo",
+
+    "texte.vider": "Borrar el texto",
     "texte.glisser_astuce": "Consejo: arrastre el texto sobre el póster para colocarlo donde quiera.",
     "mur.texte.gauche": "Izquierda",
     "mur.texte.centre": "Centro",
@@ -5815,6 +5825,8 @@ export const ui = {
     "mur.texte.place": "テキストの位置",
     "mur.texte.glisser": "プレビュー上でテキストをドラッグすることもできます。",
     "texte.glisser_indice": "テキストをドラッグして移動できます",
+
+    "texte.vider": "テキストを消去",
     "texte.glisser_astuce": "ヒント：ポスター上のテキストをドラッグして、お好きな位置に配置できます。",
     "mur.texte.gauche": "左",
     "mur.texte.centre": "中央",
@@ -6791,6 +6803,8 @@ export const ui = {
     "mur.texte.place": "文字位置",
     "mur.texte.glisser": "您也可以在预览上拖动文字。",
     "texte.glisser_indice": "拖动文字即可移动",
+
+    "texte.vider": "清除文字",
     "texte.glisser_astuce": "提示：在海报上拖动文字，即可将其放到您想要的位置。",
     "mur.texte.gauche": "左",
     "mur.texte.centre": "居中",
