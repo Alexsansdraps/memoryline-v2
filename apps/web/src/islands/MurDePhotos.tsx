@@ -3297,6 +3297,34 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           le même onglet que photos ») : l'ancien onglet « Modèle », juste sous
                           les photos. Il suit le nombre de photos tant que le client n'en a pas
                           choisi un lui-même (modeleALaMain, plus haut). */}
+                      {/* Le sens de la page (02/12), AVANT le choix du modèle (Alexandra : « mets
+                          l'orientation portrait / paysage avant le Choisissez un modèle ») :
+                          les boutons de l'affiche photo (AfficheIA.tsx), mêmes mots. */}
+                      <Show when={paysagePossible(catalogue())}>
+                        <p class="mt-6 text-sm font-medium">{tr("ia.orientation")}</p>
+                        <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
+                          <For each={["portrait", "paysage"] as const}>
+                            {(s) => (
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={sensDuMontage() === s}
+                                onClick={() => changerDeSens(s)}
+                                data-mur-sens={s}
+                                class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 ${
+                                  sensDuMontage() === s ? "font-semibold" : ""
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  class={`inline-block border-2 border-current ${s === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"}`}
+                                />
+                                {tr(s === "portrait" ? "ia.portrait" : "ia.paysage")}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
                       <p class="mt-6 text-sm font-medium">{tr("mur.modele.titre")}</p>
                       <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
                         <For each={catalogue()!.modeles}>
@@ -3329,33 +3357,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           }}
                         </For>
                       </div>
-                      {/* Le sens de la page (02/12), sous les modèles qu'il couche :
-                          les boutons de l'affiche photo (AfficheIA.tsx), mêmes mots. */}
-                      <Show when={paysagePossible(catalogue())}>
-                        <p class="mt-6 text-sm font-medium">{tr("ia.orientation")}</p>
-                        <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
-                          <For each={["portrait", "paysage"] as const}>
-                            {(s) => (
-                              <button
-                                type="button"
-                                role="radio"
-                                aria-checked={sensDuMontage() === s}
-                                onClick={() => changerDeSens(s)}
-                                data-mur-sens={s}
-                                class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 ${
-                                  sensDuMontage() === s ? "font-semibold" : ""
-                                }`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  class={`inline-block border-2 border-current ${s === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"}`}
-                                />
-                                {tr(s === "portrait" ? "ia.portrait" : "ia.paysage")}
-                              </button>
-                            )}
-                          </For>
-                        </div>
-                      </Show>
                       {/* Fond blanc seulement (30/11, Alexandra : « que fond blanc sur
                           mur de photos ! ») : le choix n'est plus montré, fondId reste « blanc ». */}
                       <Show when={false}>
@@ -3626,8 +3627,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           </button>
                         </Show>
                       </div>
-                      <Show when={!styliseValable() && !enCreation()}>
-                      </Show>
                     </div>
 
                     {barreDuBas()}
