@@ -1118,6 +1118,23 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   }
   onCleanup(arreterGeste);
 
+  /*
+   * 02/12, Alexandra : « si on clique à côté ça doit enlever le focus sur
+   * l'image » : un appui n'importe où hors des photos de l'aperçu et de la
+   * barre de la photo choisie la libère (avant, seul un nouvel appui sur
+   * elle le faisait).
+   */
+  createEffect(() => {
+    if (choisie() == null) return;
+    const ailleurs = (e: PointerEvent) => {
+      const cible = e.target as Element | null;
+      if (cible?.closest?.("[data-mur-prise], [data-mur-surface], [data-mur-barre]")) return;
+      setChoisie(null);
+    };
+    document.addEventListener("pointerdown", ailleurs, true);
+    onCleanup(() => document.removeEventListener("pointerdown", ailleurs, true));
+  });
+
   function caseTouche(e: KeyboardEvent) {
     const i = caseActive();
     const r = i == null ? null : geo()?.cases[i];
@@ -1948,6 +1965,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             // les lettres suivantes zoomaient, Retour arrière retirait la
             // photo. Choisir une photo le lui donne (gesteFin, calqueDesPhotos).
             ref={(el) => (surfaceGestes = el)}
+            data-mur-surface
             tabindex="0"
             role="group"
             aria-label={tr("mur.case.gestes").replace("{n}", String((caseActive() ?? 0) + 1))}
