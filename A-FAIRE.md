@@ -146,10 +146,10 @@ Tout ce qui était prévu le 01/12 après-midi est fait et en prod depuis le 01/
 ## 6. Restés ouverts
 
 - **Chiffres dans le PDF** (« ça met erreur, uniquement au téléchargement du PDF, pas avec toutes les polices ») : pas reproduit en local. Refaire le téléchargement qui échoue, PUIS lire les journaux de l'API de prod avec le numéro de la commande (accord d'Alexandra donné).
-- **Ventes du stand disparues le 21/11** :
-  - SAL-0002, 0003, 0004 et 0007 ont été supprimées sans trace (SAL-0001 : vente d'essai, à sa demande). À voir avec Margaux.
-  - SAL-0002 et 0003 se restaurent depuis la sauvegarde « avant-restauration » du 21/11. Les sauvegardes de la base sont gardées 14 jours : **plus possible après le 5/12 environ**.
-  - 0004 et 0007 sont perdues.
+- **Ventes du stand disparues le 21/11 : CLOS le 02/12** (Alexandra : « ok bon c'est pas grave »).
+  - SAL-0002 remise le 02/12 sous le numéro « SAL-002-restore » (migration 0135, étiquette `prod-02-12-09h55`), sans fiche client. Source : `~/memoryline/sauvegardes/gardees/2026-11-20-avant-restauration-sal.sql.gz`, mise de côté hors du ménage automatique.
+  - SAL-0003, 0004 et 0007 : dans aucune sauvegarde (créées puis supprimées le 20/11 entre deux sauvegardes), perdues. Seule trace : des fichiers d'impression du 20/11 d'articles supprimés (`data/assets/cache/impressions/`, articles 185, 186, 188, 191-194, 196, 199-201), sans prix ni statut.
+  - Inventaire du 02/12 : SAL-0005 à SAL-0077 toutes présentes en prod.
 
 ## 7. Pour Alexandra
 
