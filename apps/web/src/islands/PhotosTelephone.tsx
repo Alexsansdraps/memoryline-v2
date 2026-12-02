@@ -253,7 +253,7 @@ export default function PhotosTelephone(props: {
     const nouveaux = v.refus.filter((r) => !refusVus.has(r.cle));
     nouveaux.forEach((r) => refusVus.add(r.cle));
     if (!premiereVue && nouveaux.length)
-      setMessage(tr(nouveaux.some((r) => r.motif === "max") ? "mur.photos.max" : "ia.err.format"));
+      setMessage(tr(nouveaux.some((r) => r.motif === "max") ? "mur.photos.max" : "ia.err.format").replaceAll("{n}", String(max())));
     premiereVue = false;
 
     // Les vignettes : demandées pour les photos qui n'en ont pas ici,
@@ -322,7 +322,7 @@ export default function PhotosTelephone(props: {
     if (max() > 1) {
       const place = Math.max(0, max() - comptees());
       if (choisies.length > place) {
-        setMessage(tr("mur.photos.max"));
+        setMessage(tr("mur.photos.max").replaceAll("{n}", String(max())));
         choisies = choisies.slice(0, place);
       }
     } else choisies = choisies.slice(0, 1);

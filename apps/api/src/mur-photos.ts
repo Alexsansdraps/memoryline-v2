@@ -38,7 +38,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { POLICES_AFFICHE } from "@memoryline/types";
 import { db, schema } from "./db/client.js";
-import { IA_DIR, MODELE_MUR, fabriquerApercu, ipDeLaRequete } from "./ia.js";
+import { IA_DIR, MODELE_MUR, fabriquerApercu, ipDeLaRequete, murPhotosMax } from "./ia.js";
 import { compteurParMinute } from "./ciel.js";
 import { clientDeLaRequete } from "./comptes.js";
 import {
@@ -358,11 +358,19 @@ export async function aTourDeRole<T>(f: () => Promise<T>): Promise<{ ok: true; v
 }
 
 export function mountMurPhotosRoutes(app: Hono): void {
-  /** GET /ia/mur/modeles → les modèles (cases en fractions), les fonds, les mesures fixes. */
-  app.get("/ia/mur/modeles", (c: Context) =>
-    c.json(
+  /**
+   * GET /ia/mur/modeles → les modèles (cases en fractions), les fonds, les
+   * mesures fixes, et `max` : le plus grand mur permis (« ia.murPhotosMax »,
+   * BO › Affiches IA, 02/12), seuls les modèles jusqu'à lui étant proposés.
+   * Gardé une minute seulement (une heure avant le 02/12) : un maximum
+   * changé au BO s'applique vite sur le site.
+   */
+  app.get("/ia/mur/modeles", async (c: Context) => {
+    const max = await murPhotosMax();
+    return c.json(
       {
-        modeles: MODELES_MUR,
+        modeles: MODELES_MUR.filter((m) => m.nombre <= max),
+        max,
         fonds: FONDS_MUR,
         mesures: MESURES_MUR,
         page: PAGE_MUR,
@@ -372,9 +380,9 @@ export function mountMurPhotosRoutes(app: Hono): void {
         seuilPppFlou: SEUIL_PPP_FLOU,
       },
       200,
-      { "Cache-Control": "public, max-age=3600" },
-    ),
-  );
+      { "Cache-Control": "public, max-age=60" },
+    );
+  });
 
   /**
    * POST /ia/mur { productId, cartId, modele, photos: ["ia/<uuid>.jpg", …],
@@ -397,6 +405,10 @@ export function mountMurPhotosRoutes(app: Hono): void {
       const lue = lireDemandeMur(b);
       if (!lue.ok) return c.json({ error: lue.error }, 400);
       const d = lue.demande;
+      // Le maximum réglé au BO (02/12, « bloquer ») : au-delà, refusé.
+      const max = await murPhotosMax();
+      if (d.photos.length > max)
+        return c.json({ error: `Un mur de photos en prend ${max} au plus` }, 400);
 
       const productId = Number(b.productId);
       const [produit] = Number.isFinite(productId)

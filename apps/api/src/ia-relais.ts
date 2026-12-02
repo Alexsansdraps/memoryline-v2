@@ -85,6 +85,7 @@ import {
   balayerPhotosRelayees,
   cheminDisque,
   ipDeLaRequete,
+  murPhotosMax,
   normaliserPhoto,
 } from "./ia.js";
 import { ALPHABET, nouveauCode, numeroFourni, standDuNumero } from "./salon.js";
@@ -631,6 +632,9 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
     const ip = ipDeLaRequete(c);
     const origine = origineDeLOuverture(c.req.header("x-stand"));
     const seance = c.req.header("x-relais-seance") === "1" ? nouvelleSeance() : null;
+    // Le maximum de photos par mur réglé au BO (02/12, « bloquer ») : la
+    // séance n'en annonce pas plus au téléphone, dès sa création.
+    if (seance) seance.max = Math.min(seance.max, await murPhotosMax());
     // Chaque chemin n'use QUE son frein (relecture du 21/11) : les demandes
     // du site, même refusées, ne doivent pas entamer celui de la tablette du
     // stand quand elles sortent par la même adresse (wifi, partage 4G).
@@ -875,6 +879,10 @@ export function mountRelaisPhotoRoutes(app: Hono, reglages: ReglagesRelais = {})
     if (!ligne) return c.json({ error: "Relais inconnu." }, 404);
     const rapport = lireRapport(await c.req.json().catch(() => null));
     if (!rapport) return c.json({ error: "Rapport illisible." }, 400);
+    // L'écran dit combien il prend ; jamais plus que le maximum réglé au BO
+    // (02/12), lu à chaque passage : un écran d'avant le réglage ne le
+    // dépasse pas.
+    rapport.max = Math.min(rapport.max, await murPhotosMax());
     const issue = await modifierSeance(ligne.id, (s, maintenant) => {
       const { aEffacer, manquantes } = appliquerRapport(s, rapport, maintenant);
       return {

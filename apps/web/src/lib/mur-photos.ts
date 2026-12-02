@@ -80,6 +80,11 @@ export interface CatalogueMur {
   pagePaysage?: { largeur: number; hauteur: number };
   largeurMm: Record<string, number>;
   seuilPppFlou: number;
+  /**
+   * 02/12 : le plus grand mur de photos permis, réglé au BO (« ia.murPhotosMax ») ;
+   * `modeles` ne va pas au-delà. Absent d'un catalogue lu avant : 9.
+   */
+  max?: number;
 }
 
 /** Le cadrage d'une case, en fractions de la photo tournée de `tour` quarts de tour. */
@@ -96,7 +101,10 @@ let catalogue: Promise<CatalogueMur> | null = null;
 /** Lu une fois par page ; un échec se redemande au prochain appel. */
 export function lireCatalogueMur(): Promise<CatalogueMur> {
   if (!catalogue)
-    catalogue = fetch(`${PUBLIC_API_URL}/ia/mur/modeles?v=paysage-1`) // ?v= : un catalogue d'avant le paysage (02/12), gardé 1 h par le navigateur, ne doit pas masquer le choix
+    // ?v= : un catalogue d'avant le paysage (02/12), puis d'avant le maximum
+    // réglé au BO (02/12, `max`), gardé 1 h par le navigateur, ne doit pas
+    // servir ; le catalogue n'est plus gardé qu'une minute (mur-photos.ts).
+    catalogue = fetch(`${PUBLIC_API_URL}/ia/mur/modeles?v=max-1`)
       .then(async (r) => {
         if (!r.ok) throw new ErreurIA("indisponible");
         const c = (await r.json()) as CatalogueMur;

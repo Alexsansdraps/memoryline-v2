@@ -134,7 +134,18 @@ const DEFAUTS = {
   "ia.purgeJours": 30,
   /** Garde anti-rafale par IP, par minute. Ce n'est PAS un quota client. */
   "ia.rafaleParMinute": 10,
+  /**
+   * 02/12, Alexandra : « faut que Margaux puisse mettre un nombre max
+   * d'images par mur dans le BO (bloquer) ». Le plus grand mur de photos
+   * permis, de MUR_PHOTOS_MIN à MUR_PHOTOS_MAX (les modèles de
+   * mur-photos-modeles.ts) ; hors de ces bornes, le défaut (9).
+   */
+  "ia.murPhotosMax": 9,
 } as const;
+
+/** Les bornes du réglage « ia.murPhotosMax » : les modèles vont de 2 à 9 photos. */
+export const MUR_PHOTOS_MIN = 2;
+export const MUR_PHOTOS_MAX = 9;
 
 type CleReglage = keyof typeof DEFAUTS;
 type Reglages = { [K in CleReglage]: (typeof DEFAUTS)[K] };
@@ -483,7 +494,32 @@ export async function reglages(): Promise<Reglages> {
     const n = Number(sortie[cle]);
     sortie[cle] = Number.isFinite(n) && n >= 0 ? n : DEFAUTS[cle];
   }
+  sortie["ia.murPhotosMax"] = bornerMurPhotosMax(sortie["ia.murPhotosMax"]);
   return sortie as Reglages;
+}
+
+/** Un entier de MUR_PHOTOS_MIN à MUR_PHOTOS_MAX ; tout le reste rend le défaut. */
+export function bornerMurPhotosMax(v: unknown): number {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= MUR_PHOTOS_MIN && n <= MUR_PHOTOS_MAX ? n : DEFAUTS["ia.murPhotosMax"];
+}
+
+/**
+ * Le plus grand mur de photos permis (« ia.murPhotosMax », réglé au BO ›
+ * Affiches IA). Lu à chaque demande, sans cache, comme les autres réglages ;
+ * la base injoignable rend le défaut plutôt que de faire tomber la route.
+ */
+export async function murPhotosMax(): Promise<number> {
+  try {
+    const [ligne] = await db
+      .select({ value: schema.settings.value })
+      .from(schema.settings)
+      .where(eq(schema.settings.key, "ia.murPhotosMax"));
+    const v = ligne?.value;
+    return v === undefined || v === null || v === "" ? DEFAUTS["ia.murPhotosMax"] : bornerMurPhotosMax(v);
+  } catch {
+    return DEFAUTS["ia.murPhotosMax"];
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2262,6 +2298,18 @@ export function mountIaRoutes(app: Hono): void {
         mur.cartId !== cartId
       )
         return c.json({ error: "Montage introuvable : composez-le de nouveau" }, 404);
+      // Le maximum de photos par mur réglé au BO (02/12, « bloquer ») : un
+      // montage composé avant que Margaux l'abaisse ne repasse pas à l'IA.
+      const maxMur = reg["ia.murPhotosMax"];
+      let nombreDuMur = 0;
+      try {
+        const lu = JSON.parse(mur.prompt ?? "") as { photos?: unknown };
+        nombreDuMur = Array.isArray(lu?.photos) ? lu.photos.length : 0;
+      } catch {
+        nombreDuMur = 0;
+      }
+      if (nombreDuMur > maxMur)
+        return c.json({ error: `Un mur de photos en prend ${maxMur} au plus : retirez-en, puis composez-le de nouveau` }, 400);
       let brut: Buffer;
       try {
         brut = await readFile(cheminMur);

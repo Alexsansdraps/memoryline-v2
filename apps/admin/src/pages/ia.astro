@@ -151,6 +151,14 @@ function bilanDePurge(r: BilanPurgeIa): string {
 }
 
 /** Entier positif saisi, ou la valeur de repli. */
+/**
+ * Le nombre maximum de photos par mur de photos (02/12, Alexandra : « faut
+ * que Margaux puisse mettre un nombre max d'images par mur dans le BO
+ * (bloquer) ») : les modèles vont de 2 à 9 photos.
+ */
+const MUR_MAX_MIN = 2;
+const MUR_MAX_DEFAUT = 9;
+
 function entier(v: FormDataEntryValue | null, defaut: number): number {
   const n = Math.round(Number(String(v ?? "").trim()));
   return Number.isFinite(n) && n >= 0 ? n : defaut;
@@ -216,6 +224,13 @@ if (Astro.request.method === "POST") {
         await api.setSetting("ia.taille", tailleChoisie);
       await api.setSetting("ia.plafondMensuelCents", plafond === "vide" ? "" : plafond);
       await api.setSetting("ia.purgeJours", entier(f.get("purgeJours"), PURGE_DEFAUT));
+      // Le maximum de photos par mur (02/12) : de 2 à 9, sinon 9 ; l'API le
+      // borne de même en le lisant (bornerMurPhotosMax, ia.ts).
+      const murMax = entier(f.get("murPhotosMax"), MUR_MAX_DEFAUT);
+      await api.setSetting(
+        "ia.murPhotosMax",
+        murMax >= MUR_MAX_MIN && murMax <= MUR_MAX_DEFAUT ? murMax : MUR_MAX_DEFAUT,
+      );
       flash =
         `Réglages enregistrés.${ajuste}` +
         (plafond === "vide"
@@ -283,6 +298,11 @@ const modele = stats?.modele ?? texte("ia.modele") ?? MODELE_DEFAUT;
 const taille = stats?.taille ?? texte("ia.taille") ?? TAILLE_DEFAUT;
 const plafondCents = stats?.plafondCents ?? 0;
 const purgeJours = stats?.purgeJours ?? PURGE_DEFAUT;
+/** Le maximum enregistré, borné comme l'API le lit ; absent ou hors bornes : 9. */
+const murPhotosMax = (() => {
+  const n = Number(reglages["ia.murPhotosMax"]);
+  return Number.isInteger(n) && n >= MUR_MAX_MIN && n <= MUR_MAX_DEFAUT ? n : MUR_MAX_DEFAUT;
+})();
 /**
  * Ce que montre le champ du plafond (relecture du 26/11) : le plafond
  * appliqué par l'API, 0 compris (« 0.00 ») ; sans ses chiffres, le réglage
@@ -675,6 +695,23 @@ const derniere = premiere + lignes.length;
             Passé ce délai, la photo envoyée par le visiteur et son aperçu
             sont effacés d'eux-mêmes (la purge passe toutes les heures). Ce
             qui a été acheté n'est jamais concerné.
+          </span>
+        </label>
+
+        <label class="block">
+          <span class="text-bo-muted">Nombre maximum de photos par mur de photos</span>
+          <input
+            name="murPhotosMax"
+            type="number"
+            min="2"
+            max="9"
+            step="1"
+            value={murPhotosMax}
+            class="mt-1 block w-40 rounded border border-bo-border px-3 py-2"
+          />
+          <span class="mt-1 block text-xs text-bo-muted">
+            Entre 2 et 9. Au-delà, le client ne peut plus ajouter de photo à
+            son mur, et seuls les modèles jusqu'à ce nombre lui sont proposés.
           </span>
         </label>
       </div>

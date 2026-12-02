@@ -286,6 +286,9 @@ const ENVOIS_SIMULTANES = 2;
 /**
  * Au plus 9 photos (02/12, Alexandra : « max 9 photos ») : le plus grand
  * modèle en prend 9 (7 du 01/12 au 02/12 ; 12 déposées au plus avant).
+ * Depuis le 02/12 au soir, Margaux règle un maximum plus bas au BO
+ * (« ia.murPhotosMax ») : le catalogue le donne (`max`), celui-ci ne sert
+ * qu'en repli, tant qu'il n'est pas lu.
  */
 const PHOTOS_MAX = 9;
 
@@ -455,8 +458,14 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const p = page();
     return p ? Math.min(p.largeur, p.hauteur) / p.largeur : 1;
   };
-  /** Au plus PHOTOS_MAX photos, toutes dans le modèle : il grandit avec elles (01/12). */
-  const maxPhotos = () => PHOTOS_MAX;
+  /**
+   * Au plus PHOTOS_MAX photos, toutes dans le modèle : il grandit avec elles
+   * (01/12). Le maximum réglé au BO (02/12, `max` du catalogue) le baisse.
+   */
+  const maxPhotos = () => {
+    const m = Math.trunc(Number(catalogue()?.max));
+    return Number.isFinite(m) && m >= 2 ? Math.min(m, PHOTOS_MAX) : PHOTOS_MAX;
+  };
 
   /**
    * Le modèle suit le nombre de photos (01/12, montage de l'affiche photo :
@@ -476,7 +485,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     if (!c || n === 0) return;
     const cadres = untrack(modele)?.nombre ?? 0;
     if (modeleALaMain && n <= cadres) return;
-    const voulu = Math.min(Math.max(n, 2), PHOTOS_MAX);
+    const voulu = Math.min(Math.max(n, 2), maxPhotos());
     const m =
       c.modeles.find((x) => x.nombre === voulu) ??
       // Un catalogue sans ce nombre-là : le plus petit modèle qui les prend toutes.
@@ -688,6 +697,13 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     setMessage(null);
     const cible = duTelephone ? null : remplacer;
     if (!duTelephone) remplacer = null;
+    // Le maximum réglé au BO (02/12) vient du catalogue : lu d'abord, pour
+    // que des photos arrivées avant lui (affiche photo, téléphone) ne le
+    // dépassent pas. Illisible : le repli (PHOTOS_MAX), le serveur bloque.
+    if (!catalogue())
+      await lireCatalogueMur()
+        .then((c) => setCatalogue(c))
+        .catch(() => undefined);
     let refusees = 0;
     let enTrop = 0;
     for (const f of liste) {
@@ -729,7 +745,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     // même quand d'autres fichiers ont été refusés : les deux phrases se
     // suivent (sans espace en japonais et en chinois, qui finissent par « 。 »).
     setMessage(
-      [refusees ? tr("ia.err.format") : "", enTrop ? tr("mur.photos.max") : ""]
+      [refusees ? tr("ia.err.format") : "", enTrop ? tr("mur.photos.max").replaceAll("{n}", String(maxPhotos())) : ""]
         .filter(Boolean)
         .join(langue === "ja" || langue === "zh" ? "" : " ") || null,
     );
@@ -3281,7 +3297,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             disponible={true}
                             occupe={false}
                             photos={photos().map((p) => p.fichier)}
-                            max={PHOTOS_MAX}
+                            max={maxPhotos()}
                             reprise={() => {
                               const r = relaisAReprendre;
                               relaisAReprendre = null;
