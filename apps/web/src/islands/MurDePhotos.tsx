@@ -2954,8 +2954,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
   const etatDuMur = () => {
     if (!modele()) return null;
-    if (manquantes() > 0)
-      return tr("mur.photos.manque").replace("{n}", String(manquantes()));
+    // Plus de « Encore N à ajouter » (02/12, Alexandra : « supp ça ») : rien à dire.
+    if (manquantes() > 0) return null;
     if (enEnvoi()) return tr("mur.photos.envoi");
     if (enEchec()) {
       const code = photos().slice(0, nombre()).find((p) => p.etat === "echec")?.echec ?? "inconnu";
@@ -3627,7 +3627,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         </Show>
                       </div>
                       <Show when={!styliseValable() && !enCreation()}>
-                        <p class="mt-3 text-xs text-ink-soft">{tr("mur.creer_aide")}</p>
                       </Show>
                     </div>
 
