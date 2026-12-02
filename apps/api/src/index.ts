@@ -141,6 +141,7 @@ import { demarrerPreparationDesImpressions } from "./fichiers-impression.js";
 import { demarrerMesureDesPieces } from "./couleur-principale.js";
 import { mountContact } from "./contact.js";
 import { mountPlanDuSite } from "./plan-du-site.js";
+import { mountLivraisonGoogle } from "./livraison-google.js";
 import { dimensionsDuVisuel } from "./dimensions-visuels.js";
 import { maillageDeLaFiche } from "./maillage.js";
 import { enVente, standDuProduitEnService } from "./affiches-de-stand.js";
@@ -2720,6 +2721,7 @@ mountContact(app);
 // seule route publique, en lecture, « GET /plan-du-site ». Aucune route
 // paramétrée ne la recouvre.
 mountPlanDuSite(app);
+mountLivraisonGoogle(app);
 
 /**
  * Marque une commande traitée, ou revient en arrière.

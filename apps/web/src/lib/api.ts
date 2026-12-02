@@ -590,6 +590,17 @@ export const api = {
    * qui le garde quelques minutes.
    */
   planDuSite: () => get<PlanDuSite>("/plan-du-site"),
+  /**
+   * Le port le moins cher de chaque affiche et format, pays par pays, pour le
+   * flux Google Merchant (GET /shipping/google-merchant, livraison-google.ts).
+   * `articles` : « <id>:<format> » → numéro de grille dans `grilles`.
+   */
+  livraisonGoogle: () =>
+    get<{
+      pays: string[];
+      grilles: { pays: string; service: string; cents: number }[][];
+      articles: Record<string, number>;
+    }>("/shipping/google-merchant"),
   settings: (group?: string, langue?: string) =>
     get<Record<string, unknown>>(
       `/settings?${new URLSearchParams({

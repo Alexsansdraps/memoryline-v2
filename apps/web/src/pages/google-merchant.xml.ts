@@ -1,3 +1,4 @@
+// La livraison (<g:shipping>) suit BO › Livraison : zones, modes, grilles et franchises, calculés par l'API comme à la caisse (GET /shipping/google-merchant).
 import type { APIRoute } from "astro";
 import { libelleFormat } from "@memoryline/types";
 import { LANGUE_DEFAUT, LOCALE_COMPLETE, lien, t } from "../i18n/utils.ts";
@@ -82,8 +83,30 @@ async function lireFiches(slugs: string[]): Promise<ProductDetail[]> {
   return fiches.filter((f): f is ProductDetail => !!f);
 }
 
+type LivraisonGoogle = Awaited<ReturnType<typeof api.livraisonGoogle>>;
+
+/**
+ * Les <g:shipping> d'une affiche à un format : un par pays où le site livre,
+ * au prix du mode le moins cher de la caisse (retraits sur place exclus).
+ * Aucune donnée de livraison (API muette) : rien, plutôt qu'un port inventé.
+ */
+function livraisons(livraison: LivraisonGoogle | null, cle: string): string[] {
+  const numero = livraison?.articles[cle];
+  const ports = numero === undefined ? [] : (livraison?.grilles[numero] ?? []);
+  return ports.map(
+    (p) =>
+      `      <g:shipping><g:country>${echapper(p.pays)}</g:country><g:service>${echapper(
+        couper(p.service, 100),
+      )}</g:service><g:price>${(p.cents / 100).toFixed(2)} EUR</g:price></g:shipping>`,
+  );
+}
+
 /** Les <item> d'une affiche : un par format tarifé, comme les offres du JSON-LD. */
-function articlesDeLaFiche(product: ProductDetail, base: string): string[] {
+function articlesDeLaFiche(
+  product: ProductDetail,
+  base: string,
+  livraison: LivraisonGoogle | null,
+): string[] {
   const langue = LANGUE_DEFAUT;
   const tr = t(langue);
   const locale = LOCALE_COMPLETE[langue];
@@ -163,6 +186,7 @@ function articlesDeLaFiche(product: ProductDetail, base: string): string[] {
       ...(v.format ? [champ("size", v.format)] : []),
       champ("google_product_category", CATEGORIE_GOOGLE),
       ...(rayon ? [champ("product_type", rayon)] : []),
+      ...livraisons(livraison, `${product.id}:${v.format}`),
       "    </item>",
     ].join("\n");
   });
@@ -173,8 +197,16 @@ async function construire(base: string): Promise<{ xml: string; articles: number
   // Les affiches réservées à un stand ont une fiche, mais ne se vendent pas
   // sur le site.
   const slugs = plan.produits.filter((p) => !p.stand).map((p) => p.slug);
-  const fiches = (await lireFiches(slugs)).filter((f) => !f.masque);
-  const items = fiches.flatMap((f) => articlesDeLaFiche(f, base));
+  // Le port, calculé une fois pour tout le catalogue par l'API.
+  const [lues, livraison] = await Promise.all([
+    lireFiches(slugs),
+    api.livraisonGoogle().catch(() => null),
+  ]);
+  // Sans livraison, Google refuserait chaque article : mieux vaut servir le
+  // flux précédent (ou un 503, que le robot retente) qu'un flux sans port.
+  if (!livraison) throw new Error("Livraison illisible");
+  const fiches = lues.filter((f) => !f.masque);
+  const items = fiches.flatMap((f) => articlesDeLaFiche(f, base, livraison));
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
