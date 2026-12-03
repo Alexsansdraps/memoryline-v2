@@ -136,17 +136,18 @@ const ONGLETS: {
         // « laisse toutes et annulées »). Depuis le 26/11, une vente y naît
         // « À imprimer » : le filtre « Statuts » les isole, et la barre de
         // la sélection les marque terminées.
+        // Les ventes mises en test y sont aussi (03/12, Alexandra : « enlève
+        // test et mets plutôt annulées ») : plus d'onglet « Test » à part.
         {
           cle: "annulees",
           label: "Annulées",
-          filtres: { etape: "annulee", test: "exclure" as const },
+          filtres: { etape: "annulee" },
         },
         // Les essais faits sur la tablette, mis en test par la sélection
         // (20/11, Alexandra : « il faudrait ajouter "test" comme ça on peut
         // mettre des commandes en test ») : annulés, hors des chiffres, rangés
         // ici, d'où ils se suppriment à la main (« celles ci pourront être
         // supp manuellement ») comme toute vente du stand.
-        { cle: "test", label: "Test", filtres: { test: "seul" as const } },
       ]
     : [
         {
@@ -570,7 +571,7 @@ const filtreActif =
               client, et les deux se refont dans l'autre sens : pas de
               confirmation. L'API ignore, en les comptant, les ventes qui ne
               s'y prêtent pas (annulées, de test, déjà à l'étape…). */}
-          {channel === "salon" && onglet.cle !== "test" && !vueArchivees && (
+          {channel === "salon" && onglet.cle !== "annulees" && !vueArchivees && (
             <>
               <button
                 type="button"
@@ -605,15 +606,15 @@ const filtreActif =
               ne se rouvre ni ici ni sur la tablette, et « se rangent »,
               comme pour « Archiver », laissait croire qu'elles en
               ressortiraient. */}
-          {channel === "salon" && onglet.cle !== "test" && !vueArchivees && (
+          {channel === "salon" && onglet.cle !== "annulees" && !vueArchivees && (
             <button
               type="button"
               data-bulk="test"
-              data-confirme="Mettre en test les ventes sélectionnées ? Elles sont annulées, sans retour possible : elles sortent des chiffres et de la liste, et se rangent dans l'onglet « Test », d'où vous pourrez les supprimer. Aucun courriel."
-              title="Des ventes d'essai : annulées sans courriel, hors des chiffres, rangées dans l'onglet « Test »."
+              data-confirme="Annuler les ventes sélectionnées ? C'est sans retour : elles sortent des chiffres et de la liste, et se rangent dans l'onglet « Annulées », d'où vous pourrez les supprimer. Aucun courriel."
+              title="Annulées sans courriel, hors des chiffres, rangées dans l'onglet « Annulées »."
               class="rounded border border-bo-border bg-bo-surface px-3 py-1.5 hover:bg-bo-bg"
             >
-              Ces commandes sont des tests
+              Annuler ces ventes
             </button>
           )}
         </>
