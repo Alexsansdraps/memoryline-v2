@@ -2987,44 +2987,10 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   });
 
   /*
-   * 02/12, Alexandra : « faut juste qu'on ait une mini animation qui montre que
-   * c'est possible » : le bord droit du bloc de photos s'écarte un peu puis
-   * revient, avec une courte étiquette. Rien ne reste dessiné : l'étiquette
-   * part au premier geste ou après quelques secondes.
-   *
-   * 03/12 (« quand on ouvre plus d'option, petite animation qui bouge le
-   * canva avec un petit message qui disparaît ») : à CHAQUE ouverture de
-   * « Plus d'options », plus une seule fois par session — au stand, seul le
-   * premier client de la journée la voyait. Une fois par ouverture : un
-   * geste sur le bloc ne la relance pas.
+   * Plus d'animation du bloc de photos (03/12, Alexandra : « pas besoin des
+   * petites animations finalement ») : le titre « Plus d'options : sens,
+   * modèle, taille du bloc de photos » dit ce qui s'y règle.
    */
-  let indiceZoneMontre = false;
-  let optionsAvant = false;
-  createEffect(() => {
-    const o = optionsOuvertes();
-    if (o && !optionsAvant) indiceZoneMontre = false;
-    optionsAvant = o;
-  });
-  createIndiceGlisser({
-    cle: "mur-zone",
-    actif: () => optionsOuvertes() && ouverte() && photos().length >= 2 && caseActive() === null && !glisse(),
-    trouver: () => {
-      if (indiceZoneMontre || !boiteApercu) return null;
-      const ligne = boiteApercu.querySelector<HTMLElement>('[data-mur-bloc-bord="e"] span');
-      const conteneur = boiteApercu.querySelector<HTMLElement>("[data-mur-indice-photos]");
-      if (!ligne || !conteneur || !aLEcran(ligne)) return null;
-      indiceZoneMontre = true;
-      queueMicrotask(() => {
-        try {
-          localStorage.removeItem("ml-indice-glisser-mur-zone");
-        } catch {
-          // Rien à effacer.
-        }
-      });
-      return { ligne, conteneur, pas: -10 };
-    },
-    texte: () => tr("mur.zone.indice"),
-  });
 
   /** Les avertissements de netteté, sous l'aperçu. */
   const avertissements = () => (
@@ -3209,8 +3175,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         (03/12) : de quoi revenir à la place de départ. Plus
                         de phrase « Glissez les bords du bloc… » (03/12,
                         Alexandra : « supp ça ») : le titre du volet dit
-                        qu'on y règle la taille du bloc (ia.plus_options), et
-                        l'animation de la première fois montre le geste. */}
+                        qu'on y règle la taille du bloc (ia.plus_options). */}
                     <Show when={zone() && optionsOuvertes() && volet() === "photos"}>
                       <button
                         type="button"
