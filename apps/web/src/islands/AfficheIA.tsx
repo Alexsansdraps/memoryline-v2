@@ -468,8 +468,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   const [echec, setEchec] = createSignal<EchecIA | RefusPanier | null>(null);
   const [survol, setSurvol] = createSignal(false);
   const [precision, setPrecision] = createSignal("");
-  /** Le champ « Précision » déplié (03/12) : sous les styles, ouvert par un lien. */
-  const [precisionOuverte, setPrecisionOuverte] = createSignal(false);
   /**
    * Le sens de l'affiche : celui que le client CHOISIT pour la prochaine
    * génération, et celui de l'aperçu À L'ÉCRAN — les deux divergent le temps
@@ -4461,34 +4459,19 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               </Show>
 
               {/* La précision, sous les styles : c'est une consigne pour le
-                  dessin (03/12). Repliée derrière un lien, ouverte d'office si
-                  elle contient déjà quelque chose. */}
-              <Show
-                when={precisionOuverte() || precision().trim() !== ""}
-                fallback={
-                  <button
-                    type="button"
-                    disabled={occupe()}
-                    onClick={() => setPrecisionOuverte(true)}
-                    class="mt-4 inline-flex min-h-8 items-center text-sm underline underline-offset-4 transition-colors hover:text-terracotta disabled:opacity-60"
-                    data-ouvrir-precision
-                  >
-                    + {tr("ia.precision")}
-                  </button>
-                }
-              >
-                <label class="mt-4 block text-sm">
-                  <span class="font-medium">{tr("ia.precision")}</span>
-                  <input
-                    type="text"
-                    value={precision()}
-                    disabled={occupe()}
-                    placeholder={tr("ia.precision_exemple")}
-                    onInput={(e) => setPrecision(e.currentTarget.value)}
-                    class="mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none disabled:opacity-60"
-                  />
-                </label>
-              </Show>
+                  dessin (03/12). Le champ est affiché d'emblée (Alexandra :
+                  « mets pas le petit +, tu affiches le champ de base »). */}
+              <label class="mt-4 block text-sm">
+                <span class="font-medium">{tr("ia.precision")}</span>
+                <input
+                  type="text"
+                  value={precision()}
+                  disabled={occupe()}
+                  placeholder={tr("ia.precision_exemple")}
+                  onInput={(e) => setPrecision(e.currentTarget.value)}
+                  class="mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none disabled:opacity-60"
+                />
+              </label>
 
               <Show when={messageEchec() && ongletEchec() === "source"}>
                 <p
