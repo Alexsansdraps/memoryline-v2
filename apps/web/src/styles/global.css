@@ -2078,8 +2078,14 @@ html[data-stand="1"] .ml-modal-panel {
    horizontal ». Aucune page du site ne défile de côté : ce qui dépasserait à
    droite (une étiquette ou un calque laissé par la fenêtre de
    personnalisation) est rogné. `clip` et non `hidden` : la page reste le seul
-   conteneur de défilement, les éléments collants (sticky) restent collants. */
-html,
+   conteneur de défilement, les éléments collants (sticky) restent collants.
+
+   Sur `body` SEUL (03/12, Alexandra : « pk je peux scroll ? alors qu'il se
+   passe rien sur la page ») : posé aussi sur `html`, il empêchait le
+   `overflow: hidden` que les fenêtres mettent sur `body` de passer à la
+   fenêtre du navigateur — la page derrière la fenêtre de personnalisation
+   défilait de nouveau. Sur `body`, le navigateur le reporte lui-même sur la
+   fenêtre : rien ne défile de côté, et le verrou des fenêtres tient. */
 body {
   overflow-x: clip;
 }
