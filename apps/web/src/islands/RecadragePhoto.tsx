@@ -88,6 +88,73 @@ function dessinerTournee(ctx: CanvasRenderingContext2D, image: CanvasImageSource
 }
 
 /**
+ * La partie gardée (x0, y0, lc × hc, en pixels de l'image tournée), redessinée
+ * en pleine définition — 2048 px au plus grand côté —, en JPEG. Null si le
+ * navigateur n'a pas su produire l'image.
+ */
+async function partieEnJpeg(
+  b: Decodee,
+  tour: Tour,
+  x0: number,
+  y0: number,
+  lc: number,
+  hc: number,
+  r: number,
+): Promise<File | null> {
+  const k = Math.min(1, COTE_SORTIE / Math.max(lc, hc));
+  const sortie = document.createElement("canvas");
+  // Le grand côté d'abord, l'autre en découle : 2048 × 1448, pas 1447.
+  if (r < 1) {
+    sortie.height = Math.max(1, Math.round(hc * k));
+    sortie.width = Math.max(1, Math.round(sortie.height * r));
+  } else {
+    sortie.width = Math.max(1, Math.round(lc * k));
+    sortie.height = Math.max(1, Math.round(sortie.width / r));
+  }
+  const ctx = sortie.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, sortie.width, sortie.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.scale(sortie.width / lc, sortie.height / hc);
+  ctx.translate(-x0, -y0);
+  dessinerTournee(ctx, b.image, b.width, b.height, tour);
+  const blob = await new Promise<Blob | null>((fin) => sortie.toBlob(fin, "image/jpeg", 0.92));
+  if (!blob || !blob.size) return null;
+  return new File([blob], "photo.jpg", { type: "image/jpeg" });
+}
+
+/**
+ * Le recadrage automatique (03/12, Alexandra : « simplifier à mort, les gens
+ * se perdent ») : la plus grande partie de la photo aux proportions de
+ * l'affiche, centrée — ce que le cadre montre à son ouverture, sans geste.
+ * « Créer mon affiche » l'envoie quand personne n'a ouvert « Ajuster ».
+ * Null si la photo ne se décode pas : elle part alors entière, comme avant.
+ */
+export async function recadrerAuCentre(fichier: File, sens: "portrait" | "paysage"): Promise<File | null> {
+  let b: Decodee;
+  try {
+    b = await decoder(fichier);
+  } catch {
+    return null;
+  }
+  try {
+    const r = sens === "paysage" ? 1 / RAPPORT_PORTRAIT : RAPPORT_PORTRAIT;
+    let lc = b.width;
+    let hc = lc / r;
+    if (hc > b.height) {
+      hc = b.height;
+      lc = hc * r;
+    }
+    return await partieEnJpeg(b, 0, (b.width - lc) / 2, (b.height - hc) / 2, lc, hc, r);
+  } catch {
+    return null;
+  } finally {
+    b.fermer();
+  }
+}
+
+/**
  * Le cadrage d'une case du mur de photos (30/11, Alexandra : « vas y mur de
  * photos c bien fais ») : la partie gardée en fractions de la photo déjà
  * tournée de `tour` quarts de tour (sens horaire) — ce que POST /ia/mur attend.
@@ -119,6 +186,16 @@ export default function RecadragePhoto(props: {
   initial?: CadrageRendu | null;
   /** `entiere` : la personne a gardé la photo telle quelle. */
   onValider?: (fichier: File, entiere: boolean) => void;
+  /**
+   * L'ajustement de l'affiche photo (03/12, Alexandra : « Utiliser cette
+   * photo » retiré, « Créer mon affiche » fait le découpage, l'envoi et la
+   * création d'un seul appui) : plus de bouton qui valide le cadre ni de
+   * phrase d'aide ; la fenêtre reçoit de quoi découper la partie montrée au
+   * moment où elle en a besoin. « Photo entière » reste (onValider).
+   */
+  sansValider?: boolean;
+  /** Donné une fois : découpe la partie montrée dans le cadre (null : pas d'image). */
+  relier?: (decouper: () => Promise<File | null>) => void;
   /**
    * Refermer sans rien changer (30/11) : seulement quand le cadre a été rouvert
    * par « Recadrer la photo » sur une photo déjà envoyée. Un clic de trop ne
@@ -480,61 +557,67 @@ export default function RecadragePhoto(props: {
     setCentre({ u: 0.5, v: 0.5 });
   }
 
+  /** La partie gardée, en pixels de l'image tournée ; null sans image. */
+  function partieGardee() {
+    const d = dims();
+    const p = placement();
+    if (!d || !p) return null;
+    const s = echelleCouverture() * zoom();
+    const c = taille();
+    // Le cadre, en pixels de l'image tournée. Le cadre à l'écran est
+    // arrondi au pixel : la partie gardée reprend la proportion EXACTE de
+    // l'affiche autour du même centre, sans sortir de l'image.
+    const r = rapportCadre();
+    const xc = (c.l / 2 - p.x) / s;
+    const yc = (c.h / 2 - p.y) / s;
+    // Depuis le grand côté du cadre : l'arrondi y pèse le moins.
+    let hc = r < 1 ? c.h / s : c.l / s / r;
+    let lc = hc * r;
+    if (lc > d.l) {
+      lc = d.l;
+      hc = lc / r;
+    }
+    if (hc > d.h) {
+      hc = d.h;
+      lc = hc * r;
+    }
+    const x0 = Math.min(d.l - lc, Math.max(0, xc - lc / 2));
+    const y0 = Math.min(d.h - hc, Math.max(0, yc - hc / 2));
+    return { d, r, x0, y0, lc, hc };
+  }
+
+  /**
+   * La partie montrée dans le cadre, en JPEG (03/12, `relier`) : null tant que
+   * l'image n'est pas décodée, ou si le navigateur échoue — la fenêtre envoie
+   * alors la photo entière, comme avant.
+   */
+  async function decouper(): Promise<File | null> {
+    const b = image();
+    const g = partieGardee();
+    if (!b || !g) return null;
+    try {
+      return await partieEnJpeg(b, tour(), g.x0, g.y0, g.lc, g.hc, g.r);
+    } catch {
+      return null;
+    }
+  }
+  props.relier?.(decouper);
+
   /** La partie gardée, en pleine définition, en JPEG. */
   async function utiliser() {
     const b = image();
-    const d = dims();
-    const p = placement();
-    if (!b || !d || !p) return;
+    const g = partieGardee();
+    if (!b || !g) return;
     setPreparation(true);
     try {
-      const s = echelleCouverture() * zoom();
-      const c = taille();
-      // Le cadre, en pixels de l'image tournée. Le cadre à l'écran est
-      // arrondi au pixel : la partie gardée reprend la proportion EXACTE de
-      // l'affiche autour du même centre, sans sortir de l'image.
-      const r = rapportCadre();
-      const xc = (c.l / 2 - p.x) / s;
-      const yc = (c.h / 2 - p.y) / s;
-      // Depuis le grand côté du cadre : l'arrondi y pèse le moins.
-      let hc = r < 1 ? c.h / s : c.l / s / r;
-      let lc = hc * r;
-      if (lc > d.l) {
-        lc = d.l;
-        hc = lc / r;
-      }
-      if (hc > d.h) {
-        hc = d.h;
-        lc = hc * r;
-      }
-      const x0 = Math.min(d.l - lc, Math.max(0, xc - lc / 2));
-      const y0 = Math.min(d.h - hc, Math.max(0, yc - hc / 2));
       // Mur de photos (30/11) : le cadrage seul, en fractions de la photo tournée.
       if (props.onCadrage) {
-        props.onCadrage({ x: x0 / d.l, y: y0 / d.h, l: lc / d.l, h: hc / d.h, tour: tour() });
+        props.onCadrage({ x: g.x0 / g.d.l, y: g.y0 / g.d.h, l: g.lc / g.d.l, h: g.hc / g.d.h, tour: tour() });
         return;
       }
-      const k =Math.min(1, COTE_SORTIE / Math.max(lc, hc));
-      const sortie = document.createElement("canvas");
-      // Le grand côté d'abord, l'autre en découle : 2048 × 1448, pas 1447.
-      if (r < 1) {
-        sortie.height = Math.max(1, Math.round(hc * k));
-        sortie.width = Math.max(1, Math.round(sortie.height * r));
-      } else {
-        sortie.width = Math.max(1, Math.round(lc * k));
-        sortie.height = Math.max(1, Math.round(sortie.width / r));
-      }
-      const ctx = sortie.getContext("2d");
-      if (!ctx) throw new Error("toile");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, sortie.width, sortie.height);
-      ctx.imageSmoothingQuality = "high";
-      ctx.scale(sortie.width / lc, sortie.height / hc);
-      ctx.translate(-x0, -y0);
-      dessinerTournee(ctx, b.image, b.width, b.height, tour());
-      const blob = await new Promise<Blob | null>((fin) => sortie.toBlob(fin, "image/jpeg", 0.92));
-      if (!blob || !blob.size) throw new Error("toile");
-      props.onValider?.(new File([blob], "photo.jpg", { type: "image/jpeg" }), false);
+      const f = await partieEnJpeg(b, tour(), g.x0, g.y0, g.lc, g.hc, g.r);
+      if (!f) throw new Error("toile");
+      props.onValider?.(f, false);
     } catch {
       // Le navigateur n'a pas su produire l'image : la photo part entière.
       props.onValider?.(props.fichier, true);
@@ -548,7 +631,9 @@ export default function RecadragePhoto(props: {
 
   return (
     <div class="mt-4" ref={boite}>
-      <p class="text-sm text-ink-soft">{tr("ia.recadrage.aide")}</p>
+      <Show when={!props.sansValider}>
+        <p class="text-sm text-ink-soft">{tr("ia.recadrage.aide")}</p>
+      </Show>
       <div
         ref={cadre}
         role="group"
@@ -608,14 +693,16 @@ export default function RecadragePhoto(props: {
       </div>
 
       <div class="mt-4 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={!image() || preparation()}
-          onClick={() => void utiliser()}
-          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-        >
-          {props.onCadrage ? tr("mur.recadrage.valider") : tr("ia.recadrage.utiliser")}
-        </button>
+        <Show when={!props.sansValider}>
+          <button
+            type="button"
+            disabled={!image() || preparation()}
+            onClick={() => void utiliser()}
+            class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+          >
+            {props.onCadrage ? tr("mur.recadrage.valider") : tr("ia.recadrage.utiliser")}
+          </button>
+        </Show>
         <Show when={!props.onCadrage}>
           <button
             type="button"

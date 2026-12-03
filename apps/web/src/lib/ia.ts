@@ -47,6 +47,38 @@ export class ErreurIA extends Error {
   }
 }
 
+/**
+ * Les essais du jour sur le site, comptés dans CE navigateur (03/12,
+ * Alexandra : « Une autre version » avec les essais restants). Le serveur
+ * reste seul juge (ESSAIS_PAR_JOUR_SITE, apps/api/src/ia.ts : 3, à changer
+ * avec lui) : ce compte ne bloque rien, il ne fait que l'annoncer. Ni la
+ * tablette du stand (sans limite), ni les ciels étoilés n'y passent.
+ */
+export const ESSAIS_PAR_JOUR_SITE = 3;
+const cleEssaisDuJour = () => {
+  const d = new Date();
+  return `ml_ia_essais_${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+/** Les essais qui restent aujourd'hui d'après ce navigateur ; null s'il ne sait pas les compter. */
+export function essaisRestantsDuJour(): number | null {
+  try {
+    const faits = Number(localStorage.getItem(cleEssaisDuJour()) ?? "0") || 0;
+    return Math.max(0, ESSAIS_PAR_JOUR_SITE - faits);
+  } catch {
+    return null;
+  }
+}
+/** Un essai de plus (une affiche créée) ; `tous` : le serveur a dit qu'il n'en restait plus. */
+export function compterUnEssai(tous = false): void {
+  try {
+    const cle = cleEssaisDuJour();
+    const faits = Number(localStorage.getItem(cle) ?? "0") || 0;
+    localStorage.setItem(cle, String(tous ? ESSAIS_PAR_JOUR_SITE : faits + 1));
+  } catch {
+    // Mémoire refusée : on n'annonce rien, le serveur compte de toute façon.
+  }
+}
+
 /** Une génération, telle que l'API la décrit. */
 export interface GenerationIA {
   publicId: string;

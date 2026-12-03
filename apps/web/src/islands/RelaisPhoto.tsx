@@ -165,6 +165,12 @@ export default function RelaisPhoto(props: {
    * à la création : on en est où il en était là-bas.
    */
   reprise?: () => RelaisTransmis | null;
+  /**
+   * Le QR code d'emblée, sans bouton à toucher (03/12, Alexandra : au stand,
+   * « le QR code seul ») : le relais s'ouvre à l'arrivée de la fenêtre. Fermé
+   * ensuite (« Annuler »), il attend le bouton, comme avant.
+   */
+  ouvrirSeul?: boolean;
 }): JSX.Element {
   const langue = props.langue ?? LANGUE_DEFAUT;
   const tr = t(langue);
@@ -236,8 +242,7 @@ export default function RelaisPhoto(props: {
     const chemin = lien(langue, r.chemin);
     return `${window.location.host}${chemin.slice(0, chemin.length - r.code.length)}`;
   };
-  const minutesRestantes = () =>
-    Math.max(1, Math.ceil((fin() - maintenant()) / 60_000));
+  // Plus de minutes restantes à l'écran (03/12) : l'échéance se dit à l'expiration.
 
   function arreterMinuteries() {
     clearTimeout(sondage);
@@ -583,6 +588,9 @@ export default function RelaisPhoto(props: {
     void dessinerQr(adresse(), numero);
     demarrerHorloge();
     planifier(numero);
+  } else if (props.ouvrirSeul && props.disponible) {
+    // Au stand (03/12) : le QR code est là dès l'ouverture de la fenêtre.
+    demarrer();
   }
 
   // Le relais passe à l'autre fenêtre (01/12) : seulement un code vivant.
@@ -678,30 +686,26 @@ export default function RelaisPhoto(props: {
                 class="mt-3 aspect-square w-full max-w-72 bg-white [color-scheme:only_light] [forced-color-adjust:none] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
                 innerHTML={qr() ?? ""}
               />
-              <p class="mt-4 text-sm text-ink-soft">{tr("ia.relais.ou_adresse")}</p>
+              {/* 03/12 (Alexandra : « simplifier à mort ») : une ligne au-dessus
+                  du code suffit. Plus de « ou tapez cette adresse », ni
+                  d'« En attente du téléphone… », ni des minutes qui restent,
+                  ni de « Nouveau code » en double : l'adresse reste, petite,
+                  pour qui ne sait pas scanner, et « Annuler » en lien. */}
               {/* Si l'adresse doit passer à la ligne, c'est avant le code,
                   jamais au milieu : « F4 / 96J4 » se lit comme deux codes. */}
-              <p class="mt-1 max-w-full text-xl [overflow-wrap:anywhere]">
+              <p class="mt-3 max-w-full text-sm text-ink-soft [overflow-wrap:anywhere]">
                 {debutAdresse()}
                 <wbr />
-                <span class="font-semibold tracking-[0.12em] whitespace-nowrap">
+                <span class="font-semibold tracking-[0.12em] whitespace-nowrap text-ink">
                   {relais()!.code}
                 </span>
               </p>
-              <p class="mt-4 flex items-center justify-center text-sm font-medium">
-                <span class="ml-spinner mr-3" aria-hidden="true" />
-                {tr("ia.relais.attente_telephone")}
-              </p>
               {ligneEnRoute()}
-              <p class="mt-1 text-xs text-ink-soft tabular-nums">
-                {tr("ia.relais.reste").replace("{minutes}", String(minutesRestantes()))}
-              </p>
-            </div>
-            <div class="mt-4 flex flex-wrap justify-center gap-3">
-              <button type="button" class={SECONDAIRE} onClick={demarrer}>
-                {tr("ia.relais.nouveau_code")}
-              </button>
-              <button type="button" class={SECONDAIRE} onClick={fermer}>
+              <button
+                type="button"
+                class="mt-2 text-sm text-ink-soft underline underline-offset-4 transition-colors hover:text-terracotta"
+                onClick={fermer}
+              >
                 {tr("ia.relais.annuler")}
               </button>
             </div>
@@ -721,13 +725,8 @@ export default function RelaisPhoto(props: {
               </span>
               {tr("ia.relais.relie")}
             </p>
-            <p class="mt-1 text-sm text-ink-soft">
-              {tr(props.max > 1 ? "ia.relais.relie_aide" : "ia.relais.relie_aide_une")}
-            </p>
+            {/* 03/12 : plus de phrase d'aide ni de minutes sous « Téléphone relié ». */}
             {ligneEnRoute()}
-            <p class="mt-1 text-xs text-ink-soft tabular-nums">
-              {tr("ia.relais.reste").replace("{minutes}", String(minutesRestantes()))}
-            </p>
             <div class="mt-3 flex flex-wrap gap-3">
               <button type="button" class={SECONDAIRE} onClick={demarrer}>
                 {tr("ia.relais.nouveau_code")}

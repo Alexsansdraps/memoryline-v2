@@ -85,9 +85,11 @@ import {
   ErreurIA,
   TYPES_PHOTO,
   type EchecIA,
+  compterUnEssai,
+  essaisRestantsDuJour,
 } from "../lib/ia.ts";
 import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.tsx";
-import RecadragePhoto from "./RecadragePhoto.tsx";
+import RecadragePhoto, { recadrerAuCentre } from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
   boitesLues,
@@ -833,15 +835,40 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * Le recadrage (30/11, Alexandra : « pouvoir redimensionner l'image envoyée
    * avant de générer l'affiche IA, tu as compris ? ») : la photo arrivée attend
    * dans `aRecadrer` qu'on la cadre (RecadragePhoto.tsx) ; seule la partie
-   * gardée part au serveur. L'original reste dans `photoOriginale`, pour
-   * « Recadrer la photo » ; `sensDuRecadrage` dit pour quel sens d'affiche le
-   * cadre a été fait (null : photo entière).
+   * gardée part au serveur. L'original reste dans `photoOriginale`.
+   */
+  /*
+   * 03/12 (Alexandra : « simplifier à mort, les gens se perdent », plus de
+   * bouton « Utiliser cette photo ») : la photo choisie ne s'ouvre plus dans
+   * le cadre. Elle est recadrée d'office, au centre et aux proportions de
+   * l'affiche (`auto`) ; « Ajuster » ouvre le cadre pour qui veut (`aRecadrer`,
+   * découpé au moment de créer : `manuel`) ; « Photo entière » l'envoie telle
+   * quelle (`entiere`). Le découpage et l'envoi se font au bouton « Créer mon
+   * affiche », avec la création, d'un seul appui.
    */
   const [aRecadrer, setARecadrer] = createSignal<File | null>(null);
   const [photoOriginale, setPhotoOriginale] = createSignal<File | null>(null);
-  let sensDuRecadrage: "portrait" | "paysage" | null = null;
-  /** La vignette `photoLocale` montre-t-elle une partie recadrée (30/11) ? */
-  let vignetteRecadree = false;
+  const [modeCadrage, setModeCadrage] = createSignal<"auto" | "entiere" | "manuel">("auto");
+  /** Le numéro de la photo choisie : une nouvelle photo, un nouvel envoi. */
+  let numeroPhoto = 0;
+  /**
+   * Ce que la photo envoyée (`chemin`) représente : la photo, le sens et le
+   * cadrage d'alors (cleActuelle), ou « creation » quand `chemin` est la
+   * source d'une création revue. Rien n'a changé depuis : pas de nouvel envoi.
+   */
+  let cleEnvoyee: string | null = null;
+  const cleActuelle = () => `${numeroPhoto}|${orientation()}|${modeCadrage()}`;
+  /** Le découpage du cadre ouvert par « Ajuster » (RecadragePhoto, `relier`). */
+  let decouperAjustement: (() => Promise<File | null>) | undefined;
+  /**
+   * Les essais du jour qui restent sur le site, d'après ce navigateur (03/12,
+   * « Une autre version » les annonce) ; null au stand, qui n'a pas de limite.
+   */
+  const [essaisRestants, setEssaisRestants] = createSignal<number | null>(
+    props.stand ? null : essaisRestantsDuJour(),
+  );
+  /** Au stand, « Créer mon affiche » touché sans photo : on montre le QR code. */
+  const [rappelPhoto, setRappelPhoto] = createSignal(false);
 
   const [publicId, setPublicId] = createSignal<string | null>(null);
   /** Adresse affichée (elle peut porter un paramètre anti-cache). */
@@ -962,6 +989,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     setApercu(c.apercu);
     setOrientationApercu(c.sens);
     setChemin(c.source);
+    // « Une autre version » repart de la photo de CETTE création.
+    cleEnvoyee = "creation";
     setEchec(null);
     setEtape("pret");
   }
@@ -1774,7 +1803,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * été refusé ne compte pas : la suivante la remplace, comme avant, au lieu
    * de partir en montage avec elle.
    */
-  const photoGardee = () => (aRecadrer() || chemin() || apercu() ? photoOriginale() : null);
+  // 03/12 : la photo ne part plus qu'à « Créer mon affiche » ; choisie, elle compte.
+  const photoGardee = () => photoOriginale();
   /**
    * La zone de dépôt ramassée en une ligne, « Ajouter des photos » (01/12,
    * Alexandra : « faut que ça soit opti ui et ux ») : la photo gardée est dans
@@ -1785,8 +1815,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * secondes pour rapetisser aussitôt. Une photo dont l'envoi a échoué ne
    * compte pas (photoGardee) : la zone redevient celle d'une étape sans photo.
    */
-  const zoneCompacte = () =>
-    avecMontage() && !!nomPhoto() && (!!photoGardee() || etape() === "envoi");
+  // 03/12 : avec ou sans montage — sans lui, la ligne dit « Changer de photo ».
+  const zoneCompacte = () => !!nomPhoto() && !!photoGardee();
 
   /**
    * Le relais du téléphone d'une fenêtre à l'autre (01/12, RelaisPhoto.tsx) :
@@ -1971,70 +2001,125 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     setApercu(null);
     setApercuChemin(null);
     setChemin(null);
-    // 30/11 : elle ne part plus tout de suite, elle se recadre d'abord
-    // (RecadragePhoto.tsx, puis envoyerPhotoRecadree).
+    // 03/12 : elle ne s'ouvre plus dans le cadre ; recadrée d'office au
+    // centre, elle part avec la création (creerMonAffiche). « Ajuster »
+    // ouvre le cadre pour qui veut.
     setPhotoOriginale(fichier);
-    sensDuRecadrage = null;
-    vignetteRecadree = false;
-    setARecadrer(fichier);
+    numeroPhoto++;
+    cleEnvoyee = null;
+    setModeCadrage("auto");
+    setARecadrer(null);
+    setRappelPhoto(false);
   }
 
   /**
-   * La photo cadrée (ou entière) part au serveur (30/11, recadrage avant la
-   * création). La vignette locale devient la partie gardée : l'aperçu montre
-   * ce qui part vraiment.
+   * Ce qui part au serveur (03/12) : la partie montrée dans le cadre ouvert
+   * par « Ajuster », la photo entière si on l'a demandé, sinon la partie
+   * centrale aux proportions de l'affiche. Une photo que le navigateur ne
+   * sait pas découper part entière, comme avant.
    */
-  async function envoyerPhotoRecadree(fichier: File, entiere: boolean) {
-    // Le sens AVANT de refermer le cadre : l'effet qui le rouvre (plus bas)
-    // relit `sensDuRecadrage` dès que `aRecadrer` change.
-    sensDuRecadrage = entiere ? null : orientation();
-    setARecadrer(null);
-    // « Photo entière » après un premier recadrage (30/11) : la vignette
-    // montrait encore la partie gardée, elle repasse à la photo entière.
-    if (!entiere || vignetteRecadree) {
-      const ancienne = photoLocale();
-      if (ancienne) URL.revokeObjectURL(ancienne);
-      setPhotoLocale(URL.createObjectURL(fichier));
-      vignetteRecadree = !entiere;
+  async function photoAEnvoyer(): Promise<{ fichier: File; entiere: boolean } | null> {
+    const original = photoOriginale();
+    if (!original) return null;
+    if (aRecadrer() && decouperAjustement) {
+      const f = await decouperAjustement();
+      if (f) {
+        setModeCadrage("manuel");
+        return { fichier: f, entiere: false };
+      }
+      setModeCadrage("entiere");
+      return { fichier: original, entiere: true };
     }
+    if (modeCadrage() === "entiere") return { fichier: original, entiere: true };
+    // Un cadre fait à la main pour l'autre sens ne vaut plus : le centre.
+    setModeCadrage("auto");
+    const f = await recadrerAuCentre(original, orientation());
+    return f ? { fichier: f, entiere: false } : { fichier: original, entiere: true };
+  }
+
+  /**
+   * Découpe et envoie la photo (03/12, premier temps de « Créer mon
+   * affiche ») : le chemin côté serveur, ou null après un échec, dit à
+   * l'étape où il se lit. L'affiche déjà montrée reste à l'écran.
+   */
+  async function envoyerLaPhoto(): Promise<string | null> {
     setEchec(null);
-    setPublicId(null);
-    setApercu(null);
-    setApercuChemin(null);
     setEtape("envoi");
     demarrerChrono();
     try {
+      const choix = await photoAEnvoyer();
+      if (!choix) throw new ErreurIA("inconnu");
+      const cle = cleActuelle();
+      setARecadrer(null);
       // Déjà ramenée à 2048 px et en JPEG quand elle est recadrée : pas de
       // seconde compression.
-      const distant = await envoyerPhoto(fichier, !entiere);
+      const distant = await envoyerPhoto(choix.fichier, !choix.entiere);
       setChemin(distant);
-      arreterChrono();
-      setEtape("depot");
-      // Le bouton est sous le sens et la précision : sur la tablette, juste
-      // sous le bord de l'écran. On l'amène au bord, sans plus — la cliente
-      // garde sous les yeux la zone où elle vient de toucher.
-      boutonCreer?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      cleEnvoyee = cle;
+      return distant;
     } catch (e) {
-      arreterChrono();
       setEchec(causeDe(e));
-      setEtape("depot");
-      signalerEchec("source");
+      setEtape(apercu() ? "pret" : "depot");
+      signalerEchec(apercu() ? "affiche" : "source");
+      return null;
+    } finally {
+      arreterChrono();
     }
   }
 
-  /*
-   * Le sens de l'affiche change après un recadrage, avant toute création
-   * (30/11) : le cadre gardé n'a plus les bonnes proportions, la photo
-   * d'origine se rouvre dans le nouveau cadre. Après une création, rien ne
-   * s'ouvre tout seul : « Recadrer la photo » est là.
+  /**
+   * « Créer mon affiche » (03/12, Alexandra : « en un appui, le découpage +
+   * l'envoi + la création ») : le style d'abord (le rappel l'amène), la
+   * photo ensuite (sur le site, le choix du fichier s'ouvre ; au stand, le
+   * QR code se montre), puis l'étape « Votre affiche », qui attend avec le
+   * client. La photo déjà envoyée telle quelle ne repart pas.
    */
-  createEffect(() => {
-    const sens = orientation();
-    const original = photoOriginale();
-    if (!original || aRecadrer() || apercu()) return;
-    if (etape() === "envoi" || etape() === "generation") return;
-    if (sensDuRecadrage && sensDuRecadrage !== sens) untrack(() => setARecadrer(original));
-  });
+  async function creerMonAffiche() {
+    if (occupe()) return;
+    if (styleManquant()) {
+      rappelerLeStyle();
+      return;
+    }
+    if (!photoOriginale()) {
+      if (!props.stand) champFichier?.click();
+      else {
+        setRappelPhoto(true);
+        requestAnimationFrame(() => boiteRelais?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+      }
+      return;
+    }
+    const dejaEnvoyee = !aRecadrer() && !!chemin() && cleEnvoyee === cleActuelle();
+    if (!dejaEnvoyee) setEtape("envoi");
+    allerA("affiche", true);
+    const source = dejaEnvoyee ? chemin() : await envoyerLaPhoto();
+    if (source) await lancerGeneration(source);
+  }
+
+  /**
+   * « Une autre version » (03/12) : la même photo, telle qu'envoyée — celle
+   * de la création revue, ou celle d'ici si rien n'a changé ; sinon, comme
+   * « Créer mon affiche ».
+   */
+  function autreVersion() {
+    if (occupe()) return;
+    if (styleManquant()) {
+      rappelerLeStyle();
+      return;
+    }
+    const source = chemin();
+    if (source && !aRecadrer() && (cleEnvoyee === "creation" || !photoOriginale() || cleEnvoyee === cleActuelle()))
+      void lancerGeneration(source);
+    else void creerMonAffiche();
+  }
+
+  /** « Une autre version (2 essais restants) » : le compte, sur le site seulement. */
+  const libelleAutreVersion = () => {
+    const n = essaisRestants();
+    if (n === null || n <= 0) return tr("ia.autre_version");
+    return `${tr("ia.autre_version")} (${
+      n === 1 ? tr("ia.essai_restant") : tr("ia.essais_restants").replace("{n}", String(n))
+    })`;
+  };
 
   /** Lance (ou relance) une génération sur la photo déjà envoyée. */
   async function lancerGeneration(cheminPhoto?: string) {
@@ -2082,16 +2167,26 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           ...(compoAReprendre ? { compo: compoAReprendre } : {}),
         },
       ]);
-      // L'affiche est là : on reste à l'étape 1, où « Continuer » devient
-      // le bouton plein (barreDesEtapes) — on peut encore en refaire une.
+      // L'affiche est là, à l'étape « Votre affiche » (03/12) : « Une autre
+      // version » et « Continuer ». Un essai de plus aujourd'hui, sur le site.
+      if (!props.stand) {
+        compterUnEssai();
+        setEssaisRestants(essaisRestantsDuJour());
+      }
     } catch (e) {
       setEchec(causeDe(e));
+      // Le serveur dit qu'il n'en reste plus : le compte d'ici le suit.
+      if (!props.stand && causeDe(e) === "quota") {
+        compterUnEssai(true);
+        setEssaisRestants(essaisRestantsDuJour());
+      }
       // On garde la photo ET l'affiche déjà obtenue : un essai raté ne doit
       // ni effacer l'aperçu retenu, ni obliger à rechoisir le fichier.
       setEtape(apercu() ? "pret" : "depot");
       // Les trois essais du jour, une création qui n'aboutit pas… : le
-      // message est à l'étape de la photo, sous ce qui relance (27/11).
-      signalerEchec("source");
+      // message est sous ce qui relance — « Une autre version » quand une
+      // affiche est là, sinon « Créer mon affiche » (03/12).
+      signalerEchec(apercu() ? "affiche" : "source");
     } finally {
       arreterChrono();
     }
@@ -2106,7 +2201,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // Le recadrage en cours, ou à refaire, s'en va avec la photo (30/11).
     setARecadrer(null);
     setPhotoOriginale(null);
-    sensDuRecadrage = null;
+    setModeCadrage("auto");
+    cleEnvoyee = null;
     setPublicId(null);
     setApercu(null);
     setApercuChemin(null);
@@ -2244,7 +2340,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   }
 
   let champFichier: HTMLInputElement | undefined;
-  let boutonCreer: HTMLButtonElement | undefined;
+  /** Le relais du téléphone (03/12) : au stand, « Créer » sans photo l'amène en vue. */
+  let boiteRelais: HTMLDivElement | undefined;
 
   const occupe = () => etape() === "envoi" || etape() === "generation";
 
@@ -2526,8 +2623,23 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * d'attendre la photo, le formulaire du ciel garde sa date et sa ville, et
    * rien de ce qui est tapé ne se perd d'une étape à l'autre.
    * ---------------------------------------------------------------------- */
-  type Onglet = "source" | "texte" | "personnages" | "format";
+  /*
+   * 03/12 (Alexandra : « y'a trop de trucs sur le parcours, c'est trop
+   * compliqué, il faut simplifier à mort, les gens se perdent ») : l'affiche
+   * photo passe à TROIS étapes — 1. Votre photo (la photo, le style, « Créer
+   * mon affiche ») ; 2. Votre affiche (l'attente, le résultat, « Une autre
+   * version », « Continuer », et sous l'aperçu les volets fermés « Ajouter un
+   * texte » et « Ajouter des personnages ») ; 3. Format et panier. Les étapes
+   * 2 et 3 ne s'ouvrent qu'une fois l'affiche créée (« on ne doit pas pouvoir
+   * accéder à Texte et Personnages si l'affiche n'est pas générée »). Le ciel
+   * étoilé garde ses quatre étapes, fermées de même avant le ciel dessiné.
+   */
+  type Onglet = "source" | "affiche" | "texte" | "personnages" | "format";
   const TOUS_LES_ONGLETS: Onglet[] = ["source", "texte", "personnages", "format"];
+  const ONGLETS_PHOTO: Onglet[] = ["source", "affiche", "format"];
+  /** Une étape qui se touche : la première toujours, « Votre affiche » dès la création lancée, les autres l'affiche là. */
+  const ongletOuvert = (o: Onglet) =>
+    o === "source" || !!apercu() || (o === "affiche" && occupe());
   /*
    * Les étapes montrées : sur un ciel, Personnages seulement pour « Ciel de
    * cette nuit » (27/11, Alexandra : « donc tu mets pas l'étape 3 pour les
@@ -2535,19 +2647,23 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    */
   // Toutes les étapes pour tous les styles depuis le 27/11 au soir : les
   // personnages vont aussi sur un signe, un couple, un signe sans cercle.
-  const ongletsVisibles = createMemo<Onglet[]>(() => TOUS_LES_ONGLETS);
+  const ongletsVisibles = createMemo<Onglet[]>(() => (modeCiel() ? TOUS_LES_ONGLETS : ONGLETS_PHOTO));
   /** Le nom d'une étape : la première est la Photo, ou le Ciel. */
   const nomOnglet = (o: Onglet): string =>
     tr(
-      o === "source"
-        ? modeCiel()
+      !modeCiel()
+        ? o === "source"
+          ? "ia.etape.votre_photo"
+          : o === "affiche"
+            ? "ia.etape.votre_affiche"
+            : "ia.etape.format_panier"
+        : o === "source"
           ? "ia.etape.ciel"
-          : "ia.etape.photo"
-        : o === "texte"
-          ? "ia.etape.texte"
-          : o === "personnages"
-            ? "cfg.etape.personnages"
-            : "cfg.etape.format",
+          : o === "texte"
+            ? "ia.etape.texte"
+            : o === "personnages"
+              ? "cfg.etape.personnages"
+              : "cfg.etape.format",
     );
   /** L'étape montrée. Pas `etape`, qui dit autre chose (depot, envoi, generation, pret). */
   const [volet, setVolet] = createSignal<Onglet>("source");
@@ -2691,7 +2807,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
         );
       }
       ouvrir();
-      setVolet("texte");
+      // L'affiche photo rouvre sur « Votre affiche » (03/12), le ciel sur son texte.
+      setVolet(modeCiel() ? "texte" : "affiche");
     } catch {
       /* rien de grave : la fiche s'ouvre comme d'habitude */
     }
@@ -2745,14 +2862,17 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * pendant qu'on regarde une autre étape y ramène, et son message se met en
    * vue, même au bas de l'étape : il doit se voir.
    */
-  const [ongletEchec, setOngletEchec] = createSignal<"source" | "format">("source");
+  const [ongletEchec, setOngletEchec] = createSignal<"source" | "affiche" | "format">("source");
   let messagePhoto: HTMLParagraphElement | undefined;
+  let messageAffiche: HTMLParagraphElement | undefined;
   let messageFormat: HTMLParagraphElement | undefined;
-  function signalerEchec(o: "source" | "format") {
-    setOngletEchec(o);
-    allerA(o);
+  function signalerEchec(o: "source" | "affiche" | "format") {
+    // Le ciel n'a pas d'étape « Votre affiche » : son échec se lit à l'étape 1.
+    const ou = o === "affiche" && modeCiel() ? "source" : o;
+    setOngletEchec(ou);
+    allerA(ou);
     requestAnimationFrame(() =>
-      (o === "source" ? messagePhoto : messageFormat)?.scrollIntoView({
+      (ou === "source" ? messagePhoto : ou === "affiche" ? messageAffiche : messageFormat)?.scrollIntoView({
         block: "nearest",
         behavior: "smooth",
       }),
@@ -2791,9 +2911,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           {(s) => (
             <button
               type="button"
+              // Fermée tant que le ciel n'est pas dessiné (03/12).
+              disabled={!ongletOuvert(s())}
               onClick={() => allerA(s(), true)}
-              class={`inline-flex items-center gap-2 rounded-full border border-ink px-6 py-2.5 text-sm font-medium transition-colors ${
-                enContour() ? "hover:bg-ink hover:text-paper" : "bg-ink text-paper hover:bg-ink/85"
+              class={`inline-flex items-center gap-2 rounded-full border border-ink px-6 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                enContour() ? "enabled:hover:bg-ink enabled:hover:text-paper" : "bg-ink text-paper hover:bg-ink/85"
               }`}
             >
               {tr("cfg.continuer")}
@@ -2948,8 +3070,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       </Index>
 
       {/* 01/12, Alexandra : « montrer qu'on peut bouger les textes » — une
-          phrase qui reste, sous les champs. */}
-      <p class="text-xs text-ink-soft">{tr("texte.glisser_astuce")}</p>
+          phrase qui reste, sous les champs. Plus sur l'affiche photo (03/12 :
+          « simplifier à mort ») : l'animation de la première fois le montre
+          (createIndiceGlisser). Le ciel la garde. */}
+      <Show when={modeCiel()}>
+        <p class="text-xs text-ink-soft">{tr("texte.glisser_astuce")}</p>
+      </Show>
 
       <div>
         <p class="text-sm font-medium">{tr("cfg.couleur_texte")}</p>
@@ -3019,8 +3145,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * prix : aucun montant ici, au stand comme sur le site.
    */
   const blocPersonnages = () => (
-    <div class="mt-5">
-      <p class="text-sm font-medium">{tr("ia.perso.titre")}</p>
+    <div class="mt-1">
+      {/* Plus de titre (03/12) : le volet « Ajouter des personnages » le dit. */}
       <Show
         when={orientationApercu() === "portrait"}
         fallback={<p class="mt-1 text-sm text-ink-soft">{tr("ia.perso.paysage")}</p>}
@@ -3370,16 +3496,26 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     </button>
   );
 
-  /** « Repartir de zéro » : ni photo ni affiche, les créations de la séance restent. */
-  const boutonRecommencer = () => (
-    <button
-      type="button"
-      disabled={occupe()}
-      onClick={reprendreDepart}
-      class="text-sm text-ink-soft underline underline-offset-4 hover:text-terracotta transition-colors disabled:opacity-60"
-    >
-      {tr("ia.recommencer")}
-    </button>
+  /*
+   * Plus de « Recommencer » (03/12, les boutons en double) : la croix de la
+   * photo fait la même chose (reprendreDepart).
+   */
+
+  /**
+   * Un volet fermé par défaut (03/12) : « Ajouter un texte », « Ajouter des
+   * personnages », « Plus d'options ». Un vrai <details> : il s'ouvre au
+   * clavier comme au doigt, et ce qu'il contient reste monté.
+   */
+  const voletFerme = (titre: string, contenu: () => JSX.Element, nom: string) => (
+    <details class="group mt-3 border border-ink/15" data-volet={nom}>
+      <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        {titre}
+        <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
+          +
+        </span>
+      </summary>
+      <div class="border-t border-ink/10 px-4 pb-4">{contenu()}</div>
+    </details>
   );
 
   return (
@@ -3848,7 +3984,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               <p class="text-sm font-medium">
                 {tr("ia.creations_titre").replace("{n}", String(creations().length))}
               </p>
-              <p class="mt-0.5 text-xs text-ink-soft">{tr("ia.creations_aide")}</p>
+              {/* Plus de phrase d'aide sous le titre (03/12) : la case « Garder » se lit seule. */}
               <ul class="mt-2 grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
                 <For each={creations()}>
                   {(c, i) => {
@@ -3941,6 +4077,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     data-etape={o}
                     aria-controls={idEtape(o)}
                     aria-current={vu() ? "step" : undefined}
+                    // Grisées tant que l'affiche n'existe pas (03/12).
+                    disabled={!ongletOuvert(o)}
                     onClick={() => allerA(o, true)}
                     // Le modèle des étapes de TOUTES les affiches (01/12,
                     // Alexandra : « que les étapes soient comme le produit
@@ -3948,8 +4086,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     // les produits ») : cases droites, noire pour l'étape en
                     // cours, grises sinon. Le module (packages/configurator,
                     // index.tsx) et le mur de photos reprennent ces couleurs.
-                    class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold leading-tight transition-colors ${
-                      vu() ? "bg-ink text-paper" : "bg-ink/10 text-ink hover:bg-ink/15"
+                    class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                      vu() ? "bg-ink text-paper" : "bg-ink/10 text-ink enabled:hover:bg-ink/15"
                     }`}
                   >
                     <span class="min-w-0 overflow-hidden text-ellipsis">
@@ -3986,138 +4124,165 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               </div>
             </Show>
             <Show when={!modeCiel()}>
-              {/* Le style, EN PREMIER quand la boutique en propose : c'est
-                  lui qui fait la première génération. Une carte par style —
-                  sa première image, son nom —, assez grande pour le doigt
-                  sur la tablette du stand. */}
-              {/* Avec le montage, toujours (02/12) : « Mur de photos » est l'un
-                  des styles, même quand la boutique n'en propose pas d'autre. */}
-              <Show when={choixDuStyle() || avecMontage()}>
-                <div ref={blocStyle}>
-                  {/* Le titre seul, sans phrase d'aide (27/11, Alexandra :
-                      « supprimer les phrases côté client qui sont inutiles »). */}
-                  <p class="mt-5 font-medium">{tr("ia.style_titre")}</p>
-                  <Show when={rappelStyle() && styleManquant()}>
-                    <p role="alert" class="mt-2 bg-terracotta/10 px-3 py-2 text-sm font-medium text-terracotta-deep">
-                      {tr("ia.style_manquant")}
-                    </p>
-                  </Show>
-                  {/* TOUJOURS une rangée qui défile de côté (27/11, Alexandra :
-                      « ça doit tjs rester scroll horizontal ») : autant de styles
-                      qu'elle en ajoute, la fenêtre ne s'allonge plus. Les flèches
-                      et la barre sont celles de toutes les listes du site
-                      (ZoneDefilante). Un peu de marge en haut et à droite : la
-                      coche du style choisi déborde du coin de sa carte. */}
-                  <ZoneDefilante
-                    sens="horizontal"
-                    versDebut={tr("cfg.precedent")}
-                    versFin={tr("cfg.suivant")}
-                    class="mt-1 flex snap-x gap-3 overflow-x-auto pb-1 pr-2 pt-2"
-                  >
-                    <For each={styles()}>
-                      {(st, rangStyle) => {
-                        const actif = () => styleChoisi() === st.id;
-                        const image = assetUrl(st.images[0], 400);
-                        return (
-                          <>
-                          <button
-                            type="button"
-                            aria-pressed={actif()}
-                            disabled={occupe()}
-                            // Toucher le style déjà choisi le GARDE : il est
-                            // obligatoire, et un second appui involontaire sur
-                            // la tablette ne doit pas éteindre la suite.
-                            // Même étape que la photo depuis le 27/11 : rien ne
-                            // change d'étape au choix d'un style.
-                            onClick={() => {
-                              setStyleChoisi(st.id);
-                              setRappelStyle(false);
-                            }}
-                            // Le choix fait se dessine par `ml-choix` (global.css),
-                            // comme tous les choix du site : cadre et coche
-                            // rouges. Rien n'est rogné : la coche déborde du coin
-                            // de la carte.
-                            class="ml-choix flex w-[8.5rem] shrink-0 snap-start flex-col border border-ink/15 text-left hover:border-ink/45 disabled:opacity-60 sm:w-[9.5rem]"
-                          >
-                            <Show when={image} fallback={<AttenteStyle titre={st.titre} />}>
-                              <img
-                                src={image!}
-                                alt=""
-                                loading="lazy"
-                                class="aspect-[4/5] w-full object-cover"
-                              />
-                            </Show>
-                            {/* Le nom ne se remplit plus de noir : un bandeau noir
-                                se lisait comme un bouton à presser, pas comme un
-                                choix fait. */}
-                            <span
-                              class={`px-3 py-2.5 text-sm ${actif() ? "font-semibold" : ""}`}
-                            >
-                              {st.titre}
-                            </span>
-                          </button>
-                          {/* 02/12 : « propose le mur de photos en 2e dans la liste des styles ». */}
-                          <Show when={rangStyle() === 0}>{carteMur()}</Show>
-                          </>
-                        );
-                      }}
-                    </For>
-                    {/* « Mur de photos » (02/12, Alexandra : « il faut en ajouter
-                        un avec mur de photos et là ça met direct en mur ») : le
-                        choisir ouvre le montage, avec la photo d'ici s'il y en
-                        a une — jusqu'à 9. Le montage composé part ensuite UNE
-                        fois à l'IA, en entier, pour le style Memory Line
-                        (MurDePhotos.tsx). Jamais « choisi » ici : la fiche
-                        passe aussitôt la main. */}
-                    {/* Aucun autre style : la carte du mur seule. */}
-                    <Show when={styles().length === 0}>{carteMur()}</Show>
-                  </ZoneDefilante>
-                </div>
-              </Show>
+              {/* 03/12 (Alexandra : « y'a trop de trucs sur le parcours […]
+                  il faut simplifier à mort, les gens se perdent ») : UN écran.
+                  En haut, de quoi choisir la photo ; dessous, les styles ; en
+                  bas, UN bouton, « Créer mon affiche ». Le sens et la
+                  précision sont dans « Plus d'options », replié. Plus de
+                  consigne permanente (« photo nette »), plus de « Recadrer »,
+                  « Recommencer » ni « Choisir une photo » en double. */}
 
-              <p class="mt-5 font-medium">{tr("ia.photo_titre")}</p>
-
-              {/* La photo choisie, en vignette — au stand, qui n'a pas de zone
-                  de dépôt, à la même place. 01/12 au soir, Alexandra, devant
-                  le lien « Plusieurs photos ? » : « enlève ça, permet juste
-                  d'en envoyer plus qu'une et de pouvoir supp même la premier
-                  si besoin ». Le lien est parti ; la croix retire la photo,
-                  même seule, et l'étape revient à vide (reprendreDepart) — les
-                  affiches déjà créées restent dans « Vos créations ». */}
-              {/* 01/12 (Alexandra : « faut que ça soit opti ui et ux ») : la
-                  vignette passe AU-DESSUS de la zone, qui n'est plus là que
-                  pour en ajouter (zoneCompacte) — on voit d'abord ce qu'on a,
-                  puis de quoi en ajouter. Vignette de 64 px aux coins
-                  arrondis, nom en gris coupé d'un « … » (en entier au survol),
-                  et la croix ronde et noire du montage (MurDePhotos.tsx) : un
-                  rond de 32 px dans un bouton de 44 px, la taille d'un doigt,
-                  ganté compris. Le contour du clavier est sur le rond, en
-                  rouge, décollé de 2 px ; le bouton ne porte pas `bg-ink`,
-                  dont le contour noir (global.css) s'y ajouterait — l'appui
-                  des boutons noirs y est donc repris sur le rond : il passe
-                  au rouge avec son halo, et se tasse un peu, sauf si
-                  l'appareil demande moins d'animations. Le bouton reste
-                  carré : tout son carré de 44 px se touche. Éteinte — envoi,
-                  création, personnages en cours —, elle pâlit nettement. */}
-              <Show when={avecMontage() && nomPhoto()}>
-                <div class="mt-3 flex items-center gap-3 border border-ink/20 p-2">
+              {/* La photo. Sur le site, la zone de dépôt : clic OU
+                  glisser-déposer, un vrai <input> dedans, utilisable au
+                  clavier et aux lecteurs d'écran. `relative` (21/11) : le
+                  champ masqué (sr-only) est en position absolue ; sans ancêtre
+                  positionné, il faisait défiler le fond de la fenêtre. Sans
+                  photo, elle porte le gros bouton « Choisir ma photo » ; avec
+                  une photo, elle tient sur une ligne : « Ajouter des photos »
+                  (le montage), ou « Changer de photo ». */}
+              {/* Au stand, ni zone de dépôt ni bouton fichier (03/12,
+                  Alexandra : « enlever la zone "Déposez vos photos ici" pour
+                  les stands, c'est juste pour moi en mode test ») : le QR code
+                  seul, ouvert d'emblée (RelaisPhoto, `ouvrirSeul`). */}
+              <Show when={!props.stand}>
+                <label
+                  class={`relative mt-5 flex items-center justify-center border-2 border-dashed text-center transition-colors ${
+                    zoneCompacte() ? "gap-2 px-4 py-3" : "flex-col gap-2 px-4 py-6"
+                  } ${
+                    survol()
+                      ? "cursor-pointer border-terracotta bg-terracotta/5"
+                      : "cursor-pointer border-ink/25 hover:border-ink/50"
+                  } ${occupe() ? "pointer-events-none opacity-60" : ""} has-focus-visible:ring-2 has-focus-visible:ring-terracotta has-focus-visible:ring-offset-2`}
+                  onDragOver={(e) => {
+                    // Toujours retenu, même éteinte : une photo lâchée à côté du
+                    // but ne doit pas remplacer la boutique par l'image seule.
+                    e.preventDefault();
+                    setSurvol(true);
+                  }}
+                  onDragLeave={() => setSurvol(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setSurvol(false);
+                    photosChoisies([...(e.dataTransfer?.files ?? [])]);
+                  }}
+                  data-depot-photo
+                >
+                  <input
+                    ref={champFichier}
+                    type="file"
+                    accept={TYPES_PHOTO.join(",")}
+                    multiple={!!props.montage}
+                    class="sr-only"
+                    disabled={occupe()}
+                    onChange={(e) => {
+                      const l = [...(e.currentTarget.files ?? [])];
+                      // Remise à zéro : rechoisir LE MÊME fichier doit relancer.
+                      e.currentTarget.value = "";
+                      photosChoisies(l);
+                    }}
+                  />
                   <Show
-                    when={photoLocale()}
+                    when={zoneCompacte()}
                     fallback={
-                      <span aria-hidden="true" class="h-16 w-16 shrink-0 rounded-md bg-paper-deep" />
+                      <>
+                        {/* Le gros bouton : un <span> dans le <label>, qui
+                            ouvre le champ comme le reste de la zone. */}
+                        <span class="rounded-full bg-ink px-8 py-3 font-medium text-paper">
+                          {tr("ia.choisir_photo")}
+                        </span>
+                        <span class="hidden text-xs text-ink-soft md:block">{tr("ia.depot_ou")}</span>
+                      </>
                     }
                   >
-                    <img
-                      src={photoLocale()!}
-                      alt=""
-                      class="h-16 w-16 shrink-0 rounded-md object-cover"
-                    />
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      class="shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    <span class="text-sm font-medium">
+                      {tr(avecMontage() ? "ia.ajouter_photos" : "ia.changer_photo")}
+                    </span>
                   </Show>
-                  <span
-                    class="min-w-0 flex-1 truncate text-sm text-ink-soft"
-                    title={nomPhoto() ?? undefined}
+                  {/* Les formats pour les seuls lecteurs d'écran : un fichier
+                      refusé le dit de toute façon (ia.err.format). */}
+                  <span class="sr-only">{tr("ia.depot_formats")}</span>
+                </label>
+              </Show>
+
+              {/* Le relais du téléphone : au stand toujours (le QR code
+                  d'emblée), sur le site sur un grand écran (21/11, un bouton
+                  l'ouvre). Mêmes règles qu'avant : la photo du téléphone passe
+                  par photosChoisies (une à la fois hors du mur, `max` à 1) ;
+                  le relais passe au montage et en revient sur le même code
+                  (`passerLaMain`, `reprise`) ; pendant un envoi, une création
+                  ou la composition des personnages, ce qui arrive attend
+                  (`occupe`). L'étape cachée reste montée : il reste à l'écoute. */}
+              <Show when={props.stand || grandEcran()}>
+                <div ref={boiteRelais}>
+                  <RelaisPhoto
+                    langue={props.langue}
+                    stand={!!props.stand}
+                    disponible={true}
+                    occupe={occupe() || !!composer()}
+                    photos={photosDeLaFenetre()}
+                    max={1}
+                    ouvrirSeul={!!props.stand}
+                    reprise={() => {
+                      const r = relaisAReprendre;
+                      relaisAReprendre = null;
+                      return r;
+                    }}
+                    passerLaMain={(f) => (passerLeRelais = f)}
+                    onPhotos={(l, encore) => photosChoisies(l, encore, true)}
+                    onRetrait={retireesDuTelephone}
+                  />
+                </div>
+              </Show>
+              <Show when={rappelPhoto() && !photoOriginale()}>
+                <p role="alert" class="mt-2 bg-terracotta/10 px-3 py-2 text-sm font-medium text-terracotta-deep">
+                  {tr("ia.choisir_photo_dabord")}
+                </p>
+              </Show>
+
+              {/* La photo choisie, en vignette : son nom, « Ajuster » (le
+                  cadre, pour qui veut), et la croix qui la retire — l'étape
+                  revient à vide (reprendreDepart), les affiches déjà créées
+                  restent dans « Vos créations ». La croix ronde et noire du
+                  montage (MurDePhotos.tsx) : un rond de 32 px dans un bouton
+                  de 44 px, la taille d'un doigt. */}
+              <Show when={nomPhoto()}>
+                <div class="mt-3 flex items-center gap-3 border border-ink/20 p-2" data-photo-choisie>
+                  <Show
+                    when={photoLocale()}
+                    fallback={<span aria-hidden="true" class="h-16 w-16 shrink-0 rounded-md bg-paper-deep" />}
                   >
-                    {nomPhoto()}
+                    <img src={photoLocale()!} alt="" class="h-16 w-16 shrink-0 rounded-md object-cover" />
+                  </Show>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm text-ink-soft" title={nomPhoto() ?? undefined}>
+                      {nomPhoto()}
+                    </span>
+                    {/* « Ajuster » (03/12) : ouvre le cadre, ou le referme. */}
+                    <Show when={photoOriginale()}>
+                      <button
+                        type="button"
+                        disabled={occupe() || !!composer()}
+                        aria-expanded={!!aRecadrer()}
+                        onClick={() => setARecadrer(aRecadrer() ? null : photoOriginale())}
+                        class="mt-0.5 inline-flex min-h-8 items-center text-sm underline underline-offset-4 transition-colors hover:text-terracotta disabled:opacity-60"
+                        data-ajuster
+                      >
+                        {tr("ia.ajuster")}
+                      </button>
+                    </Show>
                   </span>
                   <button
                     type="button"
@@ -4144,169 +4309,31 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 </div>
               </Show>
 
-              {/* Zone de dépôt : clic OU glisser-déposer. Le champ fichier reste
-                  un vrai <input>, donc utilisable au clavier et aux lecteurs
-                  d'écran ; le cadre n'est que sa décoration. Éteinte tant qu'un
-                  style reste à choisir, et elle dit pourquoi. */}
-              {/* `relative` (21/11) : le champ masqué (sr-only) est en position
-                  absolue. Sans ancêtre positionné, il se plaçait par rapport au
-                  fond grisé de la fenêtre (.ml-modal-overlay, en position fixe),
-                  bien plus bas que son bord : ce fond défilait, surtout quand un
-                  toucher sur la zone donnait le focus au champ — jusqu'à plus de
-                  800 px sur téléphone, et environ 60 px sur la tablette du stand
-                  dès quatre styles —, et emportait l'en-tête et la croix. Rangé
-                  dans son cadre, il suit le corps de la fenêtre et n'agrandit
-                  plus rien ; le clic, le dépôt et le relais du stand sont
-                  inchangés. */}
-              {/* Au stand, pas de zone de dépôt (27/11, Alexandra : « enlève ça
-                  pour les stands Déposez votre photo ici, ou cliquez pour la
-                  choisir / JPEG, PNG ou WebP ») : la photo arrive du téléphone
-                  par le relais, juste dessous. Le champ fichier reste, caché et
-                  dans son cadre positionné (voir plus haut) : le bouton « Choisir
-                  une photo » l'ouvre toujours sur la tablette. */}
-              <Show
-                when={!props.stand}
-                fallback={
-                  <div class="relative">
-                    <input
-                      ref={champFichier}
-                      type="file"
-                      accept={TYPES_PHOTO.join(",")}
-                      multiple={!!props.montage}
-                      class="sr-only"
-                      disabled={occupe()}
-                      onChange={(e) => {
-                        const l = [...(e.currentTarget.files ?? [])];
-                        e.currentTarget.value = "";
-                        photosChoisies(l);
-                      }}
-                    />
-                  </div>
-                }
-              >
-                {/* Avec le montage (01/12, « opti ui et ux ») : une photo
-                    gardée, et la zone tient sur une ligne de 48 px — un « + »
-                    et « Ajouter des photos », les formats pour les seuls
-                    lecteurs d'écran (zoneCompacte) ; sans photo, elle reste
-                    telle quelle. Et elle montre le focus du clavier, que son
-                    champ caché ne pouvait pas montrer : un contour rouge,
-                    comme la croix. Sans le montage, rien ne change. */}
-                <label
-                  class={`relative mt-3 flex items-center justify-center border-2 border-dashed text-center transition-colors ${
-                    zoneCompacte() ? "gap-2 px-4 py-3" : "flex-col gap-1 p-6"
-                  } ${
-                    survol()
-                      ? "cursor-pointer border-terracotta bg-terracotta/5"
-                      : "cursor-pointer border-ink/25 hover:border-ink/50"
-                  } ${occupe() ? "pointer-events-none opacity-60" : ""} ${
-                    avecMontage()
-                      ? "has-focus-visible:ring-2 has-focus-visible:ring-terracotta has-focus-visible:ring-offset-2"
-                      : ""
-                  }`}
-                  onDragOver={(e) => {
-                    // Toujours retenu, même éteinte : une photo lâchée à côté du
-                    // but ne doit pas remplacer la boutique par l'image seule.
-                    e.preventDefault();
-                    setSurvol(true);
-                  }}
-                  onDragLeave={() => setSurvol(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setSurvol(false);
-                    photosChoisies([...(e.dataTransfer?.files ?? [])]);
-                  }}
-                >
-                  <input
-                    ref={champFichier}
-                    type="file"
-                    accept={TYPES_PHOTO.join(",")}
-                    multiple={!!props.montage}
-                    class="sr-only"
-                    disabled={occupe()}
-                    onChange={(e) => {
-                      const l = [...(e.currentTarget.files ?? [])];
-                      // Remise à zéro : rechoisir LE MÊME fichier doit relancer.
-                      e.currentTarget.value = "";
-                      photosChoisies(l);
-                    }}
-                  />
-                  {/* Avec le montage (01/12 au soir), la zone AJOUTE des
-                      photos — une de plus, et c'est le montage — au lieu de
-                      remplacer celle qui est choisie. Une photo dont l'envoi
-                      a échoué ne compte pas (photoGardee) : la suivante la
-                      remplace, la zone le dit comme sans photo. Pendant
-                      l'envoi de la photo gardée, éteinte, elle garde sa ligne
-                      « Ajouter des photos » (zoneCompacte, 01/12). */}
-                  <Show when={zoneCompacte()}>
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      class="shrink-0"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.8"
-                      stroke-linecap="round"
-                    >
-                      <path d="M12 5v14M5 12h14" />
-                    </svg>
-                  </Show>
-                  <span class="text-sm font-medium">
-                    {avecMontage()
-                      ? tr(zoneCompacte() ? "ia.ajouter_photos" : "ia.depot_plusieurs")
-                      : nomPhoto()
-                        ? tr("ia.changer_photo")
-                        : tr("ia.depot")}
-                  </span>
-                  {/* Aucune limite de poids à annoncer : la photo est réduite
-                      dans le navigateur avant de partir. « 10 Mo maximum » faisait
-                      renoncer à des photos de téléphone parfaitement acceptées. */}
-                  {/* Zone ramassée (01/12) : les formats ne se lisent plus
-                      qu'aux lecteurs d'écran, dans le nom du champ. Un
-                      fichier refusé le dit de toute façon (ia.err.format). */}
-                  <span class={zoneCompacte() ? "sr-only" : "text-xs text-ink-soft"}>
-                    {tr("ia.depot_formats")}
-                  </span>
-                  {/* Avec le montage, le nom est dans la vignette, juste au-dessus. */}
-                  <Show when={nomPhoto() && !avecMontage()}>
-                    <span class="mt-1 max-w-full truncate text-xs text-ink-soft">
-                      {nomPhoto()}
-                    </span>
-                  </Show>
-                </label>
-              </Show>
-
-              {/* Le recadrage (30/11, Alexandra : « pouvoir redimensionner
-                  l'image envoyée avant de générer l'affiche IA ») : la photo
-                  arrivée — du disque, du glisser-déposer ou du téléphone — se
-                  cadre ici, aux proportions de l'affiche, avant de partir. */}
+              {/* Le cadre, ouvert par « Ajuster » (03/12) : plus de « Utiliser
+                  cette photo », « Créer mon affiche » découpe ce qu'il montre
+                  (decouperAjustement). « Photo entière » reste : la photo
+                  partira telle quelle ; « Annuler » le referme, la photo
+                  repart alors recadrée au centre. */}
               <Show when={aRecadrer()} keyed>
                 {(f) => (
                   <RecadragePhoto
                     fichier={f}
                     sens={orientation()}
                     langue={props.langue}
-                    // Le cadre se prépare un instant (dessin, JPEG) : retirée
-                    // entre-temps d'une croix, ou remplacée, la photo ne
-                    // repart pas au serveur (01/12 au soir).
-                    onValider={(fichier, entiere) => {
-                      if (aRecadrer() === f) void envoyerPhotoRecadree(fichier, entiere);
+                    sansValider
+                    relier={(decouper) => (decouperAjustement = decouper)}
+                    onValider={(_fichier, entiere) => {
+                      if (aRecadrer() !== f) return;
+                      setModeCadrage(entiere ? "entiere" : "auto");
+                      setARecadrer(null);
                     }}
-                    // « Annuler » (30/11) : rouvert par « Recadrer la photo » sur
-                    // une photo déjà partie, dont le cadre va toujours au sens.
-                    onAnnuler={
-                      chemin() &&
-                      (apercu() || sensDuRecadrage === null || sensDuRecadrage === orientation())
-                        ? () => setARecadrer(null)
-                        : undefined
-                    }
+                    onAnnuler={() => setARecadrer(null)}
                   />
                 )}
               </Show>
 
               {/* Plusieurs photos choisies d'un coup, ou une de plus (02/12) :
-                  la question, juste sous la zone où elles sont arrivées. */}
+                  la question, juste sous la photo. */}
               <Show when={proposition()}>
                 <div
                   role="status"
@@ -4333,120 +4360,128 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 </div>
               </Show>
 
-              {/* Au stand, la photo est souvent dans le téléphone du client : la
-                  tablette montre un QR code, la photo arrive ici. Même règle que
-                  la zone de dépôt — éteinte tant qu'un style reste à choisir. */}
-              {/* Pendant la composition des personnages (20/11), le relais est
-                  occupé puis fermé : une photo arrivée du téléphone effacerait
-                  l'affiche qu'on est en train de composer (choisirPhoto). */}
-              {/* Sur le site aussi depuis le 21/11, sur un grand écran : même
-                  place, mêmes règles, sans numéro de stand. */}
-              {/* Dans un autre onglet (27/11), il reste ouvert et à l'écoute :
-                  l'étape est cachée, pas démontée. La photo qui arrive se voit
-                  dans l'aperçu, toujours en vue sur la tablette. */}
-              {/* Le même chemin que le champ et le glisser-déposer (01/12 au
-                  soir, photosChoisies) : avec le montage, la photo du
-                  téléphone s'AJOUTE à celle qui est choisie, et deux photos
-                  font le montage ; sans lui, elle la remplace, comme avant.
-                  Le relais passe alors au montage, sur le même code
-                  (`passerLaMain`), comme avec des photos du disque (01/12),
-                  et revient de même avec la seule photo qui y reste
-                  (`reprise`). */}
-              {/* La séance synchronisée (02/12) : le téléphone voit la photo
-                  d'ici (`photos`), choisie là-bas ou sur ce disque, et la
-                  retire d'une croix (`onRetrait`, comme la croix d'ici).
-                  Plusieurs photos choisies d'un coup sur le téléphone font
-                  le montage dès la première (`encore`). Pendant un envoi, une
-                  création ou la composition des personnages, le relais ne
-                  se ferme plus : ce qui arrive attend (`occupe`), et une
-                  photo du téléphone ne change pas sous les yeux du client
-                  celle dont l'affiche est en train de naître. */}
-              <Show when={props.stand || grandEcran()}>
-                <RelaisPhoto
-                  langue={props.langue}
-                  stand={!!props.stand}
-                  disponible={true}
-                  occupe={occupe() || !!composer()}
-                  photos={photosDeLaFenetre()}
-                  // Une photo ici, toujours (02/12) : le téléphone n'en prend
-                  // plusieurs qu'au style « Mur de photos », dans le montage.
-                  max={1}
-                  reprise={() => {
-                    const r = relaisAReprendre;
-                    relaisAReprendre = null;
-                    return r;
-                  }}
-                  passerLaMain={(f) => (passerLeRelais = f)}
-                  onPhotos={(l, encore) => photosChoisies(l, encore, true)}
-                  onRetrait={retireesDuTelephone}
-                />
+              {/* Les styles, en vignettes, « Mur de photos » en 2e (02/12).
+                  Une carte par style — sa première image, son nom —, assez
+                  grande pour le doigt. TOUJOURS une rangée qui défile de côté
+                  (27/11, Alexandra : « ça doit tjs rester scroll
+                  horizontal ») ; un peu de marge en haut et à droite : la
+                  coche du style choisi déborde du coin de sa carte. */}
+              <Show when={choixDuStyle() || avecMontage()}>
+                <div ref={blocStyle}>
+                  <p class="mt-6 font-medium">{tr("ia.style_titre")}</p>
+                  <Show when={rappelStyle() && styleManquant()}>
+                    <p role="alert" class="mt-2 bg-terracotta/10 px-3 py-2 text-sm font-medium text-terracotta-deep">
+                      {tr("ia.style_manquant")}
+                    </p>
+                  </Show>
+                  <ZoneDefilante
+                    sens="horizontal"
+                    versDebut={tr("cfg.precedent")}
+                    versFin={tr("cfg.suivant")}
+                    class="mt-1 flex snap-x gap-3 overflow-x-auto pb-1 pr-2 pt-2"
+                  >
+                    <For each={styles()}>
+                      {(st, rangStyle) => {
+                        const actif = () => styleChoisi() === st.id;
+                        const image = assetUrl(st.images[0], 400);
+                        return (
+                          <>
+                          <button
+                            type="button"
+                            aria-pressed={actif()}
+                            disabled={occupe()}
+                            // Toucher le style déjà choisi le GARDE : il est
+                            // obligatoire, et un second appui involontaire sur
+                            // la tablette ne doit pas éteindre la suite.
+                            onClick={() => {
+                              setStyleChoisi(st.id);
+                              setRappelStyle(false);
+                            }}
+                            // Le choix fait se dessine par `ml-choix` (global.css).
+                            class="ml-choix flex w-[8.5rem] shrink-0 snap-start flex-col border border-ink/15 text-left hover:border-ink/45 disabled:opacity-60 sm:w-[9.5rem]"
+                          >
+                            <Show when={image} fallback={<AttenteStyle titre={st.titre} />}>
+                              <img
+                                src={image!}
+                                alt=""
+                                loading="lazy"
+                                class="aspect-[4/5] w-full object-cover"
+                              />
+                            </Show>
+                            <span
+                              class={`px-3 py-2.5 text-sm ${actif() ? "font-semibold" : ""}`}
+                            >
+                              {st.titre}
+                            </span>
+                          </button>
+                          {/* 02/12 : « propose le mur de photos en 2e dans la liste des styles ». */}
+                          <Show when={rangStyle() === 0}>{carteMur()}</Show>
+                          </>
+                        );
+                      }}
+                    </For>
+                    {/* « Mur de photos » (02/12) : le choisir ouvre le montage,
+                        avec la photo d'ici s'il y en a une — jusqu'à 9
+                        (MurDePhotos.tsx). Aucun autre style : la carte seule. */}
+                    <Show when={styles().length === 0}>{carteMur()}</Show>
+                  </ZoneDefilante>
+                </div>
               </Show>
 
-              {/* UNE consigne, et qu'on la voie : la boutique a retiré les autres
-                  (cadrage, « un seul lieu »…) — elles décourageaient les photos de
-                  famille, qui donnent justement de belles affiches. */}
-              <p class="mt-4 flex items-center gap-2 border-l-4 border-terracotta bg-terracotta/5 px-4 py-3 text-sm font-medium text-ink">
-                <span aria-hidden="true">📸</span>
-                {tr("ia.photo_nette")}
-              </p>
-
-              {/* Le sens de l'affiche, choisi AVANT de créer : il décide du cadrage
-                  que l'IA compose. Deux gros boutons plutôt qu'une liste — on doit
-                  voir d'un coup d'œil lequel est pris, sur la tablette du stand. */}
-              <div class="mt-4">
-                <span class="block text-sm font-medium">{tr("ia.orientation")}</span>
-                <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup">
-                  <For each={["portrait", "paysage"] as const}>
-                    {(sens) => (
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={orientation() === sens}
+              {/* Le sens et la précision, repliés (03/12) : le sens suit la
+                  photo tant qu'on ne l'a pas choisi (sensDeLaPhoto), et la
+                  précision est facultative. */}
+              {voletFerme(
+                tr("ia.plus_options"),
+                () => (
+                  <>
+                    <div class="mt-3">
+                      <span class="block text-sm font-medium">{tr("ia.orientation")}</span>
+                      <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
+                        <For each={["portrait", "paysage"] as const}>
+                          {(sens) => (
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={orientation() === sens}
+                              disabled={occupe()}
+                              onClick={() => {
+                                sensChoisiALaMain = true;
+                                setOrientation(sens);
+                              }}
+                              // Choix fait : `ml-choix` (global.css), plus de noir plein.
+                              class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 disabled:opacity-60 ${
+                                orientation() === sens ? "font-semibold" : ""
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                class={`inline-block border-2 border-current ${
+                                  sens === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"
+                                }`}
+                              />
+                              {tr(sens === "portrait" ? "ia.portrait" : "ia.paysage")}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </div>
+                    <label class="mt-4 block text-sm">
+                      <span class="font-medium">{tr("ia.precision")}</span>
+                      <input
+                        type="text"
+                        value={precision()}
                         disabled={occupe()}
-                        onClick={() => {
-                          sensChoisiALaMain = true;
-                          setOrientation(sens);
-                        }}
-                        // Choix fait : `ml-choix` (global.css), plus de noir plein.
-                        class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 disabled:opacity-60 ${
-                          orientation() === sens ? "font-semibold" : ""
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          class={`inline-block border-2 border-current ${
-                            sens === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"
-                          }`}
-                        />
-                        {tr(sens === "portrait" ? "ia.portrait" : "ia.paysage")}
-                      </button>
-                    )}
-                  </For>
-                </div>
-                <Show when={apercu() && orientation() !== orientationApercu()}>
-                  <p class="mt-2 text-xs text-ink-soft">{tr("ia.orientation_relancer")}</p>
-                </Show>
-              </div>
+                        placeholder={tr("ia.precision_exemple")}
+                        onInput={(e) => setPrecision(e.currentTarget.value)}
+                        class="mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none disabled:opacity-60"
+                      />
+                    </label>
+                  </>
+                ),
+                "options",
+              )}
 
-              <label class="mt-4 block text-sm">
-                <span class="font-medium">{tr("ia.precision")}</span>
-                <input
-                  type="text"
-                  value={precision()}
-                  disabled={occupe()}
-                  placeholder={tr("ia.precision_exemple")}
-                  onInput={(e) => setPrecision(e.currentTarget.value)}
-                  class="mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none disabled:opacity-60"
-                />
-              </label>
-
-              {/* L'action suivante est ICI, juste sous la photo, et non tout en
-                  bas après les textes et le format : sur la tablette, « Créer
-                  mon affiche » tombait à plus d'un écran de la photo qu'il
-                  concerne, et l'aperçu qui montre la création en cours sortait de
-                  la vue au moment de toucher. L'affiche obtenue, « Générer une
-                  autre version » prend sa place (27/11 : il restait au bas de la
-                  colonne, près du panier). */}
               <Show when={messageEchec() && ongletEchec() === "source"}>
                 <p
                   ref={messagePhoto}
@@ -4456,89 +4491,100 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   {messageEchec()}
                 </p>
               </Show>
-              {/* Rangée cachée pendant le recadrage (30/11) : ses boutons sont
-                  ceux du cadre, « Choisir une photo » y ferait doublon. */}
-              <div class={`mt-5 flex-wrap items-center gap-3 ${aRecadrer() ? "hidden" : "flex"}`}>
-                <Show
-                  when={!apercu()}
-                  fallback={
-                    <button
-                      type="button"
-                      disabled={occupe()}
-                      onClick={() => (styleManquant() ? rappelerLeStyle() : void lancerGeneration())}
-                      class="rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors disabled:opacity-60"
-                    >
-                      {tr("ia.regenerer")}
-                    </button>
-                  }
+              {/* UN bouton (03/12) : découpe, envoi et création d'un seul appui
+                  (creerMonAffiche). Sans style, il amène au choix ; sans
+                  photo, il ouvre le choix du fichier (au stand, montre le QR
+                  code). */}
+              <div class="mt-6">
+                <button
+                  type="button"
+                  disabled={occupe()}
+                  aria-busy={occupe()}
+                  onClick={() => void creerMonAffiche()}
+                  class="w-full rounded-full bg-ink px-8 py-3.5 font-medium text-paper transition-colors hover:bg-ink/85 disabled:opacity-60 sm:w-auto"
+                  data-creer-affiche
                 >
-                  <Show
-                    when={chemin()}
-                    fallback={
-                      <button
-                        type="button"
-                        disabled={occupe()}
-                        onClick={() => champFichier?.click()}
-                        class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                      >
-                        {/* Montré sans photo qui compte (photoGardee, 01/12 au
-                            soir) : aucune, une en cours d'envoi (éteint), ou
-                            une dont l'envoi a échoué, que la suivante
-                            remplace. Plusieurs d'un coup font le montage. */}
-                        {tr("ia.depot_bouton")}
-                      </button>
-                    }
-                  >
-                    <button
-                      ref={boutonCreer}
-                      type="button"
-                      disabled={occupe()}
-                      onClick={() => (styleManquant() ? rappelerLeStyle() : void lancerGeneration())}
-                      class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                    >
-                      {tr("ia.generer")}
-                    </button>
-                  </Show>
-                </Show>
-                {/* Rouvre le cadre sur la photo d'origine (30/11). */}
-                <Show when={photoOriginale() && (apercu() || chemin())}>
+                  {tr("ia.generer")}
+                </button>
+              </div>
+            </Show>
+          </div>
+
+          {/* 2. Votre affiche (03/12) : l'attente, puis le résultat, deux
+              boutons — « Une autre version » (avec les essais qui restent,
+              sur le site) et « Continuer » —, et sous eux les volets FERMÉS
+              « Ajouter un texte » et « Ajouter des personnages ». Rien de
+              tout cela avant que l'affiche existe : la pastille est grisée. */}
+          <Show when={!modeCiel()}>
+            <div id={idEtape("affiche")} hidden={volet() !== "affiche"}>
+              <Show when={occupe()}>
+                <div class="mt-6 flex items-start gap-3" role="status" data-attente-affiche>
+                  <span class="ml-spinner mt-0.5 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p class="font-medium">{etape() === "envoi" ? tr("ia.envoi") : tr("ia.attente_titre")}</p>
+                    <p class="mt-1 text-sm text-ink-soft">{tr("ia.generation_duree")}</p>
+                  </div>
+                </div>
+              </Show>
+              <Show when={messageEchec() && ongletEchec() === "affiche"}>
+                <p
+                  ref={messageAffiche}
+                  role="status"
+                  class="mt-5 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep"
+                >
+                  {messageEchec()}
+                </p>
+              </Show>
+              {/* Caché, pas démonté, pendant une autre version : les volets
+                  restent ouverts comme on les a laissés. */}
+              <div hidden={!apercu() || occupe()}>
+                <div class="mt-5 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    disabled={occupe()}
-                    onClick={() => setARecadrer(photoOriginale())}
-                    class="text-sm text-ink-soft underline underline-offset-4 hover:text-terracotta transition-colors disabled:opacity-60"
+                    disabled={occupe() || ajout()}
+                    onClick={autreVersion}
+                    class="rounded-full border border-ink px-6 py-3 text-sm font-medium transition-colors hover:bg-ink hover:text-paper disabled:opacity-60"
+                    data-autre-version
                   >
-                    {tr("ia.recadrer")}
+                    {libelleAutreVersion()}
                   </button>
-                </Show>
-                <Show when={apercu() || chemin()}>{boutonRecommencer()}</Show>
+                  <button
+                    type="button"
+                    onClick={() => allerA("format", true)}
+                    class="inline-flex items-center gap-2 rounded-full bg-ink px-8 py-3 font-medium text-paper transition-colors hover:bg-ink/85"
+                    data-continuer
+                  >
+                    {tr("cfg.continuer")}
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <div class="mt-4">
+                  {voletFerme(tr("ia.ajouter_texte"), blocTextes, "texte")}
+                  {voletFerme(tr("ia.ajouter_personnages"), blocPersonnages, "personnages")}
+                </div>
               </div>
-              {/* La photo est partie avant que la liste des styles réponde : le
-                  bouton est éteint, et il faut dire pourquoi. */}
-              <Show when={!apercu() && chemin() && styleManquant()}>
-                <p class="mt-2 text-sm text-ink-soft">{tr("ia.style_manquant")}</p>
+            </div>
+          </Show>
+
+          {/* Le ciel étoilé garde ses étapes Texte et Personnages (03/12 :
+              rien n'y bouge, sinon qu'elles attendent le ciel dessiné). */}
+          <Show when={modeCiel()}>
+            <div id={idEtape("texte")} hidden={volet() !== "texte"}>
+              {blocTextes()}
+            </div>
+            <div id={idEtape("personnages")} hidden={volet() !== "personnages"}>
+              <Show
+                when={apercu()}
+                fallback={<p class="mt-5 text-sm text-ink-soft">{tr("ia.etape.creer_dabord")}</p>}
+              >
+                {blocSilhouettes()}
               </Show>
-            </Show>
-          </div>
+            </div>
+          </Show>
 
-          {/* 2. Le texte : les trois lignes, leurs polices, la couleur. */}
-          <div id={idEtape("texte")} hidden={volet() !== "texte"}>
-            {blocTextes()}
-          </div>
-
-          {/* 3. Les personnages, une fois l'affiche obtenue. */}
-          <div id={idEtape("personnages")} hidden={volet() !== "personnages"}>
-            <Show
-              when={apercu()}
-              fallback={<p class="mt-5 text-sm text-ink-soft">{tr("ia.etape.creer_dabord")}</p>}
-            >
-              {modeCiel() ? blocSilhouettes() : blocPersonnages()}
-            </Show>
-          </div>
-
-          {/* 4. Le format, puis le panier : « Ajouter au panier » reste
-              éteint tant qu'aucune affiche n'existe, et une phrase dit
-              pourquoi. Un refus du panier se lit juste au-dessus. */}
+          {/* 3. Le format, puis le panier : « Ajouter au panier » reste
+              éteint tant qu'aucune affiche n'existe. Un refus du panier se lit
+              juste au-dessus. */}
           <div id={idEtape("format")} hidden={volet() !== "format"}>
             {blocFormats("mt-5")}
             <Show when={!apercu()}>
@@ -4559,7 +4605,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
             </div>
           </div>
 
-          {barreDesEtapes()}
+          {/* La barre « Retour / Continuer » : le ciel seulement depuis le
+              03/12 ; l'affiche photo a ses boutons dans ses étapes, et les
+              pastilles pour revenir en arrière. */}
+          <Show when={modeCiel()}>{barreDesEtapes()}</Show>
         </div>
       </div>
     </div>

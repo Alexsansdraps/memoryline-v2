@@ -35,6 +35,8 @@ import {
   verifierFormatPhoto,
   TYPES_PHOTO,
   type EchecIA,
+  compterUnEssai,
+  essaisRestantsDuJour,
 } from "../lib/ia.ts";
 import {
   cadrageDansLaCase,
@@ -147,8 +149,16 @@ export interface MurDePhotosProps {
  * (02/12, Alexandra : « le modèle doit être dans le même onglet que
  * photos ») : on ajoute ses photos, puis le modèle juste en dessous.
  */
-type Onglet = "photos" | "texte" | "format";
-const ONGLETS: readonly Onglet[] = ["photos", "texte", "format"];
+/*
+ * 03/12 (Alexandra : « simplifier à mort, les gens se perdent ») : 1. Photos
+ * (le modèle suit tout seul ; le sens, le modèle et le bloc réglable dans
+ * « Plus d'options », replié) et « Créer mon affiche » ; 2. Votre affiche
+ * (l'attente, le résultat, « Une autre version », « Continuer », le volet
+ * « Ajouter un texte ») ; 3. Format et panier — les étapes de l'affiche
+ * photo (AfficheIA.tsx). Les deux dernières attendent l'affiche créée.
+ */
+type Onglet = "photos" | "affiche" | "format";
+const ONGLETS: readonly Onglet[] = ["photos", "affiche", "format"];
 
 /** Une photo du montage : l'original (envoyé au serveur, et rendu à l'affiche IA quand il reste seul), sa vignette, son envoi. */
 interface PhotoMur {
@@ -573,8 +583,43 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     });
     return { places, bande };
   });
-  /** La bande seule : la géométrie ne se refait pas à chaque lettre tapée. */
-  const bandeLignes = createMemo(() => placesDuMontage().bande);
+  /**
+   * Ce que le client a fait du montage, sans rien de calculé (03/12) : le
+   * modèle, les photos et leurs cadrages, le fond, le bloc, le sens.
+   */
+  const entreesDuMontage = () =>
+    JSON.stringify({
+      m: modele()?.id ?? null,
+      p: photos()
+        .slice(0, nombre())
+        .map((p) => [p.chemin ?? null, p.cadrage ?? null]),
+      f: fondId(),
+      z: zone(),
+      s: sensDuMontage(),
+    });
+  /**
+   * L'affiche créée par l'IA à partir du montage (02/12, voir creerAffiche),
+   * avec la bande des lignes et les entrées d'où elle vient (03/12).
+   */
+  const [stylise, setStylise] = createSignal<{
+    publicId: string;
+    apercu: string;
+    signature: string;
+    bande: number;
+    entrees: string;
+  } | null>(null);
+  /**
+   * La bande seule : la géométrie ne se refait pas à chaque lettre tapée.
+   *
+   * 03/12 : le texte se pose APRÈS la création (« Ajouter un texte », étape
+   * « Votre affiche »). Tant que le montage est celui de l'affiche créée, sa
+   * bande reste celle d'alors : taper une ligne ne défait pas l'affiche (ni
+   * ne coûte un essai) ; les lignes se posent sur elle, et se glissent.
+   */
+  const bandeLignes = createMemo(() => {
+    const s = stylise();
+    return s && s.entrees === entreesDuMontage() ? s.bande : placesDuMontage().bande;
+  });
   /**
    * Les lignes remplies telles qu'on les dessine et qu'elles partent au
    * panier : à leur place à elles une fois glissées, sinon à la leur dans la
@@ -1266,8 +1311,14 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * Maj + flèches pour l'élargir ou l'allonger.
    */
   type PoigneeBloc = "deplacer" | "n" | "s" | "e" | "o" | "no" | "ne" | "so" | "se";
+  /**
+   * « Plus d'options » ouvert (03/12, « simplifier à mort ») : le sens, le
+   * modèle, et le bloc de photos qui se règle sur l'aperçu. Replié, le bloc
+   * reste à sa place (déjà réglé, il y reste aussi) et ses poignées s'effacent.
+   */
+  const [optionsOuvertes, setOptionsOuvertes] = createSignal(false);
   /** Le bloc se règle sur l'aperçu en direct seulement (le rendu final est une image). */
-  const blocReglable = () => !renduMontre() && !!geo() && !!zoneVue();
+  const blocReglable = () => optionsOuvertes() && !renduMontre() && !!geo() && !!zoneVue();
   /** Le cadre pointillé qui suit le geste ; null hors du geste. */
   const [zoneEnCours, setZoneEnCours] = createSignal<ZoneMur | null>(null);
   let gesteBloc: {
@@ -1763,13 +1814,25 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * photo, un cadrage, un fond ou une bande de texte changés demandent de
    * le recréer. Le montage composé seul n'est plus montré.
    */
-  const [stylise, setStylise] = createSignal<{ publicId: string; apercu: string; signature: string } | null>(null);
+  // `stylise` est déclaré plus haut (03/12) : la bande des lignes en dépend.
   const styliseValable = () => {
     const s = stylise();
     return s && s.signature === signature() ? s : null;
   };
   /** Une création en cours chez l'IA (une à trois minutes) : son chrono, comme l'affiche photo. */
   const [enCreation, setEnCreation] = createSignal(false);
+  /** Les essais du jour qui restent sur le site, d'après ce navigateur (03/12) ; null au stand. */
+  const [essaisRestants, setEssaisRestants] = createSignal<number | null>(
+    props.stand ? null : essaisRestantsDuJour(),
+  );
+  /** « Une autre version (2 essais restants) », comme l'affiche photo. */
+  const libelleAutreVersion = () => {
+    const n = essaisRestants();
+    if (n === null || n <= 0) return tr("ia.autre_version");
+    return `${tr("ia.autre_version")} (${
+      n === 1 ? tr("ia.essai_restant") : tr("ia.essais_restants").replace("{n}", String(n))
+    })`;
+  };
   const [secondes, setSecondes] = createSignal(0);
   let chrono: ReturnType<typeof setInterval> | undefined;
   onCleanup(() => clearInterval(chrono));
@@ -1830,8 +1893,15 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     if (enCreation() || compose() || ajout() || !pret()) return;
     setEchecFinal(null);
     const sig = signature();
+    const bande = bandeLignes();
+    const entrees = entreesDuMontage();
+    // L'étape « Votre affiche » attend avec le client (03/12).
+    allerA("affiche");
     const r = await composer();
-    if (!r) return;
+    if (!r) {
+      if (!styliseValable()) allerA("photos");
+      return;
+    }
     setEnCreation(true);
     setSecondes(0);
     const debut = Date.now();
@@ -1842,12 +1912,24 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       const url = apercuAbsolu(gen.apercuUrl);
       // « en_cours » : l'image n'existe pas encore, on attend qu'elle réponde.
       const prete = gen.status === "prete" ? url : await attendreApercu(url);
-      setStylise({ publicId: gen.publicId, apercu: prete, signature: sig });
+      setStylise({ publicId: gen.publicId, apercu: prete, signature: sig, bande, entrees });
+      // Un essai de plus aujourd'hui, sur le site (03/12, « Une autre version »).
+      if (!props.stand) {
+        compterUnEssai();
+        setEssaisRestants(essaisRestantsDuJour());
+      }
     } catch (e) {
       // Le montage composé a pu disparaître du serveur entre-temps (404) :
       // le prochain essai le recompose.
       setRendu(null);
-      setEchecFinal(messageIA(e instanceof ErreurIA ? e.code : "inconnu"));
+      const code = e instanceof ErreurIA ? e.code : "inconnu";
+      if (!props.stand && code === "quota") {
+        compterUnEssai(true);
+        setEssaisRestants(essaisRestantsDuJour());
+      }
+      setEchecFinal(messageIA(code));
+      // Sans affiche, le message se lit sous « Créer mon affiche » (03/12).
+      if (!styliseValable()) allerA("photos");
     } finally {
       clearInterval(chrono);
       setEnCreation(false);
@@ -2098,7 +2180,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   function allerA(o: Onglet) {
     // Les polices du site sont en `font-display: block` : demandées d'avance,
     // les cases de police ne restent pas vides le temps de leur arrivée.
-    if (o === "texte" || o === "photos")
+    if (o === "affiche" || o === "photos")
       POLICES_AFFICHE.forEach((p) => void document.fonts?.load(`20px '${p.famille}'`).catch(() => {}));
     setVolet(o);
     setChoisie(null);
@@ -2109,7 +2191,12 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
         corps.scrollTo({ top: Math.max(0, corps.scrollTop + ecart - 12) });
     });
   }
-  const nomOnglet = (o: Onglet) => tr(`mur.etape.${o}` as CleUi);
+  // Les noms de l'affiche photo pour les deux dernières (03/12).
+  const nomOnglet = (o: Onglet) =>
+    tr(o === "photos" ? "mur.etape.photos" : o === "affiche" ? "ia.etape.votre_affiche" : "ia.etape.format_panier");
+  /** Une étape qui se touche : « Photos » toujours, « Votre affiche » dès la création lancée, le format l'affiche là. */
+  const ongletOuvert = (o: Onglet) =>
+    o === "photos" || !!styliseValable() || (o === "affiche" && (enCreation() || compose()));
 
   /* ------------------------------------------------------------- Rendus */
 
@@ -2980,40 +3067,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     return null;
   };
 
-  const barreDuBas = () => {
-    const rang = () => ONGLETS.indexOf(volet());
-    const precedente = () => ONGLETS[rang() - 1];
-    const suivante = () => ONGLETS[rang() + 1];
-    return (
-      <div class="ml-cfg-pied sticky bottom-0 z-[3] mt-6 flex items-center justify-between gap-3 border-t border-ink/10 bg-paper py-3">
-        <Show when={precedente()} fallback={<span />}>
-          {(p) => (
-            <button
-              type="button"
-              onClick={() => allerA(p())}
-              class="inline-flex items-center gap-2 border border-ink/30 px-5 py-2.5 text-sm font-medium transition-colors hover:border-ink"
-            >
-              <span aria-hidden="true">←</span>
-              {tr("cfg.retour")}
-            </button>
-          )}
-        </Show>
-        <Show when={suivante()}>
-          {(s) => (
-            <button
-              type="button"
-              onClick={() => allerA(s())}
-              class="inline-flex items-center gap-2 rounded-full border border-ink bg-ink px-6 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
-            >
-              {tr("cfg.continuer")}
-              <span aria-hidden="true">→</span>
-            </button>
-          )}
-        </Show>
-      </div>
-    );
-  };
-
   return (
     <>
       <button
@@ -3158,26 +3211,19 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                     <Show when={renduMontre()}>
                       <p class="mt-2 text-xs text-ink-soft">{tr("mur.apercu_serveur")}</p>
                     </Show>
-                    {/* Ce qui se fait sur l'aperçu (01/12) : choisir une photo, puis,
-                        choisie, la recadrer ou l'emmener dans un autre cadre —
-                        dès deux photos (01/12 au soir) : seule, elle n'a pas
-                        d'autre cadre où aller. */}
-                    <Show
-                      when={caseActive() !== null}
-                      fallback={
-                        <Show when={volet() === "photos" && photos().length > 1}>
-                          <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.aide")}</p>
-                        </Show>
-                      }
-                    >
+                    {/* Ce qui se fait sur la photo choisie (01/12). Plus de phrase
+                        permanente « Touchez une photo… » (03/12, « simplifier à
+                        mort ») : l'animation de la première fois le montre. */}
+                    <Show when={caseActive() !== null}>
                       <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.geste")}</p>
                     </Show>
-                    {/* Le bloc de photos à sa place (02/12) : ce qui se fait, et
-                        de quoi revenir à la place de départ. */}
+                    {/* Le bloc de photos, réglable « Plus d'options » ouvert
+                        (03/12) : ce qui se fait, et de quoi revenir à la place
+                        de départ. */}
                     <Show when={blocReglable() && caseActive() === null}>
                       <p class="mt-2 text-xs text-ink-soft">{tr("mur.zone.aide")}</p>
                     </Show>
-                    <Show when={zone()}>
+                    <Show when={zone() && optionsOuvertes() && volet() === "photos"}>
                       <button
                         type="button"
                         class="mt-1 inline-flex min-h-8 items-center text-xs text-ink-soft underline underline-offset-2 transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
@@ -3193,9 +3239,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                   {/* ------------------------------ Étapes ---------------- */}
                   <div class="min-w-0">
                     {/* Le montage est le style « Mur de photos » de l'affiche
-                        photo (02/12) : on revient à ses autres styles, de
-                        n'importe quelle étape, avec la première photo — les
-                        autres styles n'en prennent qu'une. */}
+                        photo (02/12) : on revient à ses autres styles, avec la
+                        première photo. Plus de phrase d'aide dessous (03/12). */}
                     <Show when={props.onStyles}>
                       <div class="mb-3">
                         <button
@@ -3208,9 +3253,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           <span aria-hidden="true">←</span>
                           {tr("mur.styles")}
                         </button>
-                        <Show when={photos().length > 1}>
-                          <p class="mt-1 text-xs text-ink-soft">{tr("mur.styles_aide")}</p>
-                        </Show>
                       </div>
                     </Show>
                     <div ref={rangee} class="ml-cfg-etapes mt-1 flex flex-nowrap gap-1.5" role="group" aria-label={tr("mur.etapes")}>
@@ -3221,9 +3263,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             data-etape={o}
                             aria-controls={idEtape(o)}
                             aria-current={volet() === o ? "step" : undefined}
+                            // Grisées tant que l'affiche n'existe pas (03/12).
+                            disabled={!ongletOuvert(o)}
                             onClick={() => allerA(o)}
-                            class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold leading-tight transition-colors ${
-                              volet() === o ? "bg-ink text-paper" : "bg-ink/10 text-ink hover:bg-ink/15"
+                            class={`ml-cfg-etape inline-flex min-h-8 min-w-0 flex-auto items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                              volet() === o ? "bg-ink text-paper" : "bg-ink/10 text-ink enabled:hover:bg-ink/15"
                             }`}
                           >
                             <span class="min-w-0 overflow-hidden text-ellipsis">
@@ -3234,61 +3278,61 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       </For>
                     </div>
 
-                    {/* 1. Les photos, puis le modèle juste en dessous (02/12). La rangée des vignettes et le panneau
-                        « Photo N » (Recadrer, ←, →, Retirer) ne sont plus là
-                        (01/12, Alexandra : « enlève ça ») : tout se fait sur
-                        l'aperçu, sur la photo choisie. */}
+                    {/* 1. Les photos (03/12) : de quoi les ajouter, le relais du
+                        téléphone, le compte ; le modèle suit tout seul, et le
+                        sens, le modèle et le bloc réglable sont dans « Plus
+                        d'options », replié ; en bas, « Créer mon affiche ».
+                        Tout le reste se fait sur l'aperçu, sur la photo choisie. */}
                     <div id={idEtape("photos")} hidden={volet() !== "photos"}>
-                      <div
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setSurvolDepot(true);
-                        }}
-                        onDragLeave={() => setSurvolDepot(false)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setSurvolDepot(false);
-                          const l = [...(e.dataTransfer?.files ?? [])];
-                          if (l.length) void ajouterFichiers(l);
-                        }}
-                        class={`mt-5 border-2 border-dashed px-4 py-5 text-center transition-colors ${
-                          survolDepot() ? "border-ink bg-ink/5" : "border-ink/25"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => choisirFichiers()}
-                          disabled={photos().length >= maxPhotos()}
-                          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                          data-mur-ajouter
+                      {/* Au stand, ni zone de dépôt ni bouton fichier (03/12,
+                          Alexandra : « c'est juste pour moi en mode test ») :
+                          le QR code seul, ouvert d'emblée ; « Ajouter une photo »
+                          sur un cadre vide l'amène à l'écran (boiteRelais). */}
+                      <Show when={!props.stand}>
+                        <div
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setSurvolDepot(true);
+                          }}
+                          onDragLeave={() => setSurvolDepot(false)}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setSurvolDepot(false);
+                            const l = [...(e.dataTransfer?.files ?? [])];
+                            if (l.length) void ajouterFichiers(l);
+                          }}
+                          class={`mt-5 border-2 border-dashed px-4 py-5 text-center transition-colors ${
+                            survolDepot() ? "border-ink bg-ink/5" : "border-ink/25"
+                          }`}
                         >
-                          {tr("mur.photos.bouton")}
-                        </button>
-                        <p class="mt-2 hidden text-sm text-ink-soft md:block">{tr("mur.photos.depot")}</p>
-                        <p class="mt-2 text-sm text-ink-soft">
-                          {tr("mur.photos.compte")
-                            .replace("{n}", String(Math.min(photos().length, nombre())))
-                            .replace("{total}", String(nombre()))}
-                        </p>
-                        {/* Plus de « Créer l'affiche avec cette seule photo » (02/12, Alexandra :
-                            « enlève ça ») : pour une seule photo, on choisit un autre style. */}
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => choisirFichiers()}
+                            disabled={photos().length >= maxPhotos()}
+                            class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+                            data-mur-ajouter
+                          >
+                            {tr("mur.photos.bouton")}
+                          </button>
+                          <p class="mt-2 hidden text-sm text-ink-soft md:block">{tr("mur.photos.depot")}</p>
+                        </div>
+                      </Show>
+                      <p class="mt-3 text-sm text-ink-soft" data-mur-compte>
+                        {tr("mur.photos.compte")
+                          .replace("{n}", String(Math.min(photos().length, nombre())))
+                          .replace("{total}", String(nombre()))}
+                      </p>
                       <Show when={message()}>
                         <p role="status" class="mt-3 text-sm text-terracotta-deep">
                           {message()}
                         </p>
                       </Show>
-                      {/* Les photos du téléphone s'ajoutent au bout ; le
-                          relais de l'affiche photo, s'il était ouvert,
-                          continue ici (`reprise`), et y retourne avec la
-                          seule photo qui reste (`passerLaMain`, 01/12).
-                          Au stand, « Ajouter une photo » sur un cadre vide
-                          l'amène à l'écran (boiteRelais, 01/12). */}
-                      {/* La séance synchronisée (02/12) : le téléphone voit
-                          les photos du montage dans leur ordre (`photos`),
-                          en ajoute plusieurs d'un coup, et en retire d'une
-                          croix (`onRetrait`). Il s'ouvre même à 9 photos :
-                          le téléphone sert aussi à en retirer. */}
+                      {/* Les photos du téléphone s'ajoutent au bout ; le relais
+                          de l'affiche photo, s'il était ouvert, continue ici
+                          (`reprise`), et y retourne avec la seule photo qui
+                          reste (`passerLaMain`, 01/12). La séance synchronisée
+                          (02/12) : le téléphone voit les photos du montage, en
+                          ajoute plusieurs d'un coup, en retire d'une croix. */}
                       <Show when={props.stand || grandEcran()}>
                         <div ref={boiteRelais} data-mur-relais>
                           <RelaisPhoto
@@ -3298,6 +3342,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             occupe={false}
                             photos={photos().map((p) => p.fichier)}
                             max={maxPhotos()}
+                            ouvrirSeul={!!props.stand}
                             reprise={() => {
                               const r = relaisAReprendre;
                               relaisAReprendre = null;
@@ -3309,220 +3354,288 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           />
                         </div>
                       </Show>
-                      {/* Le modèle et le sens (02/12, Alexandra : « le modèle doit être dans
-                          le même onglet que photos ») : l'ancien onglet « Modèle », juste sous
-                          les photos. Il suit le nombre de photos tant que le client n'en a pas
-                          choisi un lui-même (modeleALaMain, plus haut). */}
-                      {/* Le sens de la page (02/12), AVANT le choix du modèle (Alexandra : « mets
-                          l'orientation portrait / paysage avant le Choisissez un modèle ») :
-                          les boutons de l'affiche photo (AfficheIA.tsx), mêmes mots. */}
-                      <Show when={paysagePossible(catalogue())}>
-                        <p class="mt-6 text-sm font-medium">{tr("ia.orientation")}</p>
-                        <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
-                          <For each={["portrait", "paysage"] as const}>
-                            {(s) => (
-                              <button
-                                type="button"
-                                role="radio"
-                                aria-checked={sensDuMontage() === s}
-                                onClick={() => changerDeSens(s)}
-                                data-mur-sens={s}
-                                class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 ${
-                                  sensDuMontage() === s ? "font-semibold" : ""
-                                }`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  class={`inline-block border-2 border-current ${s === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"}`}
-                                />
-                                {tr(s === "portrait" ? "ia.portrait" : "ia.paysage")}
-                              </button>
-                            )}
-                          </For>
-                        </div>
-                      </Show>
-                      <p class="mt-6 text-sm font-medium">{tr("mur.modele.titre")}</p>
-                      <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
-                        <For each={catalogue()!.modeles}>
-                          {(m) => {
-                            // Moins de cadres que de photos : il en cacherait (01/12, plus de
-                            // rangée des vignettes pour les garder), il ne se choisit donc pas.
-                            // Vraiment désactivé (01/12, « opti ui et ux ») : grisé, et il
-                            // ne s'enfonce plus sous le doigt comme un choix possible.
-                            const tropPetit = () => m.nombre < photos().length;
-                            return (
-                              <button
-                                type="button"
-                                role="radio"
-                                aria-checked={modele()?.id === m.id}
-                                disabled={tropPetit()}
-                                onClick={() => {
-                                  if (tropPetit()) return;
-                                  modeleALaMain = true;
-                                  setModeleId(m.id);
-                                }}
-                                data-mur-modele={m.id}
-                                class="ml-choix border border-ink/20 p-2 text-center text-xs enabled:hover:border-ink/45 disabled:cursor-not-allowed disabled:opacity-40"
-                              >
-                                {vignetteModele(m)}
-                                <span class="mt-1.5 block font-semibold">
-                                  {tr("mur.modele.n").replace("{n}", String(m.nombre))}
-                                </span>
-                              </button>
-                            );
-                          }}
-                        </For>
-                      </div>
-                      {/* Fond blanc seulement (30/11, Alexandra : « que fond blanc sur
-                          mur de photos ! ») : le choix n'est plus montré, fondId reste « blanc ». */}
-                      <Show when={false}>
-                      <p class="mt-6 text-sm font-medium">{tr("mur.fond.titre")}</p>
-                      <div class="mt-3 flex flex-wrap gap-3" role="radiogroup" aria-label={tr("mur.fond.titre")}>
-                        <For each={catalogue()!.fonds}>
-                          {(f) => (
-                            <button
-                              type="button"
-                              role="radio"
-                              aria-checked={fondId() === f.id}
-                              onClick={() => setFondId(f.id)}
-                              data-mur-fond={f.id}
-                              class="ml-choix flex items-center gap-2 border border-ink/20 px-3 py-2 text-sm hover:border-ink/45"
-                            >
-                              <span
-                                aria-hidden="true"
-                                class="inline-block h-5 w-5 rounded-full border border-ink/25"
-                                style={{ background: f.couleur }}
-                              />
-                              {tr(`mur.fond.${f.id}` as CleUi)}
-                            </button>
-                          )}
-                        </For>
-                      </div>
-                      </Show>
-                    </div>
 
-                    {/* 2. Le texte (02/12) : l'étape Texte de l'affiche photo, à
-                        l'identique (AfficheIA.tsx, blocTextes) — Alexandra : « il
-                        faut garder même en mur de photo, la possibilité de mettre
-                        plusieurs lignes de texte donc faut rien changer ». Trois
-                        lignes, chacune avec SES polices (`policesDeLaLigne`) et ses
-                        trois tailles, la première en capitales ; la couleur,
-                        commune aux trois ; l'astuce du glisser. */}
-                    <div id={idEtape("texte")} hidden={volet() !== "texte"}>
-                      <div class="mt-5 space-y-3">
-                        <Index each={lignes()}>
-                          {(ligne, rang) => (
-                            <label class="block text-sm">
-                              <span class="font-medium">{tr(CLES_LIGNES[rang]!.champ)}</span>
-                              {/* Entrée coupe la ligne, trois morceaux au plus. */}
-                              <span class="relative mt-1 block">
-                              <textarea
-                                rows={Math.min(MORCEAUX_PAR_LIGNE, ligne().value.split("\n").length)}
-                                value={ligne().value}
-                                maxLength={60}
-                                placeholder={tr(CLES_LIGNES[rang]!.exemple)}
-                                onInput={(e) => saisirLigne(rang, e.currentTarget)}
-                                aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `${uid}-emoji-${rang}` : undefined}
-                                class="w-full resize-none border border-ink/20 bg-paper py-2 pl-3 pr-9 text-sm leading-snug focus:border-ink focus:outline-none"
-                                data-mur-ligne={rang}
-                              />
-                              {/* 02/12 : la petite croix qui vide le champ d'un coup. */}
-                              <Show when={ligne().value !== ""}>
-                                <button
-                                  type="button"
-                                  aria-label={tr("texte.vider")}
-                                  title={tr("texte.vider")}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    modifierLigne(rang, { value: "" });
-                                  }}
-                                  class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center text-base leading-none text-ink/50 hover:text-ink"
-                                >
-                                  ✕
-                                </button>
-                              </Show>
-                              </span>
-                              {/* L'emoji que le papier n'aura pas, dit sous la ligne :
-                                  toujours là, vide le plus souvent, pour qu'un lecteur
-                                  d'écran annonce la phrase quand elle arrive. */}
-                              <span aria-live="polite" class="block">
-                                <Show when={emojisNonImprimes(ligne().value).length > 0}>
-                                  <span id={`${uid}-emoji-${rang}`} class="mt-1.5 block text-[13px] leading-snug" style={{ color: "#92400e" }}>
-                                    {tr(
-                                      emojisNonImprimes(ligne().value).length > 1 ? "cfg.emojis_non_imprimes" : "cfg.emoji_non_imprime",
-                                    ).replace("{emojis}", emojisNonImprimes(ligne().value).join(" "))}
-                                  </span>
-                                </Show>
-                              </span>
-                              {/* Écarts de 10 px : la coche du choix fait (`ml-choix`)
-                                  déborde de son coin d'autant. */}
-                              <div class="mt-2.5 flex flex-wrap gap-2.5">
-                                <For each={policesDeLaLigne(rang)}>
-                                  {(p) => (
-                                    <button
-                                      type="button"
-                                      aria-pressed={ligne().font === p.id}
-                                      title={nomTraduit(CLES_POLICES, p)}
-                                      onClick={() => modifierLigne(rang, { font: p.id })}
-                                      class="ml-choix border border-ink/20 px-3 py-1.5 text-lg leading-snug hover:border-ink/45"
-                                      style={{ "font-family": familleCss(p) }}
-                                    >
-                                      {nomTraduit(CLES_POLICES, p)}
-                                    </button>
-                                  )}
-                                </For>
-                              </div>
-                              {/* Trois « A » de tailles croissantes ; moyen = la taille d'avant. */}
-                              <div role="group" aria-label={tr("cfg.taille_ligne")} class="mt-2.5 flex items-end gap-2.5">
-                                <For each={TAILLES_LIGNE}>
-                                  {(t) => (
-                                    <button
-                                      type="button"
-                                      aria-pressed={(ligne().taille ?? "m") === t.id}
-                                      aria-label={tr(t.cle)}
-                                      title={tr(t.cle)}
-                                      onClick={() => modifierLigne(rang, { taille: t.id })}
-                                      class="ml-choix min-w-[2.25rem] border border-ink/20 px-2 py-1 leading-none hover:border-ink/45"
-                                      style={{ "font-size": `${t.px}px` }}
-                                    >
-                                      A
-                                    </button>
-                                  )}
-                                </For>
-                              </div>
-                            </label>
-                          )}
-                        </Index>
-
-                        {/* 01/12, Alexandra : « montrer qu'on peut bouger les textes » —
-                            une phrase qui reste, sous les champs. */}
-                        <p class="text-xs text-ink-soft">{tr("texte.glisser_astuce")}</p>
-
-                        <div>
-                          <p class="text-sm font-medium">{tr("cfg.couleur_texte")}</p>
-                          <div class="mt-2.5 flex gap-3">
-                            <For each={COULEURS_TEXTE_AFFICHE}>
-                              {(c) => (
-                                <button
-                                  type="button"
-                                  aria-pressed={couleur() === c.hex}
-                                  aria-label={nomTraduit(CLES_COULEURS, c)}
-                                  title={nomTraduit(CLES_COULEURS, c)}
-                                  onClick={() => {
-                                    couleurChoisie = true;
-                                    setCouleur(c.hex);
-                                  }}
-                                  class="ml-choix h-9 w-9 border border-ink/30 hover:border-ink/60"
-                                  style={{ background: c.hex }}
-                                />
-                              )}
+                      {/* « Plus d'options » (03/12) : le sens (02/12, avant le
+                          modèle), le modèle (il suit le nombre de photos tant que
+                          le client n'en a pas choisi un, modeleALaMain), et, tant
+                          que le volet est ouvert, le bloc de photos réglable sur
+                          l'aperçu (blocReglable). Fond blanc seulement (30/11) :
+                          plus de choix du fond. */}
+                      <details
+                        class="group mt-5 border border-ink/15"
+                        open={optionsOuvertes()}
+                        onToggle={(e) => setOptionsOuvertes(e.currentTarget.open)}
+                        data-mur-options
+                      >
+                        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                          {tr("ia.plus_options")}
+                          <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
+                            +
+                          </span>
+                        </summary>
+                        <div class="border-t border-ink/10 px-4 pb-4">
+                          <Show when={paysagePossible(catalogue())}>
+                            <p class="mt-4 text-sm font-medium">{tr("ia.orientation")}</p>
+                            <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
+                              <For each={["portrait", "paysage"] as const}>
+                                {(s) => (
+                                  <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={sensDuMontage() === s}
+                                    onClick={() => changerDeSens(s)}
+                                    data-mur-sens={s}
+                                    class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 ${
+                                      sensDuMontage() === s ? "font-semibold" : ""
+                                    }`}
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      class={`inline-block border-2 border-current ${s === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"}`}
+                                    />
+                                    {tr(s === "portrait" ? "ia.portrait" : "ia.paysage")}
+                                  </button>
+                                )}
+                              </For>
+                            </div>
+                          </Show>
+                          <p class="mt-5 text-sm font-medium">{tr("mur.modele.titre")}</p>
+                          <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
+                            <For each={catalogue()!.modeles}>
+                              {(m) => {
+                                // Moins de cadres que de photos : il en cacherait, il ne se
+                                // choisit donc pas (01/12) — grisé, vraiment désactivé.
+                                const tropPetit = () => m.nombre < photos().length;
+                                return (
+                                  <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={modele()?.id === m.id}
+                                    disabled={tropPetit()}
+                                    onClick={() => {
+                                      if (tropPetit()) return;
+                                      modeleALaMain = true;
+                                      setModeleId(m.id);
+                                    }}
+                                    data-mur-modele={m.id}
+                                    class="ml-choix border border-ink/20 p-2 text-center text-xs enabled:hover:border-ink/45 disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    {vignetteModele(m)}
+                                    <span class="mt-1.5 block font-semibold">
+                                      {tr("mur.modele.n").replace("{n}", String(m.nombre))}
+                                    </span>
+                                  </button>
+                                );
+                              }}
                             </For>
                           </div>
                         </div>
+                      </details>
+
+                      <Show when={etatDuMur()}>
+                        <p class="mt-5 text-sm text-ink-soft">{etatDuMur()}</p>
+                      </Show>
+                      <Show when={echecFinal() && !styliseValable()}>
+                        <p role="status" class="mt-4 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
+                          {echecFinal()}
+                        </p>
+                      </Show>
+                      {/* « Créer mon affiche » (02/12, à l'étape 1 depuis le
+                          03/12) : le montage entier passé une fois en style
+                          Memory Line ; l'étape « Votre affiche » attend avec le
+                          client. L'affiche déjà là et rien de changé : on y va. */}
+                      <div class="mt-6">
+                        <button
+                          type="button"
+                          disabled={!pret() || ajout() || compose() || enCreation()}
+                          aria-busy={compose() || enCreation()}
+                          onClick={() => (styliseValable() ? allerA("affiche") : void creerAffiche())}
+                          class="w-full rounded-full bg-ink px-8 py-3.5 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60 sm:w-auto"
+                          data-mur-creer
+                        >
+                          <Show
+                            when={!compose() && !enCreation()}
+                            fallback={
+                              <>
+                                <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
+                                {enCreation() ? tr("ia.generation") : tr("mur.preparation")}
+                              </>
+                            }
+                          >
+                            {styliseValable() ? tr("cfg.continuer") : tr("ia.generer")}
+                          </Show>
+                        </button>
                       </div>
                     </div>
 
-                    {/* 3. Le format, le rendu final, le panier. */}
+                    {/* 2. Votre affiche (03/12) : l'attente, puis « Une autre
+                        version » et « Continuer », et le volet FERMÉ « Ajouter
+                        un texte » (le mur n'a pas de personnages). Le texte se
+                        pose sur l'affiche créée sans la défaire (bandeLignes). */}
+                    <div id={idEtape("affiche")} hidden={volet() !== "affiche"}>
+                      <Show when={compose() || enCreation()}>
+                        <div class="mt-6 flex items-start gap-3" role="status" data-mur-attente>
+                          <span class="ml-spinner mt-0.5 shrink-0" aria-hidden="true" />
+                          <div>
+                            <p class="font-medium">{enCreation() ? tr("ia.attente_titre") : tr("mur.preparation")}</p>
+                            <p class="mt-1 text-sm text-ink-soft">{tr("ia.generation_duree")}</p>
+                          </div>
+                        </div>
+                      </Show>
+                      <Show when={echecFinal() && styliseValable()}>
+                        <p role="status" class="mt-5 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
+                          {echecFinal()}
+                        </p>
+                      </Show>
+                      {/* Caché, pas démonté, pendant une autre version : le volet
+                          reste ouvert comme on l'a laissé. */}
+                      <div hidden={!styliseValable() || compose() || enCreation()}>
+                        <div class="mt-5 flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            disabled={ajout() || compose() || enCreation()}
+                            onClick={() => void creerAffiche()}
+                            class="rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors disabled:opacity-60"
+                            data-mur-regenerer
+                          >
+                            {libelleAutreVersion()}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => allerA("format")}
+                            class="inline-flex items-center gap-2 rounded-full bg-ink px-8 py-3 font-medium text-paper transition-colors hover:bg-ink/85"
+                            data-mur-continuer
+                          >
+                            {tr("cfg.continuer")}
+                            <span aria-hidden="true">→</span>
+                          </button>
+                        </div>
+                        {/* Le texte (02/12) : celui de l'affiche photo, à
+                            l'identique — trois lignes, leurs polices et
+                            tailles, la première en capitales, la couleur. Plus
+                            de phrase « on peut bouger les textes » (03/12) :
+                            l'animation de la première fois le montre. */}
+                        <details class="group mt-4 border border-ink/15" data-volet="texte">
+                          <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                            {tr("ia.ajouter_texte")}
+                            <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
+                              +
+                            </span>
+                          </summary>
+                          <div class="border-t border-ink/10 px-4 pb-4">
+                            <div class="mt-5 space-y-3">
+                              <Index each={lignes()}>
+                                {(ligne, rang) => (
+                                  <label class="block text-sm">
+                                    <span class="font-medium">{tr(CLES_LIGNES[rang]!.champ)}</span>
+                                    {/* Entrée coupe la ligne, trois morceaux au plus. */}
+                                    <span class="relative mt-1 block">
+                                    <textarea
+                                      rows={Math.min(MORCEAUX_PAR_LIGNE, ligne().value.split("\n").length)}
+                                      value={ligne().value}
+                                      maxLength={60}
+                                      placeholder={tr(CLES_LIGNES[rang]!.exemple)}
+                                      onInput={(e) => saisirLigne(rang, e.currentTarget)}
+                                      aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `${uid}-emoji-${rang}` : undefined}
+                                      class="w-full resize-none border border-ink/20 bg-paper py-2 pl-3 pr-9 text-sm leading-snug focus:border-ink focus:outline-none"
+                                      data-mur-ligne={rang}
+                                    />
+                                    {/* 02/12 : la petite croix qui vide le champ d'un coup. */}
+                                    <Show when={ligne().value !== ""}>
+                                      <button
+                                        type="button"
+                                        aria-label={tr("texte.vider")}
+                                        title={tr("texte.vider")}
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          modifierLigne(rang, { value: "" });
+                                        }}
+                                        class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center text-base leading-none text-ink/50 hover:text-ink"
+                                      >
+                                        ✕
+                                      </button>
+                                    </Show>
+                                    </span>
+                                    {/* L'emoji que le papier n'aura pas, dit sous la ligne :
+                                        toujours là, vide le plus souvent, pour qu'un lecteur
+                                        d'écran annonce la phrase quand elle arrive. */}
+                                    <span aria-live="polite" class="block">
+                                      <Show when={emojisNonImprimes(ligne().value).length > 0}>
+                                        <span id={`${uid}-emoji-${rang}`} class="mt-1.5 block text-[13px] leading-snug" style={{ color: "#92400e" }}>
+                                          {tr(
+                                            emojisNonImprimes(ligne().value).length > 1 ? "cfg.emojis_non_imprimes" : "cfg.emoji_non_imprime",
+                                          ).replace("{emojis}", emojisNonImprimes(ligne().value).join(" "))}
+                                        </span>
+                                      </Show>
+                                    </span>
+                                    {/* Écarts de 10 px : la coche du choix fait (`ml-choix`)
+                                        déborde de son coin d'autant. */}
+                                    <div class="mt-2.5 flex flex-wrap gap-2.5">
+                                      <For each={policesDeLaLigne(rang)}>
+                                        {(p) => (
+                                          <button
+                                            type="button"
+                                            aria-pressed={ligne().font === p.id}
+                                            title={nomTraduit(CLES_POLICES, p)}
+                                            onClick={() => modifierLigne(rang, { font: p.id })}
+                                            class="ml-choix border border-ink/20 px-3 py-1.5 text-lg leading-snug hover:border-ink/45"
+                                            style={{ "font-family": familleCss(p) }}
+                                          >
+                                            {nomTraduit(CLES_POLICES, p)}
+                                          </button>
+                                        )}
+                                      </For>
+                                    </div>
+                                    {/* Trois « A » de tailles croissantes ; moyen = la taille d'avant. */}
+                                    <div role="group" aria-label={tr("cfg.taille_ligne")} class="mt-2.5 flex items-end gap-2.5">
+                                      <For each={TAILLES_LIGNE}>
+                                        {(t) => (
+                                          <button
+                                            type="button"
+                                            aria-pressed={(ligne().taille ?? "m") === t.id}
+                                            aria-label={tr(t.cle)}
+                                            title={tr(t.cle)}
+                                            onClick={() => modifierLigne(rang, { taille: t.id })}
+                                            class="ml-choix min-w-[2.25rem] border border-ink/20 px-2 py-1 leading-none hover:border-ink/45"
+                                            style={{ "font-size": `${t.px}px` }}
+                                          >
+                                            A
+                                          </button>
+                                        )}
+                                      </For>
+                                    </div>
+                                  </label>
+                                )}
+                              </Index>
+
+                              <div>
+                                <p class="text-sm font-medium">{tr("cfg.couleur_texte")}</p>
+                                <div class="mt-2.5 flex gap-3">
+                                  <For each={COULEURS_TEXTE_AFFICHE}>
+                                    {(c) => (
+                                      <button
+                                        type="button"
+                                        aria-pressed={couleur() === c.hex}
+                                        aria-label={nomTraduit(CLES_COULEURS, c)}
+                                        title={nomTraduit(CLES_COULEURS, c)}
+                                        onClick={() => {
+                                          couleurChoisie = true;
+                                          setCouleur(c.hex);
+                                        }}
+                                        class="ml-choix h-9 w-9 border border-ink/30 hover:border-ink/60"
+                                        style={{ background: c.hex }}
+                                      />
+                                    )}
+                                  </For>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+
+                    {/* 3. Format et panier. */}
                     <div id={idEtape("format")} hidden={volet() !== "format"}>
                       <Show when={formats().length > 1}>
                         <p class="mt-5 text-sm font-medium">{tr("produit.format")}</p>
@@ -3544,10 +3657,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           </For>
                         </div>
                       </Show>
-                      <Show when={etatDuMur()}>
-                        <p class="mt-5 text-sm text-ink-soft">{etatDuMur()}</p>
-                      </Show>
-                      <Show when={echecFinal()}>
+                      <Show when={echecFinal() && ajout() === false && styliseValable() && volet() === "format"}>
                         <p role="status" class="mt-4 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
                           {echecFinal()}
                         </p>
@@ -3583,69 +3693,31 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             +
                           </button>
                         </div>
-                        {/* 02/12 : d'abord « Créer mon affiche » — le montage
-                            entier passé une fois en style Memory Line —, puis,
-                            l'affiche montrée, le panier et « Générer une autre
-                            version ». */}
-                        <Show
-                          when={styliseValable()}
-                          fallback={
-                            <button
-                              type="button"
-                              disabled={!pret() || ajout() || compose() || enCreation()}
-                              aria-busy={compose() || enCreation()}
-                              onClick={() => void creerAffiche()}
-                              class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                              data-mur-creer
-                            >
-                              <Show
-                                when={!compose() && !enCreation()}
-                                fallback={
-                                  <>
-                                    <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
-                                    {enCreation() ? tr("ia.generation") : tr("mur.preparation")}
-                                  </>
-                                }
-                              >
-                                {tr("ia.generer")}
-                              </Show>
-                            </button>
-                          }
+                        <button
+                          type="button"
+                          disabled={!pret() || !styliseValable() || ajout() || compose() || enCreation()}
+                          aria-busy={ajout()}
+                          onClick={() => void ajouterAuPanier()}
+                          class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
+                          data-mur-panier
                         >
-                          <button
-                            type="button"
-                            disabled={!pret() || ajout() || compose() || enCreation()}
-                            aria-busy={ajout()}
-                            onClick={() => void ajouterAuPanier()}
-                            class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
-                            data-mur-panier
+                          <Show
+                            when={!ajout()}
+                            fallback={
+                              <>
+                                <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
+                                {tr("produit.ajout_en_cours")}
+                              </>
+                            }
                           >
-                            <Show
-                              when={!ajout()}
-                              fallback={
-                                <>
-                                  <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
-                                  {tr("produit.ajout_en_cours")}
-                                </>
-                              }
-                            >
-                              {ligneModifiee() != null ? tr("cfg.valider_affiche") : tr("produit.ajouter")}
-                            </Show>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={ajout() || compose() || enCreation()}
-                            onClick={() => void creerAffiche()}
-                            class="rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors disabled:opacity-60"
-                            data-mur-regenerer
-                          >
-                            {tr("ia.regenerer")}
-                          </button>
-                        </Show>
+                            {ligneModifiee() != null ? tr("cfg.valider_affiche") : tr("produit.ajouter")}
+                          </Show>
+                        </button>
                       </div>
                     </div>
 
-                    {barreDuBas()}
+                    {/* Plus de barre « Retour / Continuer » (03/12) : chaque
+                        étape a son bouton, et les pastilles ramènent en arrière. */}
                   </div>
                 </div>
               </Show>
