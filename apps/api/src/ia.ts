@@ -76,7 +76,11 @@ export const simulationDev = !OPENAI_KEY && process.env.NODE_ENV !== "production
 
 /** L'image rendue par la simulation de développement (voir simulationDev). */
 async function imageDeSimulation(photo: Buffer, taille: string): Promise<Buffer> {
-  const m = /^(d+)x(d+)$/.exec(taille);
+  // Des CHIFFRES (\d) : sans eux, « 2240x1584 » ne se lisait pas et la
+  // simulation sortait toujours en portrait, même en paysage (03/12,
+  // Alexandra : « j'ai select paysage ça m'a coupé la photo en portrait avec
+  // des bandes de chaque coté »). En production, la vraie taille part au modèle.
+  const m = /^(\d+)x(\d+)$/.exec(taille);
   const [l, h] = m ? [Number(m[1]), Number(m[2])] : [1024, 1536];
   // Une petite attente, pour voir l'écran d'attente comme en vrai.
   await new Promise((r) => setTimeout(r, 1500));
