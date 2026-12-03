@@ -302,13 +302,15 @@ test("un type d'affiche inconnu devient « front », et son décor part avec lui
   assert.equal(sansDos.view, "front");
 });
 
-test("des personnages en paysage : ia_personnages_paysage — par la ligne ou par la génération", () => {
-  assert.equal(
-    refus(ligneIAControlee(ligne({ orientation: "paysage" }), contexte())),
-    "ia_personnages_paysage",
-  );
-  // Une génération demandée en paysage, sur une ligne qui se dit en hauteur.
+test("des personnages en paysage (03/12) : acceptés ; une génération en paysage sur une feuille en hauteur, refusée", () => {
   const couchee = { ...GEN, size: TAILLE_GENERATION_PAYSAGE };
+  // Une ligne en paysage passe ; de dos, avec le muret étiré de la feuille
+  // couchée (celui de la ligne s'il est permis, sinon le muret d'office).
+  const enPaysage = accepte(ligneIAControlee(ligne({ orientation: "paysage" }), contexte({ generation: couchee })));
+  assert.equal(enPaysage.orientation, "paysage");
+  if (enPaysage.view === "back") assert.match(String(enPaysage.foregroundUrl), /-paysage\.svg$/);
+  assert.equal(ligneIAControlee(ligne({ orientation: "paysage" }), contexte()).ok, true);
+  // Une génération demandée en paysage, sur une ligne qui se dit en hauteur.
   assert.equal(refus(ligneIAControlee(ligne(), contexte({ generation: couchee }))), "ia_personnages_paysage");
   assert.equal(
     refus(ligneIAControlee(ligne({ orientation: "portrait" }), contexte({ generation: couchee }))),

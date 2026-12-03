@@ -220,7 +220,7 @@ const LARGEUR_DESSIN_PX = 480;
  * (PosterPreview `auMur`), une ombre courte et une plus diffuse, venues de la
  * lumière en haut à gauche, et un reflet à peine visible sur la feuille.
  */
-function AfficheALEchelle(props: { format: PosterFormat; affiche: () => JSX.Element }) {
+function AfficheALEchelle(props: { format: PosterFormat; paysage?: boolean; affiche: () => JSX.Element }) {
   const [echelle, setEchelle] = createSignal(0);
   let place: HTMLDivElement | undefined;
   onMount(() => {
@@ -239,7 +239,7 @@ function AfficheALEchelle(props: { format: PosterFormat; affiche: () => JSX.Elem
       style={{
         position: "relative",
         width: "100%",
-        "aspect-ratio": `${d().l} / ${d().h}`,
+        "aspect-ratio": props.paysage ? `${d().h} / ${d().l}` : `${d().l} / ${d().h}`,
         "box-shadow": "1px 2px 3px rgba(0,0,0,.28), 4px 10px 22px rgba(0,0,0,.18)",
       }}
     >
@@ -277,6 +277,8 @@ function AfficheALEchelle(props: { format: PosterFormat; affiche: () => JSX.Elem
 
 export function ApercuAuMur(props: {
   format: PosterFormat;
+  /** 03/12 : une affiche en paysage s'accroche couchée. */
+  orientation?: string;
   /** Un cadre est-il choisi ? Il ajoute sa baguette autour de l'affiche. */
   encadree: boolean;
   /** L'affiche telle qu'elle est composée (le même aperçu que la colonne). */
@@ -293,7 +295,8 @@ export function ApercuAuMur(props: {
   const tailleCm = () => {
     const d = DIMENSIONS_FORMAT[props.format] ?? DIMENSIONS_FORMAT.A4;
     const plus = props.encadree ? 2 * BAGUETTE_CM : 0;
-    return { l: d.l / 10 + plus, h: d.h / 10 + plus };
+    const paysage = props.orientation === "paysage";
+    return { l: (paysage ? d.h : d.l) / 10 + plus, h: (paysage ? d.l : d.h) / 10 + plus };
   };
 
   // --- Photo du mur (reste sur l'appareil) ---
@@ -521,7 +524,7 @@ export function ApercuAuMur(props: {
                         top: `${((p().bas - tailleCm().h) / p().h) * 100}%`,
                       }}
                     >
-                      <AfficheALEchelle format={props.format} affiche={props.affiche} />
+                      <AfficheALEchelle format={props.format} paysage={props.orientation === "paysage"} affiche={props.affiche} />
                     </div>
                   </div>
                   <p style={{ "font-size": "13px", color: "#6b7280", margin: "10px 0 0", "text-align": "center" }}>
@@ -601,7 +604,7 @@ export function ApercuAuMur(props: {
                           "touch-action": "none",
                         }}
                       >
-                        <AfficheALEchelle format={props.format} affiche={props.affiche} />
+                        <AfficheALEchelle format={props.format} paysage={props.orientation === "paysage"} affiche={props.affiche} />
                       </div>
                     </div>
                     <div style={{ display: "flex", "flex-wrap": "wrap", "align-items": "center", gap: "12px", "margin-top": "10px" }}>

@@ -1674,9 +1674,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       ? compo
       : undefined;
   };
-  /** Ceux de la création montrée — en portrait seulement (décision du 20/11). */
-  const compoMontree = () =>
-    orientationApercu() === "portrait" ? compoDe(publicId()) : undefined;
+  /** Ceux de la création montrée, en portrait comme en paysage (03/12). */
+  const compoMontree = () => compoDe(publicId());
   /** Pose (ou retire, sans personnage) la composition d'une création. */
   function poserCompo(id: string, compo: CompositionIA | null) {
     memoriserCreations(
@@ -2161,10 +2160,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // l'aperçu garde celui dans lequel il a été fabriqué.
     const sens = orientation();
     // « Générer une autre version » reprend les personnages de la création
-    // montrée, si la nouvelle est en portrait (décision du 20/11) : c'est
-    // gratuit, et ils se retirent d'un geste. Leurs places ne dépendent pas
-    // de l'image, elles valent telles quelles sur la nouvelle.
-    const compoAReprendre = sens === "portrait" ? compoDe(publicId()) : undefined;
+    // montrée, si la nouvelle est dans le même sens (décision du 20/11 ; le
+    // paysage aussi depuis le 03/12) : c'est gratuit, et ils se retirent d'un
+    // geste. Leurs places ne dépendent pas de l'image, seulement du sens de
+    // la feuille : elles valent telles quelles sur la nouvelle.
+    const compoAReprendre = sens === orientationApercu() ? compoDe(publicId()) : undefined;
     try {
       const gen = await genererAffiche({
         productId: props.product.id,
@@ -2295,10 +2295,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     /** Rouverte depuis le panier (27/11 au soir) : la ligne à remplacer. */
     ligneAModifier?: number,
   ) {
-    // Les personnages de CETTE création (20/11), en portrait seulement. Sans
-    // eux, la ligne est exactement celle d'avant, au caractère près : vue de
-    // face, aucun personnage, aucun décor.
-    const compo = a.sens === "portrait" ? (compoDe(a.publicId) ?? null) : null;
+    // Les personnages de CETTE création (20/11), en portrait comme en paysage
+    // (03/12 ; le serveur y pose alors le muret étiré, decor-paysage.ts).
+    // Sans eux, la ligne est exactement celle d'avant, au caractère près :
+    // vue de face, aucun personnage, aucun décor.
+    const compo = compoDe(a.publicId) ?? null;
     const config: PosterConfig = {
       schemaVersion: 1,
       productId: props.product.id,
@@ -2456,11 +2457,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   /**
    * Ouvre la composition sur la création montrée : « Assis sur le muret »
    * (vue de dos), « Debout, de face », ou « Modifier » (la même vue, ses
-   * personnages). Jamais en paysage, ni pendant une création ou un ajout.
+   * personnages). Jamais pendant une création ou un ajout. En paysage aussi
+   * depuis le 03/12.
    */
   function ouvrirComposition(vue: "back" | "front") {
     const id = publicId();
-    if (!id || orientationApercu() !== "portrait" || occupe() || ajout() || composer()) return;
+    if (!id || occupe() || ajout() || composer()) return;
     const deja = compoDe(id);
     hautAvantComposition = corpsModale?.scrollTop ?? 0;
     setComposer({
@@ -3158,15 +3160,17 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   /**
    * Les personnages (20/11), facultatifs, une fois l'affiche obtenue : sous
    * la couleur du texte, à l'étape « Textes » depuis le 27/11. En portrait
-   * seulement : en paysage, l'aperçu et l'impression ne savent pas les
-   * placer, une phrase le dit à la place des boutons. Ils ne changent pas le
+   * comme en paysage depuis le 03/12 (avant, une phrase disait qu'ils
+   * n'allaient qu'en portrait). Ils ne changent pas le
    * prix : aucun montant ici, au stand comme sur le site.
    */
   const blocPersonnages = () => (
     <div class="mt-1">
       {/* Plus de titre (03/12) : le volet « Ajouter des personnages » le dit. */}
       <Show
-        when={orientationApercu() === "portrait"}
+        // 03/12 : les deux sens. La phrase « en portrait seulement » reste
+        // pour une création d'un sens inconnu.
+        when={orientationApercu() === "portrait" || orientationApercu() === "paysage"}
         fallback={<p class="mt-1 text-sm text-ink-soft">{tr("ia.perso.paysage")}</p>}
       >
         {/* Avec des personnages : ce qu'il y a, et les deux gestes.
@@ -3689,6 +3693,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                         publicId={c.publicId}
                         format={format() === "A3" ? "A3" : "A4"}
                         vue={c.vue}
+                        orientation={orientationApercu()}
                         personnages={c.personnages}
                         onValider={validerComposition}
                         onRetour={fermerComposition}
@@ -3787,6 +3792,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                                 publicId={publicId()!}
                                 format={format() === "A3" ? "A3" : "A4"}
                                 compo={compo()}
+                                orientation={orientationApercu()}
                                 alt={tr("ia.apercu_alt")}
                                 repli={imageApercu}
                               />

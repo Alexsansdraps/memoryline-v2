@@ -12,6 +12,10 @@ export interface MessagesConfigurateur {
   etapeFond: string;
   etapePersonnages: string;
   etapeFormat: string;
+  /** Le sens de l'affiche, à l'étape Format (03/12) : titre et choix. */
+  sensAffiche: string;
+  sensPortrait: string;
+  sensPaysage: string;
   /**
    * Les deux premières étapes d'une affiche à motifs (28/11, Alexandra :
    * « Faut faire un 2. texte ») : « Motif et fond », puis « Texte ».
@@ -208,6 +212,9 @@ export const MESSAGES_DEFAUT: MessagesConfigurateur = {
   etapeFond: "Fond & texte",
   etapePersonnages: "Personnages",
   etapeFormat: "Format",
+  sensAffiche: "Sens",
+  sensPortrait: "Portrait",
+  sensPaysage: "Paysage",
   etapeMotifFond: "Motif et fond",
   etapeTexte: "Texte",
   etapeFondSeul: "Fond",

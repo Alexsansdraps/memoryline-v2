@@ -9,6 +9,7 @@ import {
 import type {
   PosterConfig,
   PosterFormat,
+  PosterOrientation,
   BackgroundDTO,
 } from "@memoryline/types";
 import { unwrap } from "solid-js/store";
@@ -198,6 +199,13 @@ export interface ConfiguratorProps {
    * et « 4. Format ». Absent ou nul : affiche classique, rien ne change.
    */
   vueMotifs?: string | null;
+  /**
+   * L'affiche peut se poser en paysage (03/12, Alexandra : « toutes celles
+   * qui ont déjà les personnages sur le banc en portrait doivent l'avoir en
+   * paysage ») : le choix Portrait / Paysage à l'étape Format. Jamais pour
+   * une affiche à motifs (vueMotifs), dont le motif se dessine en portrait.
+   */
+  paysagePossible?: boolean;
   /**
    * La palette des couleurs du motif (28/11, réglage « motifs.couleurs » du
    * back-office, BO › Personnages › Couleurs des motifs), noms dans la langue
@@ -1115,6 +1123,19 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
       s.format = format;
     });
   }
+  /**
+   * Le sens de l'affiche (03/12). Un personnage posé à la main garde sa place
+   * réelle : son x, lu sur l'ancienne feuille, est relu sur la nouvelle (même
+   * distance au milieu ; voir versLaFeuille, store.ts).
+   */
+  function setOrientation(orientation: PosterOrientation) {
+    mutate((s) => {
+      if (s.orientation === orientation) return;
+      const k = orientation === "paysage" ? Math.SQRT1_2 : Math.SQRT2;
+      for (const c of s.characters) if (c.placementManuel) c.x = 0.5 + (c.x - 0.5) * k;
+      s.orientation = orientation;
+    });
+  }
 
   /**
    * Taille du groupe de personnages (30/11, Alexandra : « il peut agrandir ou
@@ -1288,6 +1309,7 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
         <Show when={auMur()}>
           <ApercuAuMur
             format={state.format}
+            orientation={state.orientation}
             encadree={cadreChoisi() != null}
             onFormat={setFormat}
             onClose={() => setAuMur(false)}
@@ -1486,6 +1508,7 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
             sansPrix={props.sansPrix}
             sansPrixCadres={props.sansPrixCadres}
             onSelect={setFormat}
+            onOrientation={props.paysagePossible && !props.vueMotifs ? setOrientation : undefined}
             cadres={props.cadres}
             onSelectCadre={setCadre}
             messages={msg()}
@@ -1593,6 +1616,8 @@ export {
   type MessagesTailleGroupe,
 } from "./components/TailleGroupe";
 export { TAILLE_GROUPE_MIN, TAILLE_GROUPE_MAX } from "./store";
+/** 03/12 : le décor étiré d'une affiche en paysage (voir decor-paysage.ts). */
+export { decorAFiger, decorPaysage, MURET_OFFICIEL } from "./decor-paysage";
 /**
  * 30/11 : les emojis à l'écran comme sur le papier — l'avertissement « cet
  * emoji ne sera pas imprimé » et ♥ ☀ ❄ en couleur. L'affiche tirée d'une

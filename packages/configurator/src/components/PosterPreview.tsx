@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, For, Show, type JSX } from "solid-js";
+import { decorPaysage } from "../decor-paysage";
 import {
   bornerPlacement,
   CHAR_BASE_WIDTH,
@@ -78,8 +79,9 @@ const CADRE_MAX_PX = 34;
  */
 const PAS_CLAVIER = 0.01;
 
-/** Ratio largeur/hauteur d'affichage selon le format (portrait). */
-function aspectFor(format: string): string {
+/** Ratio largeur/hauteur d'affichage selon le format et le sens (03/12 : paysage). */
+function aspectFor(format: string, orientation?: string): string {
+  if (orientation === "paysage") return "1.4142 / 1";
   // A4 / A3 partagent le même ratio papier ~ 1:1.4142 (portrait).
   return format === "A4" || format === "A3" ? "1 / 1.4142" : "1 / 1.4142";
 }
@@ -825,7 +827,7 @@ export function PosterPreview(props: {
         // calques à l'intérieur de l'affiche ne change pas.
         isolation: "isolate",
         width: "100%",
-        "aspect-ratio": aspectFor(props.state.format),
+        "aspect-ratio": aspectFor(props.state.format, props.state.orientation),
         background: "#f3f4f6",
         overflow: "hidden",
         // Un vrai cadre n'a pas les coins arrondis, et la baguette mange sur
@@ -1022,7 +1024,13 @@ export function PosterPreview(props: {
           bas, pleine largeur, hauteur auto. */}
       <Show
         when={
-          props.state.characters.length > 0 ? props.foregroundUrl : undefined
+          // 03/12 : sur une feuille en paysage, le décor étiré à sa taille
+          // (decor-paysage.ts) : celui que le fichier d'impression pose.
+          props.state.characters.length > 0 && props.foregroundUrl
+            ? props.state.orientation === "paysage"
+              ? decorPaysage(props.foregroundUrl)
+              : props.foregroundUrl
+            : undefined
         }
       >
         {(url) => (
@@ -1091,7 +1099,9 @@ export function PosterPreview(props: {
                     // le navigateur n'avait pas l'épaisseur de celui
                     // qu'imitait le PDF.
                     // 27/11 : × la taille choisie sur la ligne (1 si moyen/absente).
-                    "font-size": `${tailleDeLigneCqw(rang()) * reductionDeLigne(rang()) * facteurTailleLigne(ligne.taille)}cqw`,
+                    // 03/12 : en paysage, ÷ √2 — le cqw se compte sur la
+                    // largeur, l'impression taille le texte sur le petit côté.
+                    "font-size": `${tailleDeLigneCqw(rang()) * reductionDeLigne(rang()) * facteurTailleLigne(ligne.taille) * (props.state.orientation === "paysage" ? Math.SQRT1_2 : 1)}cqw`,
                     "line-height": String(interligneDeLigne(rang())),
                     "letter-spacing": `${espacementDeLigne(rang())}em`,
                     "margin-top": `${espaceAvantLigne(rang())}em`,
@@ -1171,7 +1181,7 @@ export function PosterPreview(props: {
                         "white-space": "nowrap",
                         "font-family": familleCss(police()),
                         color: props.state.textStyle.color,
-                        "font-size": `${tailleDeLigneCqw(rang()) * reductionDeLigne(rang()) * facteurTailleLigne(ligne.taille)}cqw`,
+                        "font-size": `${tailleDeLigneCqw(rang()) * reductionDeLigne(rang()) * facteurTailleLigne(ligne.taille) * (props.state.orientation === "paysage" ? Math.SQRT1_2 : 1)}cqw`,
                         "line-height": String(INTERLIGNE_LIGNE_POSEE),
                         "letter-spacing": `${espacementDeLigne(rang())}em`,
                         opacity: texteVide() ? "0.5" : "1",

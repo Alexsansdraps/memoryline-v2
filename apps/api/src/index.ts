@@ -83,6 +83,7 @@ import {
 
 import { repondreErreurInterne } from "./erreur-interne.js";
 import { mountConfiguratorRoutes } from "./configurator-routes.js";
+import { assurerDecorPaysage } from "./decor-paysage.js";
 import { mountOrderRoutes } from "./commandes.js";
 import { mountCatalogueRoutes } from "./catalogue.js";
 import { mountProduitsMasse } from "./produits-masse.js";
@@ -476,6 +477,9 @@ app.get("/assets/:file", async (c) => {
     ? demandee
     : null;
   try {
+    // 03/12 : la variante en paysage d'un décor (« muret_officiel-paysage.svg »),
+    // faite à la première demande (decor-paysage.ts). Sans effet sur le reste.
+    await assurerDecorPaysage(file);
     await stat(path);
     const servi = await fichierALaTaille(path, file, largeur);
     const mime = servi.mime;

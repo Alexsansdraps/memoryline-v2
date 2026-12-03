@@ -153,6 +153,8 @@ export interface ComposerPersonnagesProps {
   publicId: string;
   format: PosterFormat;
   vue: "back" | "front";
+  /** Le sens de la création (03/12 : le paysage aussi). Absent : portrait. */
+  orientation?: "portrait" | "paysage";
   /** Les personnages déjà posés (« Modifier »), sinon aucun. */
   personnages: Character[];
   /** « Valider les personnages ». */
@@ -220,6 +222,7 @@ export default function ComposerPersonnages(props: ComposerPersonnagesProps): JS
               productId: props.product.id,
               backgroundUrl: fond,
               format: props.format,
+              ...(props.orientation === "paysage" ? { orientation: "paysage" as const } : {}),
               view: props.vue,
               texts: { lines: [] },
               characters: props.personnages,
@@ -265,6 +268,8 @@ export function ApercuPersonnages(props: {
   langue?: Langue;
   publicId: string;
   format: PosterFormat;
+  /** Le sens de la création (03/12 : le paysage aussi). Absent : portrait. */
+  orientation?: "portrait" | "paysage";
   compo: CompositionIA;
   /** Ce que dit le lecteur d'écran, comme pour l'image seule. */
   alt: string;
@@ -319,6 +324,7 @@ export function ApercuPersonnages(props: {
       schemaVersion: 1,
       backgroundUrl: cheminApercu(props.publicId),
       format: props.format,
+      ...(props.orientation === "paysage" ? { orientation: "paysage" as const } : {}),
       view: props.compo.vue,
       texts: { lines: [] },
       characters: props.compo.personnages,

@@ -10,6 +10,7 @@ import type {
   CouleursProposees,
   GroupeCouleur,
   PosterFormat,
+  PosterOrientation,
   PosterView,
   PrixDuCadre,
   TextBlock,
@@ -342,6 +343,13 @@ export interface ConfiguratorState {
   backgroundId: string | number | undefined;
   backgroundUrl: string | undefined;
   format: PosterFormat;
+  /**
+   * Le sens de la feuille (03/12, Alexandra : « toutes celles qui ont déjà
+   * les personnages sur le banc en portrait doivent l'avoir en paysage »).
+   * Le module compose toujours comme sur un portrait ; en paysage, les places
+   * sont ensuite converties pour la feuille couchée (versLaFeuille).
+   */
+  orientation: PosterOrientation;
   /** Type d'affiche (slug) : « front », « back », ou créé au back-office. */
   view: string;
   /** Cadre choisi, ou null si le client n'en veut pas. */
@@ -426,6 +434,7 @@ function emptyState(): ConfiguratorState {
     backgroundId: undefined,
     backgroundUrl: undefined,
     format: "A4",
+    orientation: "portrait",
     view: "front",
     frameId: null,
     lignes: lignesVides(),
@@ -462,6 +471,7 @@ export function stateFromConfig(
   base.backgroundId = cfg.backgroundId;
   base.backgroundUrl = cfg.backgroundUrl;
   base.format = cfg.format ?? "A4";
+  base.orientation = cfg.orientation === "paysage" ? "paysage" : "portrait";
   base.frameId = cfg.frameId ?? null;
   base.view = cfg.view ?? "front";
   // Une commande d'avant les trois lignes porte un titre et un sous-titre :
@@ -563,6 +573,76 @@ export function etalonDeLaVue(
 }
 
 /**
+ * La feuille, vue de l'espace où le module compose (03/12) : celui d'une
+ * affiche en portrait, x en fractions de sa largeur, y de sa hauteur. Le
+ * portrait la remplit. Une feuille en paysage du même format, posée sur le
+ * même bas et centrée, y déborde à gauche et à droite (largeur × √2) et
+ * s'arrête plus bas (hauteur ÷ √2) : les personnages et le muret y gardent
+ * leur taille réelle du portrait, sur une feuille couchée.
+ */
+export interface Feuille {
+  gauche: number;
+  droite: number;
+  haut: number;
+}
+const FEUILLE_PORTRAIT: Feuille = { gauche: 0, droite: 1, haut: 0 };
+const FEUILLE_PAYSAGE: Feuille = {
+  gauche: 0.5 - Math.SQRT1_2,
+  droite: 0.5 + Math.SQRT1_2,
+  haut: 1 - Math.SQRT1_2,
+};
+function feuilleDe(orientation: PosterOrientation | undefined): Feuille {
+  return orientation === "paysage" ? FEUILLE_PAYSAGE : FEUILLE_PORTRAIT;
+}
+
+/**
+ * x d'une place lue sur la feuille (celle qu'on voit, celle qu'on enregistre)
+ * → x de l'espace de composition. Rien ne change en portrait.
+ */
+function xVersComposition(x: number, orientation: PosterOrientation | undefined): number {
+  return orientation === "paysage" ? 0.5 + (x - 0.5) * Math.SQRT2 : x;
+}
+
+/**
+ * Une place de l'espace de composition → celle que l'aperçu dessine et que
+ * le fichier d'impression relit, sur une feuille EN PAYSAGE (03/12). Mêmes
+ * centimètres qu'en portrait : x se resserre vers le milieu, l'échelle
+ * (comptée en largeur de feuille) est divisée par √2, et les pieds restent à
+ * la même distance du bas.
+ *
+ * Le y enregistré n'est pas le centre du cadre : pdf.ts (resolveConfig) et
+ * l'aperçu (PosterPreview) descendent chaque cadre du vide sous le dessin
+ * avec un calcul fait pour le portrait, (1 − bas) × largeur du cadre × √2.
+ * Sur une feuille couchée, ce n'est que la moitié du vide réel : le y
+ * enregistré en tient compte, pour que les pieds tombent au même endroit à
+ * l'écran et sur le papier sans rien changer à l'un ni à l'autre — ni à
+ * l'empreinte des fichiers d'impression.
+ *
+ * `bas` : bottomPct du dessin (1 s'il remplit son cadre).
+ */
+function versLaFeuille(
+  p: PlacementPersonnage,
+  bas: number,
+  orientation: PosterOrientation | undefined,
+): PlacementPersonnage {
+  if (orientation !== "paysage") return p;
+  // Les pieds, dans l'espace de composition : le bas du dessin (y + h/2).
+  const pieds = p.y + hauteurCadre(p.scale) / 2;
+  const scale = p.scale * Math.SQRT1_2;
+  // La hauteur réelle du cadre sur la feuille couchée, en fraction de SA
+  // hauteur : deux fois la largeur, × √2 (largeur ÷ hauteur de la feuille).
+  const h = CHAR_BASE_WIDTH * scale * 2 * Math.SQRT2;
+  return {
+    x: 0.5 + (p.x - 0.5) * Math.SQRT1_2,
+    // Les pieds à la même distance du bas, sur une feuille √2 fois moins
+    // haute ; puis le y que l'aperçu et le PDF descendront de (1 − bas) × h/2.
+    y: 1 - (1 - pieds) * Math.SQRT2 - (bas * h) / 2,
+    scale,
+    plan: p.plan,
+  };
+}
+
+/**
  * Hauteur du cadre d'un personnage en fraction de la HAUTEUR de l'affiche.
  *
  * Le cadre est deux fois plus haut que large et l'affiche est un portrait
@@ -589,13 +669,15 @@ export function bornerPlacement(
   position: { x: number; y: number },
   scale: number,
   bas: number,
+  /** La feuille dans l'espace de composition (03/12) ; le portrait sinon. */
+  feuille: Feuille = FEUILLE_PORTRAIT,
 ): { x: number; y: number } {
   const largeur = CHAR_BASE_WIDTH * scale;
   const hauteur = hauteurCadre(scale);
   const descente = (1 - bas) * hauteur;
   return {
-    x: entre(position.x, largeur / 2, 1 - largeur / 2),
-    y: entre(position.y, hauteur / 2 - descente, 1 - hauteur / 2),
+    x: entre(position.x, feuille.gauche + largeur / 2, feuille.droite - largeur / 2),
+    y: entre(position.y, feuille.haut + hauteur / 2 - descente, 1 - hauteur / 2),
   };
 }
 
@@ -615,7 +697,7 @@ export function bornerPlacement(
  */
 export function placementsAffiche(
   state: Pick<ConfiguratorState, "characters" | "view"> &
-    Partial<Pick<ConfiguratorState, "tailleGroupe">>,
+    Partial<Pick<ConfiguratorState, "tailleGroupe" | "orientation">>,
   personnage: (id: string | number) => CharacterDTO | undefined,
   /** Voir etalonDeLaVue ; absent, le plus grand de l'affiche en tient lieu. */
   etalon?: number | null,
@@ -625,8 +707,19 @@ export function placementsAffiche(
   const agrandies = k === 1 ? places : agrandirAuSol(places, k, state.characters, personnage);
   // Personne n'a été posé à la main : la composition seule, comme avant (les
   // affiches déjà au panier se redessinent pareil).
-  if (!state.characters.some((c) => c.placementManuel)) return agrandies;
-  return eviterLesPersonnagesPoses(agrandies, state.characters, personnage);
+  const finales = !state.characters.some((c) => c.placementManuel)
+    ? agrandies
+    : eviterLesPersonnagesPoses(agrandies, state.characters, personnage, state.orientation);
+  // 03/12 : sur une feuille en paysage, les places de la composition (faite
+  // comme sur un portrait) deviennent celles de la feuille couchée.
+  if (state.orientation !== "paysage") return finales;
+  return finales.map((p, i) =>
+    versLaFeuille(
+      p,
+      personnage(state.characters[i]!.characterId)?.bottomPct ?? 1,
+      state.orientation,
+    ),
+  );
 }
 
 /**
@@ -642,7 +735,10 @@ function eviterLesPersonnagesPoses(
   places: readonly PlacementPersonnage[],
   characters: readonly WorkingCharacter[],
   personnage: (id: string | number) => CharacterDTO | undefined,
+  /** 03/12 : les x posés se lisent sur la feuille, la composition en portrait. */
+  orientation?: PosterOrientation,
 ): PlacementPersonnage[] {
+  const feuille = feuilleDe(orientation);
   const ECART = 0.01;
   const out = places.map((p) => ({ ...p }));
   /** Les bords du DESSIN (pas du cadre) à la place x. */
@@ -659,7 +755,12 @@ function eviterLesPersonnagesPoses(
   characters.forEach((c, i) => {
     if (!c.placementManuel) return;
     const p = out[i]!;
-    p.x = bornerPlacement({ x: c.x, y: p.y }, p.scale, bas(i)).x;
+    p.x = bornerPlacement(
+      { x: xVersComposition(c.x, orientation), y: p.y },
+      p.scale,
+      bas(i),
+      feuille,
+    ).x;
     occupes.push(bords(i, p.x));
   });
   characters.forEach((c, i) => {
@@ -673,7 +774,7 @@ function eviterLesPersonnagesPoses(
     if (chevauche(p.x)) {
       const libres = occupes
         .flatMap(([a, b]) => [a - ECART - versDroite, b + ECART + versGauche])
-        .map((x) => bornerPlacement({ x, y: p.y }, p.scale, bas(i)).x)
+        .map((x) => bornerPlacement({ x, y: p.y }, p.scale, bas(i), feuille).x)
         .filter((x) => !chevauche(x));
       if (libres.length)
         p.x = libres.reduce((m, x) => (Math.abs(x - p.x) < Math.abs(m - p.x) ? x : m));
@@ -711,7 +812,8 @@ const HAUT_MAX_GROUPE = 0.42;
 
 /** La composition seule, sans la taille du groupe. */
 function placementsComposes(
-  state: Pick<ConfiguratorState, "characters" | "view">,
+  state: Pick<ConfiguratorState, "characters" | "view"> &
+    Partial<Pick<ConfiguratorState, "orientation">>,
   personnage: (id: string | number) => CharacterDTO | undefined,
   etalon?: number | null,
 ): PlacementPersonnage[] {
@@ -729,9 +831,10 @@ function placementsComposes(
     // pas de haut et bas ») : la hauteur reste celle de la composition, les
     // pieds au sol avec les autres, même si le groupe change ensuite.
     const pose = bornerPlacement(
-      { x: c.x, y: auto.y },
+      { x: xVersComposition(c.x, state.orientation), y: auto.y },
       auto.scale,
       personnage(c.characterId)?.bottomPct ?? 1,
+      feuilleDe(state.orientation),
     );
     return { ...auto, x: pose.x, y: pose.y };
   });
@@ -801,7 +904,8 @@ function agrandirAuSol(
  * jamais sous 1 : la composition d'origine reste toujours possible.
  */
 export function bornesTailleGroupe(
-  state: Pick<ConfiguratorState, "characters" | "view">,
+  state: Pick<ConfiguratorState, "characters" | "view"> &
+    Partial<Pick<ConfiguratorState, "orientation">>,
   personnage: (id: string | number) => CharacterDTO | undefined,
   etalon?: number | null,
 ): { min: number; max: number } {
@@ -812,10 +916,16 @@ export function bornesTailleGroupe(
     state.characters,
     personnage,
   );
+  // 03/12 : les bords et le haut sont ceux de la feuille — en paysage, plus
+  // large et moins haute (FEUILLE_PAYSAGE) ; en portrait, rien ne change.
+  const f = feuilleDe(state.orientation);
+  const paysage = state.orientation === "paysage";
+  const marge = paysage ? MARGE_GROUPE * (f.droite - f.gauche) : MARGE_GROUPE;
+  const hautMax = paysage ? f.haut + HAUT_MAX_GROUPE * (1 - f.haut) : HAUT_MAX_GROUPE;
   let max = TAILLE_GROUPE_MAX;
-  if (gauche < ax) max = Math.min(max, (ax - MARGE_GROUPE) / (ax - gauche));
-  if (droite > ax) max = Math.min(max, (1 - MARGE_GROUPE - ax) / (droite - ax));
-  if (haut < sol) max = Math.min(max, (sol - HAUT_MAX_GROUPE) / (sol - haut));
+  if (gauche < ax) max = Math.min(max, (ax - f.gauche - marge) / (ax - gauche));
+  if (droite > ax) max = Math.min(max, (f.droite - marge - ax) / (droite - ax));
+  if (haut < sol) max = Math.min(max, (sol - hautMax) / (sol - haut));
   return { min: TAILLE_GROUPE_MIN, max: Math.max(1, Math.floor(max * 100) / 100) };
 }
 
@@ -826,7 +936,7 @@ export function bornesTailleGroupe(
  */
 export function tailleGroupeEffective(
   state: Pick<ConfiguratorState, "characters" | "view"> &
-    Partial<Pick<ConfiguratorState, "tailleGroupe">>,
+    Partial<Pick<ConfiguratorState, "tailleGroupe" | "orientation">>,
   personnage: (id: string | number) => CharacterDTO | undefined,
   etalon?: number | null,
 ): number {
@@ -964,6 +1074,9 @@ export function configFromState(
     backgroundUrl: state.backgroundUrl,
     ...(sansDecor ? { foregroundUrl: "" } : {}),
     format: state.format,
+    // 03/12 : le sens n'est écrit qu'en paysage — un portrait garde exactement
+    // son JSON d'avant (et l'empreinte de son fichier d'impression).
+    ...(state.orientation === "paysage" ? { orientation: "paysage" as const } : {}),
     view: sansDecor ? POSTER_VIEW_DEFAUT : state.view,
     frameId: state.frameId,
     texts: { lines: lignesEnregistrees(state, miseEnPage.basDuTexte) },

@@ -35,6 +35,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { POSTER_VIEW_DEFAUT, type PosterConfig } from "@memoryline/types";
 import { db, schema } from "./db/client.js";
+import { assurerDecorPaysage, decorPaysage } from "./decor-paysage.js";
 
 /** Les refus, tels que le site les reçoit : 400 { error: <code> }. */
 export type CodeRefusIA = "ia_indisponible" | "ia_autre_affiche" | "ia_personnages_paysage";
@@ -179,10 +180,13 @@ export function ligneIAControlee(config: PosterConfig, ctx: ContexteLigneIA): Ve
   if (gen.productId != null && gen.productId !== ctx.productId)
     return { ok: false, code: "ia_autre_affiche" };
 
-  // 6. En hauteur seulement (Q6, 20/11). Le sens se lit sur la ligne, et sur
-  //    la génération : une génération demandée en paysage n'a pas sa place
-  //    sur une feuille en hauteur, quoi que la ligne en dise.
-  if (config.orientation === "paysage" || TAILLES_GENERATION_PAYSAGE.has(gen.size ?? ""))
+  // 6. Les personnages vont aussi en paysage (03/12, Alexandra : « toutes
+  //    celles qui ont déjà les personnages sur le banc en portrait doivent
+  //    l'avoir en paysage » ; avant, en hauteur seulement, Q6 du 20/11). Une
+  //    génération demandée en paysage n'a toujours pas sa place sur une
+  //    feuille en hauteur, quoi que la ligne en dise.
+  const feuilleCouchee = config.orientation === "paysage";
+  if (!feuilleCouchee && TAILLES_GENERATION_PAYSAGE.has(gen.size ?? ""))
     return { ok: false, code: "ia_personnages_paysage" };
 
   const remarques: string[] = [];
@@ -255,6 +259,12 @@ export function ligneIAControlee(config: PosterConfig, ctx: ContexteLigneIA): Ve
       : {}),
     view: vue,
     ...(decor !== undefined ? { foregroundUrl: decor } : {}),
+    // 03/12 : en paysage, de dos, le muret étiré de la feuille couchée
+    // (decor-paysage.ts) — sans décor écrit, pdf.ts reposerait celui du
+    // portrait, √2 fois trop haut sous des personnages de taille égale.
+    ...(feuilleCouchee && vue === "back"
+      ? { foregroundUrl: decorPaysage(decor ?? MURET_OFFICIEL) }
+      : {}),
     aiApercuUrl: `/ia/apercu/${gen.publicId}`,
   };
   return remarques.length ? { ok: true, config: propre, remarques } : { ok: true, config: propre };
@@ -319,6 +329,9 @@ export async function controlerLigneIA(
     const decorsAutorises = new Set<string>([MURET_OFFICIEL]);
     for (const v of vues) if (v.foregroundUrl) decorsAutorises.add(v.foregroundUrl);
     if (produit[0]?.foregroundUrl) decorsAutorises.add(produit[0].foregroundUrl);
+    // 03/12 : et leurs variantes en paysage (decor-paysage.ts), qu'une
+    // affiche en paysage pose à leur place.
+    for (const u of [...decorsAutorises]) decorsAutorises.add(decorPaysage(u));
 
     const verdict = ligneIAControlee(config, {
       cartId,
@@ -333,6 +346,10 @@ export async function controlerLigneIA(
         `[ia-composition] ligne avec personnages ${pourLeJournal(publicId)} ` +
           `(panier ${pourLeJournal(cartId)}) : ${verdict.remarques.join(" ; ")}`,
       );
+    // 03/12 : le décor d'une affiche en paysage existe sur le disque avant
+    // que le fichier d'impression ne le lise.
+    if (verdict.ok && verdict.config.orientation === "paysage" && verdict.config.foregroundUrl)
+      await assurerDecorPaysage(verdict.config.foregroundUrl);
     return verdict;
   } catch (e) {
     console.error(

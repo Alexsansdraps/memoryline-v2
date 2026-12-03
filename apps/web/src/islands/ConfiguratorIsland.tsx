@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { t, lien, LANGUE_DEFAUT, LOCALE_COMPLETE, type Langue } from "../i18n/utils.ts";
 import { createResource, createSignal, Show, type JSX } from "solid-js";
-import { Configurator } from "@memoryline/configurator";
+import { Configurator, decorAFiger } from "@memoryline/configurator";
 import type {
   BackgroundDTO,
   CharacterTypeDTO,
@@ -150,6 +150,13 @@ export default function ConfiguratorIsland(
       // n'a pas de muret (28/11), et le dit par un décor vide (configFromState).
       if (props.foregroundUrl && config.foregroundUrl === undefined)
         config = { ...config, foregroundUrl: props.foregroundUrl };
+      // 03/12 : en paysage, le décor étiré de la feuille couchée — celui que
+      // l'aperçu montre —, pas celui du portrait, que pdf.ts poserait √2 fois
+      // plus haut ; de dos sans décor, la variante du muret d'office.
+      if (config.orientation === "paysage") {
+        const decor = decorAFiger(config);
+        if (decor) config = { ...config, foregroundUrl: decor };
+      }
       // Une ligne rouverte depuis le panier peut porter un cadre choisi avant
       // que le site ne les retire : la rubrique n'est plus là pour l'enlever,
       // on ne le renvoie pas.
@@ -286,6 +293,7 @@ export default function ConfiguratorIsland(
               apercuMur={props.apercuMur}
               foregroundUrl={props.foregroundUrl}
               vueMotifs={props.vueMotifs ?? null}
+              paysagePossible={!props.vueMotifs}
               couleursMotif={props.couleursMotif ?? null}
               defaults={props.defaults}
               initialConfig={props.initialConfig}

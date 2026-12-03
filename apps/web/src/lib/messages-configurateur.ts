@@ -22,6 +22,9 @@ export function messagesDuConfigurateur(
     etapeFond: tr("cfg.etape.fond"),
     etapePersonnages: tr("cfg.etape.personnages"),
     etapeFormat: tr("cfg.etape.format"),
+    sensAffiche: tr("ia.orientation"),
+    sensPortrait: tr("ia.portrait"),
+    sensPaysage: tr("ia.paysage"),
     // L'affiche à motifs (28/11) : quatre étapes, le texte à part.
     etapeMotifFond: tr("cfg.etape.motif_fond"),
     etapeTexte: tr("cfg.etape.texte"),

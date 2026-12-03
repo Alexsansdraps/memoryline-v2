@@ -5,6 +5,7 @@ import {
   POSTER_FORMATS,
   prixDuCadreCents,
   type PosterFormat,
+  type PosterOrientation,
 } from "@memoryline/types";
 import type { CadreDTO, ConfiguratorState } from "../store";
 import type { MessagesConfigurateur } from "../messages";
@@ -38,6 +39,13 @@ export function StepFormat(props: {
    */
   sansPrixCadres?: boolean;
   onSelect: (format: PosterFormat) => void;
+  /**
+   * Le sens de l'affiche (03/12, Alexandra : « toutes celles qui ont déjà les
+   * personnages sur le banc en portrait doivent l'avoir en paysage ») : le
+   * choix Portrait / Paysage, quand l'affiche le permet. Absent : pas de
+   * choix, le portrait.
+   */
+  onOrientation?: (orientation: PosterOrientation) => void;
   /** Cadres proposés en option (vide = aucun cadre configuré). */
   cadres?: CadreDTO[];
   onSelectCadre: (frameId: string | number | null) => void;
@@ -166,6 +174,48 @@ export function StepFormat(props: {
           )}
         </For>
       </div>
+
+      {/* Le sens de l'affiche (03/12), quand elle peut se poser en paysage.
+          Le dessin de chaque bouton montre la feuille. */}
+      <Show when={props.onOrientation}>
+        <h3 style={{ "font-weight": "700", "margin-bottom": "10px" }}>
+          {m().sensAffiche}
+        </h3>
+        <div style={{ display: "flex", gap: "10px", "margin-bottom": "18px" }}>
+          <For each={["portrait", "paysage"] as const}>
+            {(sens) => {
+              const choisi = () => (props.state.orientation ?? "portrait") === sens;
+              return (
+                <button
+                  type="button"
+                  onClick={() => props.onOrientation?.(sens)}
+                  aria-pressed={choisi()}
+                  class="ml-choix"
+                  style={{
+                    ...tile(choisi()),
+                    display: "flex",
+                    "align-items": "center",
+                    "justify-content": "center",
+                    gap: "10px",
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: "inline-block",
+                      width: sens === "portrait" ? "14px" : "20px",
+                      height: sens === "portrait" ? "20px" : "14px",
+                      border: "2px solid currentColor",
+                      "border-radius": "2px",
+                    }}
+                  />
+                  {sens === "portrait" ? m().sensPortrait : m().sensPaysage}
+                </button>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
 
       {/* Cadre en option : « sans cadre » d'abord, puis les cadres actifs
           avec leur supplément. Le prix affiché est indicatif — c'est le
