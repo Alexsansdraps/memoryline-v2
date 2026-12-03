@@ -7,7 +7,7 @@
  * Une vente de test est une vente DU STAND, ANNULÉE, qui porte l'étiquette
  * « test », la casse ignorée : la même règle que l'API
  * (apps/api/src/ventes-de-test.ts, `estVenteDeTest`). Ces ventes sortent de
- * « Toutes » et se rangent dans « Annulées » de Ventes stand (03/12 : plus
+ * « Commandes » et se rangent dans « Annulées » de Ventes stand (03/12 : plus
  * d'onglet « Test » ; le message d'après « Annuler ces ventes » parlait
  * encore de « Test », et Margaux les a crues disparues). Le back-office
  * n'importe rien de l'API : la règle tient en

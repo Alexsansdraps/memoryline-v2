@@ -221,7 +221,7 @@ export async function faireActionDeLaListe(
         // Les ventes d'essai cochées dans Ventes stand (20/11, Alexandra :
         // « non pour mettre en test à la main c'est avec sélectionner et une
         // option à la sélection ») : annulées sans courriel et étiquetées
-        // « test », elles quittent « Toutes » pour l'onglet « Test ». L'API
+        // « test », elles quittent « Commandes » pour l'onglet « Annulées ». L'API
         // écarte, avec sa raison, ce qui n'est pas une vente du stand.
         const r = await api.bulkOrders(ids, "test", undefined, auteur);
         flash = compteRenduMiseEnTest(r);

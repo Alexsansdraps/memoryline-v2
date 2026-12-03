@@ -24,6 +24,7 @@ import {
   isNull,
   lte,
   ne,
+  notInArray,
   or,
   sql as raw,
 } from "drizzle-orm";
@@ -1020,6 +1021,19 @@ function conditionVentesDeTest(filtre: FiltreTest): SQL {
 }
 
 /**
+ * Le filtre « annulees » de la liste et de l'export (03/12, Alexandra :
+ * « changer "toutes" en "commandes" et tu mets pas les annulées ») :
+ * « exclure » écarte toute commande annulée — statut « cancelled » ou
+ * « voided », l'étape « Annulée » (traitement.ts) —, ventes de test
+ * comprises. C'est l'onglet « Commandes » de Ventes stand : les annulées ont
+ * le leur. Dans la requête, comme le filtre « test », pour la même raison :
+ * avant la limite. Sans le paramètre, rien ne change.
+ */
+function conditionSansAnnulees(v: unknown): SQL | null {
+  return v === "exclure" ? notInArray(schema.orders.status, [...STATUTS_ANNULES]) : null;
+}
+
+/**
  * Combien de commandes la liste lit, au plus, quand un filtre calculé
  * (statut, étape, parcours, étiquette) doit passer AVANT sa limite (relecture
  * du 26/11, GET /admin/orders). Large devant la boutique — quelques milliers
@@ -1112,6 +1126,8 @@ export function mountOrderRoutes(app: Hono): void {
     // paramètre, rien ne change — les autres écrans voient ce qu'ils voyaient.
     const test = lireFiltreTest(q.test);
     if (test) conditions.push(conditionVentesDeTest(test));
+    const sansAnnulees = conditionSansAnnulees(q.annulees);
+    if (sansAnnulees) conditions.push(sansAnnulees);
     if (q.from) conditions.push(gte(schema.orders.createdAt, debutDuJour(q.from)));
     if (q.to) conditions.push(lte(schema.orders.createdAt, finDuJour(q.to)));
     const cherche = (q.q ?? "").trim();
@@ -1417,6 +1433,9 @@ export function mountOrderRoutes(app: Hono): void {
     // fichier reste celui d'avant.
     const test = lireFiltreTest(q.test);
     if (test) conditions.push(conditionVentesDeTest(test));
+    // Les annulées (03/12), comme la liste : l'export de « Commandes » non plus.
+    const sansAnnulees = conditionSansAnnulees(q.annulees);
+    if (sansAnnulees) conditions.push(sansAnnulees);
     const ids = (q.ids ?? "")
       .split(",")
       .map((v) => Number(v))

@@ -83,10 +83,16 @@ export function mountEnCeMoment(app: Hono): void {
       commandes: { site: n(r?.commandes_site), stand: n(r?.commandes_stand) },
       lueA: new Date().toISOString(),
     };
+    // Au stand, un QR code ouvert n'est pas un client (03/12, Alexandra :
+    // « Des clients sont là » avec tous les compteurs à zéro, « vérifie car
+    // j'ai pas l'impression ») : depuis le 03/12, la tablette ouvre le sien
+    // toute seule dès qu'elle montre l'affiche photo. Seul un téléphone
+    // vraiment relié y compte. Sur le site, un QR code ouvert l'a été par un
+    // visiteur : il compte toujours.
     const total =
       reponse.paniers.site + reponse.paniers.stand +
       reponse.creations.site + reponse.creations.stand +
-      reponse.qrOuverts.site + reponse.qrOuverts.stand +
+      reponse.qrOuverts.site + reponse.telephones.stand +
       reponse.commandes.site + reponse.commandes.stand;
     c.header("Cache-Control", "no-store");
     return c.json({ ...reponse, calme: total === 0 });

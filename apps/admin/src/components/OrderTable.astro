@@ -35,11 +35,15 @@ import { autresTotauxDeLEnvoi, choixDeLAffiche, saisieDuTotal } from "../lib/mon
 import { periodeDeLaListe } from "../lib/periode-liste.ts";
 
 /**
- * Les filtres de la liste, plus celui des ventes de test (20/11) : l'API le
- * lit (commandes.ts, « test=seul » ou « test=exclure »), et `api.orders`
- * envoie toutes les clés qu'on lui donne, comme le lien d'export.
+ * Les filtres de la liste, plus celui des ventes de test (20/11) et celui des
+ * annulées (03/12) : l'API les lit (commandes.ts, « test=seul » ou
+ * « test=exclure », « annulees=exclure »), et `api.orders` envoie toutes les
+ * clés qu'on lui donne, comme le lien d'export.
  */
-type FiltresDeLaListe = FiltresCommandes & { test?: "seul" | "exclure" };
+type FiltresDeLaListe = FiltresCommandes & {
+  test?: "seul" | "exclure";
+  annulees?: "exclure";
+};
 
 interface Props {
   channel: "web" | "salon";
@@ -122,12 +126,15 @@ const ONGLETS: {
   label: string;
   filtres: Partial<FiltresDeLaListe>;
 }[] = [
-  // Au stand, les ventes de test ont leur onglet (20/11) : « Toutes » et
-  // « Annulées » ne les montrent plus. Les commandes du site ne changent pas.
+  // Au stand, « Commandes » (03/12, Alexandra : « changer "toutes" en
+  // "commandes" et tu mets pas les annulées ») : aucune vente annulée, de
+  // test ou non — elles ont leur onglet, « Annulées ». La clé reste
+  // « toutes » : les liens déjà faits mènent au même endroit. Les commandes
+  // du site ne changent pas.
   {
     cle: "toutes",
-    label: "Toutes",
-    filtres: channel === "salon" ? { test: "exclure" } : {},
+    label: channel === "salon" ? "Commandes" : "Toutes",
+    filtres: channel === "salon" ? { annulees: "exclure" } : {},
   },
   // Un seul statut, en étapes (17/11) : les onglets suivent les étapes.
   ...(channel === "salon"
@@ -196,8 +203,8 @@ const onglet = ONGLETS.find((o) => o.cle === ongletActif) ?? ONGLETS[0]!;
 const periodeListe = periodeDeLaListe(params, new Date());
 
 // Les filtres saisis à la main l'emportent sur ceux de l'onglet : sinon on ne
-// pourrait pas affiner « À expédier » sans changer d'onglet. Celui des ventes
-// de test vient de l'onglet seul (« Toutes », « Annulées », « Test »).
+// pourrait pas affiner « À expédier » sans changer d'onglet. Celui des
+// annulées vient de l'onglet seul (« Commandes » de Ventes stand).
 const filtres: FiltresDeLaListe = {
   channel,
   stand,
@@ -477,7 +484,11 @@ const filtreActif =
         class="absolute right-0 z-20 mt-1 w-64 rounded-lg border border-bo-border bg-bo-surface p-3 shadow-lg"
       >
         <p class="mb-1 text-xs font-medium text-bo-muted">Statut</p>
-        {FILTRES_ETAPE.map(([v, l]) => (
+        {/* « Annulée » n'a rien à trouver dans « Commandes » (03/12), qui
+            les écarte : elles sont dans l'onglet « Annulées ». */}
+        {FILTRES_ETAPE.filter(
+          ([v]) => !(filtres.annulees === "exclure" && v === "annulee"),
+        ).map(([v, l]) => (
           <label class="flex items-center gap-2 py-0.5 text-sm">
             <input type="checkbox" name="etape" value={v} checked={traitementCoches.includes(v)} />
             {l}
