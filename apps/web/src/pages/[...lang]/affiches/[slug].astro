@@ -258,7 +258,20 @@ const ficheTraduite = languesDuContenu(product.languesTraduites).includes(langue
  * description qui ne contient rien à lire — cinquante-huit valent
  * « <p><img></p> » — ne s'affiche pas, intertitre compris.
  */
-const descriptionAffichee = htmlSur(sansPhraseSeo(product.description));
+/*
+ * Au stand (03/12, Alexandra : « enlève le nombre d'essai sur stand ») : la
+ * tablette crée sans limite d'essais, la phrase de la fiche qui les compte
+ * (« Attention, 3 essais possibles :) ») ne s'y lit pas. Le site la garde.
+ */
+function sansLesEssais(html: string): string {
+  return html
+    .replace(/<p\b[^>]*>(?:(?!<\/p>)[\s\S])*?\bessais?\b(?:(?!<\/p>)[\s\S])*?<\/p>/gi, "")
+    .replace(/[^.!?<>]*\b\d+\s+essais?\b[^.!?<>]*[.!?]?(?:\s*:\))?/gi, "");
+}
+const descriptionAffichee = (() => {
+  const d = htmlSur(sansPhraseSeo(product.description));
+  return Astro.locals.stand ? sansLesEssais(d) : d;
+})();
 const texteDescription = texteBrut(descriptionAffichee);
 const descriptionVisible =
   texteDescription !== "" || /<img\s[^>]*src=/i.test(descriptionAffichee);

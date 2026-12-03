@@ -3166,7 +3166,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       <Show when={renduMontre()} fallback={apercuDirect()}>
                         {(r) => (
                           <img
-                            src={apercuAbsolu(r().apercu)}
+                            // Déjà complète (creerAffiche) : la repréfixer
+                            // donnait « /api/api/… », une image cassée (03/12).
+                            src={r().apercu}
                             alt={tr("mur.apercu_alt")}
                             draggable={false}
                             class="absolute inset-0 h-full w-full object-contain"

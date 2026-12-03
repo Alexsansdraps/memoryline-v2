@@ -359,9 +359,21 @@ export function urlApercu(publicId: string): string {
   return `${PUBLIC_API_URL}/ia/apercu/${publicId}`;
 }
 
-/** Rend absolue une adresse d'aperçu renvoyée par l'API (souvent relative). */
+/**
+ * Rend absolue une adresse d'aperçu renvoyée par l'API (souvent relative).
+ *
+ * Sans effet sur une adresse qui l'est déjà (03/12) : PUBLIC_API_URL vaut
+ * « /api » en ligne comme en local, et une adresse déjà préfixée ne commence
+ * pas par « http ». L'affiche du mur de photos, passée deux fois ici,
+ * demandait « /api/api/ia/apercu/… » : une image cassée à l'étape « Votre
+ * affiche », au stand comme sur le site. Même chose pour urlApercu (déjà
+ * préfixée), repli du panier et de la caisse.
+ */
 export function apercuAbsolu(url: string): string {
-  return /^https?:\/\//.test(url) ? url : `${PUBLIC_API_URL}${url}`;
+  if (/^(?:https?:|blob:|data:)/.test(url)) return url;
+  const base = PUBLIC_API_URL.replace(/\/+$/, "");
+  if (base && (url === base || url.startsWith(`${base}/`) || url.startsWith(`${base}?`))) return url;
+  return `${base}${url}`;
 }
 
 /* -------------------------------------------------------------------------- */
