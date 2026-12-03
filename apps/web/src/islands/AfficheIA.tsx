@@ -3505,8 +3505,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * personnages », « Plus d'options ». Un vrai <details> : il s'ouvre au
    * clavier comme au doigt, et ce qu'il contient reste monté.
    */
-  const voletFerme = (titre: string, contenu: () => JSX.Element, nom: string) => (
-    <details class="group mt-3 border border-ink/15" data-volet={nom}>
+  const voletFerme = (titre: string, contenu: () => JSX.Element, nom: string, ouvert = false) => (
+    <details class="group mt-3 border border-ink/15" data-volet={nom} open={ouvert}>
       <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
         {titre}
         <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
@@ -4522,7 +4522,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   </button>
                 </div>
                 <div class="mt-4">
-                  {voletFerme(tr("ia.ajouter_texte"), blocTextes, "texte")}
+                  {/* Le texte ouvert d'office (03/12, Alexandra : « où est le texte ? », « ça doit rester intuitif ») : c'est la personnalisation attendue. */}
+                  {voletFerme(tr("ia.ajouter_texte"), blocTextes, "texte", true)}
                   {voletFerme(tr("ia.ajouter_personnages"), blocPersonnages, "personnages")}
                 </div>
               </div>

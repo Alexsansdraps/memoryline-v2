@@ -64,6 +64,37 @@ await mkdir(IA_DIR, { recursive: true });
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
 /** true si la clé OpenAI est fournie (sinon les routes répondent 503 proprement). */
 export const iaConfiguree = Boolean(OPENAI_KEY);
+/**
+ * EN DÉVELOPPEMENT SEULEMENT, sans clé OpenAI (03/12, Alexandra : « pas de clé
+ * API en dev, il ne faut pas générer de vraies images, mais ajoute un truc
+ * genre filigrane en dev pour dire que c'est généré ») : la création est
+ * SIMULÉE — la photo d'entrée, un peu stylisée, avec un grand filigrane
+ * « SIMULATION ». Jamais en production : il faut à la fois l'absence de clé
+ * ET un NODE_ENV qui n'est pas « production » (l'image de prod le fixe).
+ */
+export const simulationDev = !OPENAI_KEY && process.env.NODE_ENV !== "production";
+
+/** L'image rendue par la simulation de développement (voir simulationDev). */
+async function imageDeSimulation(photo: Buffer, taille: string): Promise<Buffer> {
+  const m = /^(d+)x(d+)$/.exec(taille);
+  const [l, h] = m ? [Number(m[1]), Number(m[2])] : [1024, 1536];
+  // Une petite attente, pour voir l'écran d'attente comme en vrai.
+  await new Promise((r) => setTimeout(r, 1500));
+  const base = await sharp(photo)
+    .rotate()
+    .resize(l, h, { fit: "cover" })
+    .modulate({ saturation: 1.35, brightness: 1.03 })
+    .median(5)
+    .toBuffer();
+  const t = Math.round(Math.min(l, h) / 9);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}">` +
+    `<g transform="translate(${l / 2} ${h / 2}) rotate(-30)" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" text-anchor="middle">` +
+    `<text y="0" font-size="${t}" fill="#ffffff" fill-opacity="0.8" stroke="#9c1616" stroke-width="${Math.max(2, Math.round(t / 18))}">SIMULATION</text>` +
+    `<text y="${Math.round(t * 0.95)}" font-size="${Math.round(t * 0.38)}" fill="#ffffff" fill-opacity="0.9" stroke="#9c1616" stroke-width="${Math.max(1, Math.round(t / 45))}">image non générée (développement)</text>` +
+    `</g></svg>`;
+  return sharp(base).composite([{ input: Buffer.from(svg) }]).png().toBuffer();
+}
 
 /**
  * Point d'entrée de l'API images, surchargeable par OPENAI_BASE_URL.
@@ -1270,6 +1301,8 @@ export async function editerImages(
   surEnvoi?: (envoi: EnvoiAuModele) => void,
 ): Promise<Buffer> {
   if (!images.length) throw new Error("Aucune image à envoyer au modèle");
+  // En développement sans clé : aucune vraie image, une simulation filigranée.
+  if (simulationDev) return imageDeSimulation(images[0]!.donnees, taille);
   // gpt-image-2 lit TOUJOURS la photo en haute fidélité et refuse
   // « input_fidelity » (OpenAI : « For gpt-image-2, omit this parameter ») :
   // envoyé quand même, il faisait échouer le premier essai, et le repli
@@ -2179,7 +2212,7 @@ export function mountIaRoutes(app: Hono): void {
    * Ne renvoie QUE l'URL de l'aperçu filigrané.
    */
   app.post("/ia/generer", async (c) => {
-    if (!iaConfiguree)
+    if (!iaConfiguree && !simulationDev)
       return c.json({ error: "Génération IA non configurée" }, 503);
 
     const reg = await reglages();
