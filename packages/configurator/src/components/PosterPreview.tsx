@@ -164,8 +164,10 @@ export function PosterPreview(props: {
   /**
    * Le client vient de poser un personnage. La position est donnée en
    * fractions (0..1) de la zone d'affiche, déjà bornée à l'intérieur du cadre.
+   * Peut rendre le nouveau rang du personnage : en dépassant un voisin, il
+   * change de place dans la liste (03/12), et le geste en cours le suit.
    */
-  onDeplace?: (index: number, position: { x: number; y: number }) => void;
+  onDeplace?: (index: number, position: { x: number; y: number }) => number | void;
   /**
    * Libellés traduits. Facultatifs : le panier et la commande montrent la
    * même affiche que le configurateur, et un appelant qui ne passe rien
@@ -517,10 +519,18 @@ export function PosterPreview(props: {
       cible = cale.cible;
       reperes?.montrer({ x: cale.centre ? 0.5 : null, y: null });
       reperes?.montrerEcarts(cale.ecarts, yEcarts);
-      props.onDeplace?.(
+      const rang = props.onDeplace?.(
         index,
         bornerPlacement({ x: cale.x, y: depart.y }, depart.scale, bas),
       );
+      // Il a dépassé un voisin et changé de rang dans la liste (03/12) : la
+      // suite du geste déplace toujours le même personnage, à son nouveau
+      // rang. Les bords des autres, mesurés au départ, restent justes : ils
+      // n'ont pas bougé, seul leur rang a changé.
+      if (typeof rang === "number" && rang !== index) {
+        index = rang;
+        setGlisse(rang);
+      }
     });
     const terminer = () => {
       suivre.vider();

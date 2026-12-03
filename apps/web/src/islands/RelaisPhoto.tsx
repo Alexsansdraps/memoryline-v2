@@ -290,8 +290,14 @@ export default function RelaisPhoto(props: {
         // « M » : un reflet sur l'écran de la tablette ou une trace de doigt
         // ne l'empêchent pas d'être lu, et le code reste gros et simple.
         errorCorrectionLevel: "M",
-        margin: 2,
-        color: { dark: "#121212", light: "#ffffff" },
+        // 03/12 (Alexandra : « flashcode plus détecté chez moi ») : la marge
+        // blanche fait 4 modules, la norme des QR codes, au lieu de 2. Avec
+        // 2, le code collait au gris de l'encadré, et à un fond sombre quand
+        // le navigateur assombrit la page (thème sombre forcé du téléphone
+        // ou de la tablette) : certains appareils photo ne trouvaient plus
+        // ses bords. Noir pur sur blanc pur : le plus fort contraste.
+        margin: 4,
+        color: { dark: "#000000", light: "#ffffff" },
       });
       if (moi === numero) setQr(svg);
     } catch {
@@ -661,10 +667,15 @@ export default function RelaisPhoto(props: {
           <Show when={etat() === "attente" && relais()}>
             <div class="flex flex-col items-center text-center">
               <p class="font-medium">{tr("ia.relais.scanner")}</p>
+              {/* 03/12 : un peu plus grand (288 px au lieu de 256, la marge
+                  blanche ayant grandi), toujours blanc, et protégé des modes
+                  qui recolorent la page (thème sombre forcé, contraste
+                  élevé) : un QR code inversé n'est pas lu par tous les
+                  téléphones. */}
               <div
                 role="img"
                 aria-label={tr("ia.relais.qr")}
-                class="mt-3 aspect-square w-full max-w-64 bg-paper [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                class="mt-3 aspect-square w-full max-w-72 bg-white [color-scheme:only_light] [forced-color-adjust:none] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
                 innerHTML={qr() ?? ""}
               />
               <p class="mt-4 text-sm text-ink-soft">{tr("ia.relais.ou_adresse")}</p>

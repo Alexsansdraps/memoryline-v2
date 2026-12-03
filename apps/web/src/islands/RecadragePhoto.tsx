@@ -329,7 +329,68 @@ export default function RecadragePhoto(props: {
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   };
 
+  /*
+   * Au doigt, les événements tactiles (touchstart/touchmove) et non plus les
+   * pointeurs (03/12, Alexandra : « le zoom et recadrage marche plus sur les
+   * tablettes »). Sur la tablette (Safari d'iPad surtout), le cadre est dans
+   * le corps défilant de la fenêtre plein écran : le navigateur pouvait y
+   * reprendre le geste pour lui (défilement, zoom de la page) malgré
+   * `touch-none`, en annulant le pointeur (pointercancel /
+   * lostpointercapture) — la photo ne bougeait plus, le pincement ne zoomait
+   * plus. Un touchstart/touchmove NON passif dont on empêche l'action par
+   * défaut garde le geste au cadre partout, Safari ancien compris. La souris
+   * et le stylet gardent les pointeurs.
+   */
+  const ecranTactile = typeof window !== "undefined" && "ontouchstart" in window;
+  let doigts = new Map<number, { x: number; y: number }>();
+  let pinceDoigts: { ecart: number; zoom: number } | null = null;
+  const lireDoigts = (e: TouchEvent) => {
+    const m = new Map<number, { x: number; y: number }>();
+    for (const t of Array.from(e.touches)) m.set(t.identifier, { x: t.clientX, y: t.clientY });
+    return m;
+  };
+  const ecartDoigts = (m: Map<number, { x: number; y: number }>) => {
+    const [a, b] = [...m.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
+  /** Un doigt posé ou levé : on repart des doigts présents (le pincement aussi). */
+  function doigtsChangent(e: TouchEvent) {
+    doigts = lireDoigts(e);
+    pinceDoigts = doigts.size >= 2 ? { ecart: ecartDoigts(doigts), zoom: zoom() } : null;
+  }
+  function toucheDebut(e: TouchEvent) {
+    if (!image()) return;
+    if (e.cancelable) e.preventDefault();
+    doigtsChangent(e);
+  }
+  function toucheMouvement(e: TouchEvent) {
+    if (!image() || !doigts.size) return;
+    if (e.cancelable) e.preventDefault();
+    const apres = lireDoigts(e);
+    // Le déplacement : celui des doigts déjà là (leur milieu à deux).
+    const communs = [...apres.keys()].filter((id) => doigts.has(id)).slice(0, 2);
+    if (communs.length) {
+      let dx = 0;
+      let dy = 0;
+      for (const id of communs) {
+        dx += apres.get(id)!.x - doigts.get(id)!.x;
+        dy += apres.get(id)!.y - doigts.get(id)!.y;
+      }
+      if (pinceDoigts && apres.size >= 2) {
+        const ec = ecartDoigts(apres);
+        if (pinceDoigts.ecart > 0 && ec > 0) zoomer((pinceDoigts.zoom * ec) / pinceDoigts.ecart);
+      }
+      deplacer(dx / communs.length, dy / communs.length);
+    }
+    doigts = apres;
+  }
+  function toucheFin(e: TouchEvent) {
+    doigtsChangent(e);
+  }
+
   function auContact(e: PointerEvent) {
+    // Au doigt, les événements tactiles s'en chargent (voir plus haut).
+    if (e.pointerType === "touch" && ecranTactile) return;
     // La souris : le bouton gauche seulement (le droit ouvre son menu).
     if (!image() || (e.pointerType === "mouse" && e.button !== 0)) return;
     cadre?.setPointerCapture?.(e.pointerId);
@@ -373,7 +434,16 @@ export default function RecadragePhoto(props: {
     const geste = (e: Event) => e.preventDefault();
     cadre?.addEventListener("gesturestart", geste);
     cadre?.addEventListener("gesturechange", geste);
+    // Non passifs : sans quoi preventDefault est ignoré (voir toucheDebut).
+    cadre?.addEventListener("touchstart", toucheDebut, { passive: false });
+    cadre?.addEventListener("touchmove", toucheMouvement, { passive: false });
+    cadre?.addEventListener("touchend", toucheFin);
+    cadre?.addEventListener("touchcancel", toucheFin);
     onCleanup(() => {
+      cadre?.removeEventListener("touchstart", toucheDebut);
+      cadre?.removeEventListener("touchmove", toucheMouvement);
+      cadre?.removeEventListener("touchend", toucheFin);
+      cadre?.removeEventListener("touchcancel", toucheFin);
       cadre?.removeEventListener("wheel", molette);
       cadre?.removeEventListener("gesturestart", geste);
       cadre?.removeEventListener("gesturechange", geste);

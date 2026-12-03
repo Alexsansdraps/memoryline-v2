@@ -985,28 +985,61 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
   }
 
   /**
-   * Sort un personnage de la liste et le repose à un autre rang.
+   * Sort un personnage de la liste et le repose à un autre rang, dans un
+   * état en cours de modification.
    *
    * Un échange deux à deux ne suffit pas ici : le geste peut traverser
    * plusieurs lignes d'un coup, et enchaîner des échanges ferait remonter les
    * voisins dans le désordre. Les rangs de superposition sont renumérotés
-   * d'après l'ordre obtenu, pour que le dessin suive la liste.
+   * d'après l'ordre obtenu, pour que le dessin suive la liste. Le personnage
+   * ouvert dans l'éditeur reste le même (l'aperçu se glisse aussi pendant
+   * qu'on l'habille).
+   */
+  function changerDeRang(s: ConfiguratorState, depuis: number, vers: number) {
+    if (
+      depuis === vers ||
+      depuis < 0 ||
+      vers < 0 ||
+      depuis >= s.characters.length ||
+      vers >= s.characters.length
+    )
+      return;
+    const edite = s.editingIndex === null ? null : s.characters[s.editingIndex];
+    const [pris] = s.characters.splice(depuis, 1);
+    if (!pris) return;
+    s.characters.splice(vers, 0, pris);
+    s.characters.forEach((c, rang) => {
+      c.position = rang;
+    });
+    if (edite) {
+      const i = s.characters.indexOf(edite);
+      s.editingIndex = i === -1 ? s.editingIndex : i;
+    }
+  }
+
+  /**
+   * Le client change l'ordre dans la liste (⠿, glisser ou flèches).
+   *
+   * 03/12, Alexandra : l'ordre de la liste est celui de gauche à droite sur
+   * l'affiche. Personne n'a été posé à la main : la composition automatique
+   * suit le nouvel ordre, comme avant. Sinon, les PLACES restent attachées
+   * aux rangs : chacun prend la place x qu'occupait le rang où il arrive —
+   * deux voisins échangent leurs places, et une liste rangée de gauche à
+   * droite le reste. Ceux qui suivaient encore la composition sont d'abord
+   * posés là où on les voit, comme pour un glissement sur l'aperçu, pour que
+   * rien d'autre ne bouge.
    */
   function reordonner(depuis: number, vers: number) {
     if (depuis === vers) return;
+    const actuelles = aDesPlacesPosees()
+      ? placementsAffiche(state, characterById, etalon())
+      : null;
     mutate((s) => {
-      if (
-        depuis < 0 ||
-        vers < 0 ||
-        depuis >= s.characters.length ||
-        vers >= s.characters.length
-      )
-        return;
-      const [pris] = s.characters.splice(depuis, 1);
-      if (!pris) return;
-      s.characters.splice(vers, 0, pris);
+      changerDeRang(s, depuis, vers);
+      if (!actuelles || actuelles.length !== s.characters.length) return;
       s.characters.forEach((c, rang) => {
-        c.position = rang;
+        c.x = actuelles[rang]!.x;
+        c.placementManuel = true;
       });
     });
   }
@@ -1017,15 +1050,28 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
   /**
    * Le client vient de poser un personnage sur l'affiche : sa place devient la
    * sienne, et ce personnage quitte la rangée automatique.
+   *
+   * 03/12, Alexandra (« ça doit se synchro si on fait le déplacement des
+   * personnages à la main direct ») : s'il dépasse un voisin, il change de
+   * rang dans la liste, qui reste l'ordre de gauche à droite (et donc qui
+   * passe devant qui). Rend son nouveau rang : le geste en cours le suit.
    */
   function deplacerPersonnage(
     index: number,
     position: { x: number; y: number },
-  ) {
+  ): number {
     // Les autres restent où ils sont (01/12, comme les lignes de texte) : à
     // leur place à l'écran, posés eux aussi. Sans cela, sortir un personnage
     // de la rangée faisait se resserrer les autres sous les yeux du client.
     const actuelles = placementsAffiche(state, characterById, etalon());
+    // Son rang : le nombre d'autres qu'il a à sa gauche. Seul lui change de
+    // rang, les autres gardent leur ordre entre eux (pas de remaniement de
+    // la composition derrière son dos).
+    let rang = 0;
+    actuelles.forEach((p, i) => {
+      if (i !== index && p.x < position.x) rang++;
+    });
+    rang = Math.min(rang, Math.max(0, state.characters.length - 1));
     mutate((s) => {
       s.characters.forEach((c, i) => {
         if (i === index) {
@@ -1041,7 +1087,9 @@ export function Configurator(props: ConfiguratorProps): JSX.Element {
           c.placementManuel = true;
         }
       });
+      changerDeRang(s, index, rang);
     });
+    return index >= 0 && index < state.characters.length ? rang : index;
   }
 
   /** Tout le monde retourne dans la rangée : les places posées sont oubliées. */
