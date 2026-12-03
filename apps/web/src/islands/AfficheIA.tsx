@@ -468,6 +468,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   const [echec, setEchec] = createSignal<EchecIA | RefusPanier | null>(null);
   const [survol, setSurvol] = createSignal(false);
   const [precision, setPrecision] = createSignal("");
+  /** Le champ « Précision » déplié (03/12) : sous les styles, ouvert par un lien. */
+  const [precisionOuverte, setPrecisionOuverte] = createSignal(false);
   /**
    * Le sens de l'affiche : celui que le client CHOISIT pour la prochaine
    * génération, et celui de l'aperçu À L'ÉCRAN — les deux divergent le temps
@@ -4283,6 +4285,36 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                         {tr("ia.ajuster")}
                       </button>
                     </Show>
+                    {/* Le sens de l'affiche, ICI, avec la photo dont il dit le
+                        cadrage (03/12, Alexandra : « je trouve pas ça logique
+                        où c'est actuellement ») : il suit la photo tout seul
+                        (sensDeLaPhoto) ; deux petits boutons pour le changer. */}
+                    <span class="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr("ia.orientation")}>
+                      <For each={["portrait", "paysage"] as const}>
+                        {(sens) => (
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={orientation() === sens}
+                            disabled={occupe() || !!composer()}
+                            onClick={() => {
+                              sensChoisiALaMain = true;
+                              setOrientation(sens);
+                            }}
+                            class={`ml-choix inline-flex min-h-8 items-center gap-1.5 border border-ink/15 px-2.5 py-1 text-xs hover:border-ink/45 disabled:opacity-60 ${
+                              orientation() === sens ? "font-semibold" : ""
+                            }`}
+                            data-sens={sens}
+                          >
+                            <span
+                              aria-hidden="true"
+                              class={`inline-block border-2 border-current ${sens === "portrait" ? "h-4 w-3" : "h-3 w-4"}`}
+                            />
+                            {tr(sens === "portrait" ? "ia.portrait" : "ia.paysage")}
+                          </button>
+                        )}
+                      </For>
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -4428,59 +4460,35 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 </div>
               </Show>
 
-              {/* Le sens et la précision, repliés (03/12) : le sens suit la
-                  photo tant qu'on ne l'a pas choisi (sensDeLaPhoto), et la
-                  précision est facultative. */}
-              {voletFerme(
-                tr("ia.plus_options"),
-                () => (
-                  <>
-                    <div class="mt-3">
-                      <span class="block text-sm font-medium">{tr("ia.orientation")}</span>
-                      <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
-                        <For each={["portrait", "paysage"] as const}>
-                          {(sens) => (
-                            <button
-                              type="button"
-                              role="radio"
-                              aria-checked={orientation() === sens}
-                              disabled={occupe()}
-                              onClick={() => {
-                                sensChoisiALaMain = true;
-                                setOrientation(sens);
-                              }}
-                              // Choix fait : `ml-choix` (global.css), plus de noir plein.
-                              class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 disabled:opacity-60 ${
-                                orientation() === sens ? "font-semibold" : ""
-                              }`}
-                            >
-                              <span
-                                aria-hidden="true"
-                                class={`inline-block border-2 border-current ${
-                                  sens === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"
-                                }`}
-                              />
-                              {tr(sens === "portrait" ? "ia.portrait" : "ia.paysage")}
-                            </button>
-                          )}
-                        </For>
-                      </div>
-                    </div>
-                    <label class="mt-4 block text-sm">
-                      <span class="font-medium">{tr("ia.precision")}</span>
-                      <input
-                        type="text"
-                        value={precision()}
-                        disabled={occupe()}
-                        placeholder={tr("ia.precision_exemple")}
-                        onInput={(e) => setPrecision(e.currentTarget.value)}
-                        class="mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none disabled:opacity-60"
-                      />
-                    </label>
-                  </>
-                ),
-                "options",
-              )}
+              {/* La précision, sous les styles : c'est une consigne pour le
+                  dessin (03/12). Repliée derrière un lien, ouverte d'office si
+                  elle contient déjà quelque chose. */}
+              <Show
+                when={precisionOuverte() || precision().trim() !== ""}
+                fallback={
+                  <button
+                    type="button"
+                    disabled={occupe()}
+                    onClick={() => setPrecisionOuverte(true)}
+                    class="mt-4 inline-flex min-h-8 items-center text-sm underline underline-offset-4 transition-colors hover:text-terracotta disabled:opacity-60"
+                    data-ouvrir-precision
+                  >
+                    + {tr("ia.precision")}
+                  </button>
+                }
+              >
+                <label class="mt-4 block text-sm">
+                  <span class="font-medium">{tr("ia.precision")}</span>
+                  <input
+                    type="text"
+                    value={precision()}
+                    disabled={occupe()}
+                    placeholder={tr("ia.precision_exemple")}
+                    onInput={(e) => setPrecision(e.currentTarget.value)}
+                    class="mt-1 w-full border border-ink/20 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none disabled:opacity-60"
+                  />
+                </label>
+              </Show>
 
               <Show when={messageEchec() && ongletEchec() === "source"}>
                 <p

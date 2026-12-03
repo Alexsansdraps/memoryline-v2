@@ -314,7 +314,11 @@ export default function RecadragePhoto(props: {
     // Une case du mur de photos (onCadrage) n'est qu'une partie de l'affiche :
     // 400 px y suffisent, sinon le zoom était bridé à ×1,17 (30/11, Alexandra :
     // « ils peuvent ajuster leur photo dans chaque canva aussi »).
-    const minimum = props.onCadrage ? 400 : COTE_MINIMUM;
+    // 03/12 (Alexandra : « zoom marche pas ») : 1 024 px bridaient le zoom
+    // dès qu'une photo de téléphone était déjà réduite — il était même tout
+    // bloqué sous 1 024 px. L'IA redessine toute l'image : 400 px suffisent,
+    // comme pour une case du mur.
+    const minimum = props.onCadrage ? 400 : Math.min(COTE_MINIMUM, 400);
     return Math.max(1, Math.min(ZOOM_PLAFOND, grandCote / minimum));
   });
 
@@ -703,16 +707,8 @@ export default function RecadragePhoto(props: {
             {props.onCadrage ? tr("mur.recadrage.valider") : tr("ia.recadrage.utiliser")}
           </button>
         </Show>
-        <Show when={!props.onCadrage}>
-          <button
-            type="button"
-            disabled={preparation()}
-            onClick={() => props.onValider?.(props.fichier, true)}
-            class={SECONDAIRE}
-          >
-            {tr("ia.recadrage.entiere")}
-          </button>
-        </Show>
+        {/* Plus de « Photo entière » (03/12, Alexandra : « enlève le bouton
+            photo entière ») : la photo se cadre, c'est tout. */}
         {/* Écart toléré (30/11) : le bornage au chargement peut laisser le
             centre à 0,49999999…, et le bouton s'affichait sans aucun geste. */}
         <Show
