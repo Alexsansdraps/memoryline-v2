@@ -89,6 +89,7 @@ import {
   essaisRestantsDuJour,
 } from "../lib/ia.ts";
 import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.tsx";
+import { lireCatalogueMur } from "../lib/mur-photos.ts";
 import RecadragePhoto, { recadrerAuCentre } from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
@@ -1794,6 +1795,24 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * un ciel. Sans elle, la photo se choisit et se remplace comme avant.
    */
   const avecMontage = () => !!props.montage && !!props.onMontage && !modeCiel();
+  /**
+   * Combien de photos le téléphone peut envoyer (03/12, Alexandra : « ça
+   * bloque la personne si elle veut mettre plusieurs photos ») : sur
+   * l'affiche qui propose le montage, autant que le mur de photos en prend
+   * (« ia.murPhotosMax », BO › Affiches IA ; 9 à défaut, comme
+   * MurDePhotos.tsx) — dès la deuxième, le mur s'ouvre (photosChoisies).
+   * Sans montage, une seule.
+   */
+  const [murMax, setMurMax] = createSignal(9);
+  onMount(() => {
+    if (!avecMontage()) return;
+    lireCatalogueMur()
+      .then((c) => {
+        const m = Number(c.max);
+        setMurMax(Number.isFinite(m) && m >= 2 ? Math.min(m, 9) : 9);
+      })
+      .catch(() => {});
+  });
   /** Le même fichier, choisi une seconde fois : même nom, même poids, même date. */
   const memeFichier = (a: File, b: File) =>
     a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
@@ -1908,13 +1927,22 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // relance, comme avant.
     const nouvelles = deja ? liste.filter((f) => !memeFichier(f, deja)) : liste;
     const valables = nouvelles.filter((f) => !verifierFormatPhoto(f));
-    // Une photo à la fois hors du « Mur de photos » : la nouvelle remplace
-    // celle d'ici, et des photos choisies à plusieurs, seule la première est
-    // gardée. Plus de question « faire un mur de photos ? » (03/12,
-    // Alexandra : « enlève cette confirmation ») : le mur se choisit dans les
-    // styles.
-    void encore;
+    /*
+     * 03/12 (Alexandra : « si plusieurs photos, sélectionner automatiquement
+     * mur de photos et passer en mur direct », « faut pas que ça bloque
+     * quelqu'un », « pas trop de clics inutiles ») : plusieurs photos —
+     * choisies d'un coup, ajoutées à celle d'ici, ou encore en route depuis
+     * le téléphone (`encore`) — SONT le style « Mur de photos », sans
+     * question : le montage s'ouvre avec toutes, celle d'ici en tête, et le
+     * relais du téléphone le suit (relaisAPasser). Il dit lui-même lesquelles
+     * il refuse (format, maximum du BO). Une seule : elle remplace celle
+     * d'ici, comme avant.
+     */
     setProposition(null);
+    if ((deja ? 1 : 0) + valables.length + encore >= 2) {
+      props.onMontage?.([...(deja ? [deja] : []), ...nouvelles], relaisAPasser());
+      return;
+    }
     const f = valables[0] ?? nouvelles[0] ?? liste[0];
     if (duTelephone) liste.filter((x) => x !== f).forEach((x) => photoRefusee(x, "max"));
     if (f) void choisirPhoto(f);
@@ -4239,7 +4267,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     disponible={true}
                     occupe={occupe() || !!composer()}
                     photos={photosDeLaFenetre()}
-                    max={1}
+                    // Plusieurs photos depuis le téléphone (03/12) : dès la
+                    // deuxième, le mur de photos (photosChoisies).
+                    max={avecMontage() ? murMax() : 1}
                     ouvrirSeul={!!props.stand}
                     reprise={() => {
                       const r = relaisAReprendre;
