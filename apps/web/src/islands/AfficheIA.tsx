@@ -1817,6 +1817,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    */
   // 03/12 : avec ou sans montage — sans lui, la ligne dit « Changer de photo ».
   const zoneCompacte = () => !!nomPhoto() && !!photoGardee();
+  /**
+   * La zone de dépôt et le bouton fichier : partout sur le site ; au stand,
+   * seulement en développement (03/12, Alexandra : « sur stand ça dégage en
+   * prod (pas en test) ») — en ligne, la tablette n'a que le QR code.
+   */
+  const depotFichiers = () => !props.stand || import.meta.env.DEV;
 
   /**
    * Le relais du téléphone d'une fenêtre à l'autre (01/12, RelaisPhoto.tsx) :
@@ -2080,7 +2086,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       return;
     }
     if (!photoOriginale()) {
-      if (!props.stand) champFichier?.click();
+      if (depotFichiers()) champFichier?.click();
       else {
         setRappelPhoto(true);
         requestAnimationFrame(() => boiteRelais?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
@@ -4142,8 +4148,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
               {/* Au stand, ni zone de dépôt ni bouton fichier (03/12,
                   Alexandra : « enlever la zone "Déposez vos photos ici" pour
                   les stands, c'est juste pour moi en mode test ») : le QR code
-                  seul, ouvert d'emblée (RelaisPhoto, `ouvrirSeul`). */}
-              <Show when={!props.stand}>
+                  seul, ouvert d'emblée (RelaisPhoto, `ouvrirSeul`). En
+                  développement, elle reste, pour les essais (depotFichiers). */}
+              <Show when={depotFichiers()}>
                 <label
                   class={`relative mt-5 flex items-center justify-center border-2 border-dashed text-center transition-colors ${
                     zoneCompacte() ? "gap-2 px-4 py-3" : "flex-col gap-2 px-4 py-6"
@@ -4324,7 +4331,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                       // prend sa place, au lieu de retomber hors de la fenêtre.
                       const avaitLeFocus = document.activeElement === e.currentTarget;
                       reprendreDepart();
-                      if (avaitLeFocus && !props.stand) champFichier?.focus({ preventScroll: true });
+                      if (avaitLeFocus && depotFichiers()) champFichier?.focus({ preventScroll: true });
                     }}
                     class="group -mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center outline-hidden [-webkit-tap-highlight-color:transparent] disabled:cursor-not-allowed"
                   >

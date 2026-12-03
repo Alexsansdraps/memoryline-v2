@@ -905,6 +905,12 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   }
 
   let champFichier: HTMLInputElement | undefined;
+  /**
+   * La zone de dépôt et le bouton fichier : partout sur le site ; au stand,
+   * seulement en développement (03/12, Alexandra : « sur stand ça dégage en
+   * prod (pas en test) ») — en ligne, la tablette n'a que le QR code.
+   */
+  const depotFichiers = () => !props.stand || import.meta.env.DEV;
   function choisirFichiers(rempl: number | null = null) {
     remplacer = rempl;
     champFichier?.click();
@@ -2599,7 +2605,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    */
   function ajouterDansUnCadre() {
     allerA("photos");
-    if (!props.stand) {
+    if (depotFichiers()) {
       choisirFichiers();
       return;
     }
@@ -3289,8 +3295,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       {/* Au stand, ni zone de dépôt ni bouton fichier (03/12,
                           Alexandra : « c'est juste pour moi en mode test ») :
                           le QR code seul, ouvert d'emblée ; « Ajouter une photo »
-                          sur un cadre vide l'amène à l'écran (boiteRelais). */}
-                      <Show when={!props.stand}>
+                          sur un cadre vide l'amène à l'écran (boiteRelais). En
+                          développement, elle reste, pour les essais (depotFichiers). */}
+                      <Show when={depotFichiers()}>
                         <div
                           onDragOver={(e) => {
                             e.preventDefault();
