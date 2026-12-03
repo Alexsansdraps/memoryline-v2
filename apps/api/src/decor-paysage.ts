@@ -23,8 +23,9 @@
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isNotNull } from "drizzle-orm";
 import sharp from "sharp";
-import { sql } from "./db/client.js";
+import { db, schema } from "./db/client.js";
 
 const ASSETS_DIR = resolve(fileURLToPath(import.meta.url), "../../../../data/assets");
 const MURET = "muret_officiel.svg";
@@ -45,12 +46,19 @@ function nomDOrigine(fichier: string): string | null {
 /** Les décors connus, par nom de fichier : le muret d'office, ceux des types d'affiche et des produits. */
 async function nomsDesDecors(): Promise<Set<string>> {
   const noms = new Set<string>([MURET]);
-  const lignes = await sql<{ u: string }[]>`
-    select foreground_url as u from poster_views where coalesce(foreground_url, '') <> ''
-    union
-    select foreground_url as u from products where coalesce(foreground_url, '') <> ''
-  `;
-  for (const l of lignes) noms.add(basename(String(l.u).split("?")[0] ?? ""));
+  // Par le schéma, pas en SQL écrit à la main : les tables s'appellent
+  // « poster_view » et « product », au singulier.
+  const [vues, produits] = await Promise.all([
+    db
+      .select({ u: schema.posterViews.foregroundUrl })
+      .from(schema.posterViews)
+      .where(isNotNull(schema.posterViews.foregroundUrl)),
+    db
+      .select({ u: schema.products.foregroundUrl })
+      .from(schema.products)
+      .where(isNotNull(schema.products.foregroundUrl)),
+  ]);
+  for (const l of [...vues, ...produits]) if (l.u) noms.add(basename(l.u.split("?")[0] ?? ""));
   return noms;
 }
 

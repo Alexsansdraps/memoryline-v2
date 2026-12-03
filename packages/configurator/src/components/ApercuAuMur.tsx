@@ -393,7 +393,15 @@ export function ApercuAuMur(props: {
     const p = piece();
     if (!p) return "";
     return m()
-      .murEchelle.replace("{affiche}", `${props.format} · ${dimensionsFormat(props.format, m().locale)}`)
+      .murEchelle.replace(
+        "{affiche}",
+        // 03/12 : couchée, la largeur d'abord (« 29,7 × 21 cm »).
+        `${props.format} · ${
+          props.orientation === "paysage"
+            ? dimensionsFormat(props.format, m().locale).replace(/^(.+?) × (.+?) cm$/, "$2 × $1 cm")
+            : dimensionsFormat(props.format, m().locale)
+        }`,
+      )
       .replace("{meuble}", String(p.meuble));
   };
 
