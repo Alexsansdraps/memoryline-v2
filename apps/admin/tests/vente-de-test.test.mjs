@@ -32,22 +32,24 @@ test("une commande du site annulée et étiquetée n'est pas une vente de test",
 
 test("le compte rendu accorde ses mots, sans « (s) »", () => {
   const une = compteRenduMiseEnTest({ count: 1, ecartees: [] });
-  assert.match(une, /^1 vente mise en test : elle ne compte plus/);
+  assert.match(une, /^1 vente annulée : elle ne compte plus/);
   assert.match(une, /Aucun courriel n'est parti\.$/);
   const deux = compteRenduMiseEnTest({ count: 2 });
-  assert.match(deux, /^2 ventes mises en test : elles ne comptent plus dans vos chiffres et se rangent dans l'onglet « Test »/);
-  assert.equal(compteRenduMiseEnTest({ count: 0, ecartees: null }), "Aucune vente n'a été mise en test.");
+  assert.match(deux, /^2 ventes annulées : elles ne comptent plus dans vos chiffres et se rangent dans l'onglet « Annulées »/);
+  // Plus d'onglet « Test » depuis le 03/12 : le message ne doit plus y envoyer.
+  for (const phrase of [une, deux]) assert.doesNotMatch(phrase, /« Test »/);
+  assert.equal(compteRenduMiseEnTest({ count: 0, ecartees: null }), "Aucune vente n'a été annulée.");
   for (const phrase of [une, deux]) assert.doesNotMatch(phrase, /\(s\)/);
 });
 
 test("les commandes écartées sont comptées, avec leur raison", () => {
   const site = "La commande WEB-0015 vient du site : seules les ventes du stand se mettent en test.";
   const r = compteRenduMiseEnTest({ count: 2, ecartees: [{ raison: site }] });
-  assert.match(r, /^2 ventes mises en test/);
+  assert.match(r, /^2 ventes annulées/);
   assert.ok(r.endsWith(`1 commande laissée telle quelle : ${site}`));
   // Rien de passé : on le dit, puis pourquoi.
   const rien = compteRenduMiseEnTest({ count: 0, ecartees: [{ raison: site }, { raison: "Autre raison." }] });
-  assert.equal(rien, `Aucune vente n'a été mise en test. 2 commandes laissées telles quelles : ${site} Autre raison.`);
+  assert.equal(rien, `Aucune vente n'a été annulée. 2 commandes laissées telles quelles : ${site} Autre raison.`);
   // La même raison deux fois ne se lit qu'une fois, mais les deux comptent.
   const double = compteRenduMiseEnTest({ count: 0, ecartees: [{ raison: "Pareil." }, { raison: "Pareil." }] });
   assert.ok(double.endsWith("2 commandes laissées telles quelles : Pareil."));

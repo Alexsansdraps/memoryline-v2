@@ -6,9 +6,11 @@
  *
  * Une vente de test est une vente DU STAND, ANNULÉE, qui porte l'étiquette
  * « test », la casse ignorée : la même règle que l'API
- * (apps/api/src/ventes-de-test.ts, `estVenteDeTest`), qui range ces ventes
- * dans l'onglet « Test » de Ventes stand et les sort de « Toutes » et
- * d'« Annulées ». Le back-office n'importe rien de l'API : la règle tient en
+ * (apps/api/src/ventes-de-test.ts, `estVenteDeTest`). Ces ventes sortent de
+ * « Toutes » et se rangent dans « Annulées » de Ventes stand (03/12 : plus
+ * d'onglet « Test » ; le message d'après « Annuler ces ventes » parlait
+ * encore de « Test », et Margaux les a crues disparues). Le back-office
+ * n'importe rien de l'API : la règle tient en
  * une ligne, recopiée ici pour la phrase du bloc Statut de la fiche.
  *
  * Le canal compte (relecture du 20/11) : une commande du SITE annulée et
@@ -42,10 +44,10 @@ export function compteRenduMiseEnTest(r: {
   const n = r.count;
   const passees =
     n <= 0
-      ? "Aucune vente n'a été mise en test."
+      ? "Aucune vente n'a été annulée."
       : n === 1
-        ? "1 vente mise en test : elle ne compte plus dans vos chiffres et se range dans l'onglet « Test », d'où vous pourrez la supprimer. Aucun courriel n'est parti."
-        : `${n} ventes mises en test : elles ne comptent plus dans vos chiffres et se rangent dans l'onglet « Test », d'où vous pourrez les supprimer. Aucun courriel n'est parti.`;
+        ? "1 vente annulée : elle ne compte plus dans vos chiffres et se range dans l'onglet « Annulées », d'où vous pourrez la supprimer. Aucun courriel n'est parti."
+        : `${n} ventes annulées : elles ne comptent plus dans vos chiffres et se rangent dans l'onglet « Annulées », d'où vous pourrez les supprimer. Aucun courriel n'est parti.`;
   const ecartees = r.ecartees ?? [];
   if (!ecartees.length) return passees;
   // Deux ventes refusées pour la même raison ne la font pas lire deux fois.

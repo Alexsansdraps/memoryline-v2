@@ -150,9 +150,9 @@ export interface MurDePhotosProps {
 /*
  * 03/12 (Alexandra : « simplifier à mort, les gens se perdent ») : 1. Photos
  * (le modèle suit tout seul ; le sens, le modèle et le bloc réglable dans
- * « Plus d'options », replié) et « Créer mon affiche » ; 2. Votre affiche
- * (l'attente, le résultat, « Une autre version », « Continuer », le volet
- * « Ajouter un texte ») ; 3. Format et panier — les étapes de l'affiche
+ * « Plus d'options », replié ; dessous, « Ajouter du texte (facultatif) »,
+ * replié aussi) et « Créer mon affiche » ; 2. Votre affiche (l'attente, le
+ * résultat, « Une autre version », « Continuer ») ; 3. Format et panier — les étapes de l'affiche
  * photo (AfficheIA.tsx). Les deux dernières attendent l'affiche créée.
  */
 type Onglet = "photos" | "affiche" | "format";
@@ -609,10 +609,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /**
    * La bande seule : la géométrie ne se refait pas à chaque lettre tapée.
    *
-   * 03/12 : le texte se pose APRÈS la création (« Ajouter un texte », étape
-   * « Votre affiche »). Tant que le montage est celui de l'affiche créée, sa
-   * bande reste celle d'alors : taper une ligne ne défait pas l'affiche (ni
-   * ne coûte un essai) ; les lignes se posent sur elle, et se glissent.
+   * 03/12 : le texte se tape à l'étape 1, AVANT la création (« Ajouter un
+   * texte (facultatif) », replié par défaut) : sa bande part avec la plaque.
+   * Une fois l'affiche créée, tant que le montage est le sien, sa bande reste
+   * celle d'alors : retoucher une ligne ne défait pas l'affiche (ni ne coûte
+   * un essai) ; les lignes se posent sur elle, et se glissent.
    */
   const bandeLignes = createMemo(() => {
     const s = stylise();
@@ -3234,7 +3235,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                     {/* 1. Les photos (03/12) : de quoi les ajouter, le relais du
                         téléphone, le compte ; le modèle suit tout seul, et le
                         sens, le modèle et le bloc réglable sont dans « Plus
-                        d'options », replié ; en bas, « Créer mon affiche ».
+                        d'options », replié ; dessous, « Ajouter du texte
+                        (facultatif) », replié aussi ; en bas, « Créer mon affiche ».
                         Tout le reste se fait sur l'aperçu, sur la photo choisie. */}
                     <div id={idEtape("photos")} hidden={volet() !== "photos"}>
                       {/* Au stand, ni zone de dépôt ni bouton fichier (03/12,
@@ -3386,6 +3388,134 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         </div>
                       </details>
 
+                      {/* Le texte À L'ÉTAPE 1, avant la création (03/12, Alexandra :
+                          « le texte doit être avant la génération de l'affiche, donc
+                          sur la partie 1 », « après plus d'options et avant créer
+                          mon affiche », « mets facultatif pour le texte ») :
+                          FERMÉ par défaut (« par défaut fermer stp »). Celui de l'affiche
+                          photo, à l'identique — trois lignes, leurs polices et
+                          tailles, la première en capitales, la couleur. Tapé avant
+                          la création, il réserve sa bande (bandeLignes) : le bloc
+                          de photos lui laisse la place, et l'IA reçoit la plaque
+                          telle qu'elle sera. */}
+                      <details class="group mt-4 border border-ink/15" data-volet="texte">
+                        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                          {tr("ia.ajouter_texte")}
+                          <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
+                            +
+                          </span>
+                        </summary>
+                        <div class="border-t border-ink/10 px-4 pb-4">
+                          <div class="mt-5 space-y-3">
+                            <Index each={lignes()}>
+                              {(ligne, rang) => (
+                                <label class="block text-sm">
+                                  <span class="font-medium">{tr(CLES_LIGNES[rang]!.champ)}</span>
+                                  {/* Entrée coupe la ligne, trois morceaux au plus. */}
+                                  <span class="relative mt-1 block">
+                                  <textarea
+                                    rows={Math.min(MORCEAUX_PAR_LIGNE, ligne().value.split("\n").length)}
+                                    value={ligne().value}
+                                    maxLength={60}
+                                    placeholder={tr(CLES_LIGNES[rang]!.exemple)}
+                                    onInput={(e) => saisirLigne(rang, e.currentTarget)}
+                                    aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `${uid}-emoji-${rang}` : undefined}
+                                    class="w-full resize-none border border-ink/20 bg-paper py-2 pl-3 pr-9 text-sm leading-snug focus:border-ink focus:outline-none"
+                                    data-mur-ligne={rang}
+                                  />
+                                  {/* 02/12 : la petite croix qui vide le champ d'un coup. */}
+                                  <Show when={ligne().value !== ""}>
+                                    <button
+                                      type="button"
+                                      aria-label={tr("texte.vider")}
+                                      title={tr("texte.vider")}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        modifierLigne(rang, { value: "" });
+                                      }}
+                                      class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center text-base leading-none text-ink/50 hover:text-ink"
+                                    >
+                                      ✕
+                                    </button>
+                                  </Show>
+                                  </span>
+                                  {/* L'emoji que le papier n'aura pas, dit sous la ligne :
+                                      toujours là, vide le plus souvent, pour qu'un lecteur
+                                      d'écran annonce la phrase quand elle arrive. */}
+                                  <span aria-live="polite" class="block">
+                                    <Show when={emojisNonImprimes(ligne().value).length > 0}>
+                                      <span id={`${uid}-emoji-${rang}`} class="mt-1.5 block text-[13px] leading-snug" style={{ color: "#92400e" }}>
+                                        {tr(
+                                          emojisNonImprimes(ligne().value).length > 1 ? "cfg.emojis_non_imprimes" : "cfg.emoji_non_imprime",
+                                        ).replace("{emojis}", emojisNonImprimes(ligne().value).join(" "))}
+                                      </span>
+                                    </Show>
+                                  </span>
+                                  {/* Écarts de 10 px : la coche du choix fait (`ml-choix`)
+                                      déborde de son coin d'autant. */}
+                                  <div class="mt-2.5 flex flex-wrap gap-2.5">
+                                    <For each={policesDeLaLigne(rang)}>
+                                      {(p) => (
+                                        <button
+                                          type="button"
+                                          aria-pressed={ligne().font === p.id}
+                                          title={nomTraduit(CLES_POLICES, p)}
+                                          onClick={() => modifierLigne(rang, { font: p.id })}
+                                          class="ml-choix border border-ink/20 px-3 py-1.5 text-lg leading-snug hover:border-ink/45"
+                                          style={{ "font-family": familleCss(p) }}
+                                        >
+                                          {nomTraduit(CLES_POLICES, p)}
+                                        </button>
+                                      )}
+                                    </For>
+                                  </div>
+                                  {/* Trois « A » de tailles croissantes ; moyen = la taille d'avant. */}
+                                  <div role="group" aria-label={tr("cfg.taille_ligne")} class="mt-2.5 flex items-end gap-2.5">
+                                    <For each={TAILLES_LIGNE}>
+                                      {(t) => (
+                                        <button
+                                          type="button"
+                                          aria-pressed={(ligne().taille ?? "m") === t.id}
+                                          aria-label={tr(t.cle)}
+                                          title={tr(t.cle)}
+                                          onClick={() => modifierLigne(rang, { taille: t.id })}
+                                          class="ml-choix min-w-[2.25rem] border border-ink/20 px-2 py-1 leading-none hover:border-ink/45"
+                                          style={{ "font-size": `${t.px}px` }}
+                                        >
+                                          A
+                                        </button>
+                                      )}
+                                    </For>
+                                  </div>
+                                </label>
+                              )}
+                            </Index>
+
+                            <div>
+                              <p class="text-sm font-medium">{tr("cfg.couleur_texte")}</p>
+                              <div class="mt-2.5 flex gap-3">
+                                <For each={COULEURS_TEXTE_AFFICHE}>
+                                  {(c) => (
+                                    <button
+                                      type="button"
+                                      aria-pressed={couleur() === c.hex}
+                                      aria-label={nomTraduit(CLES_COULEURS, c)}
+                                      title={nomTraduit(CLES_COULEURS, c)}
+                                      onClick={() => {
+                                        couleurChoisie = true;
+                                        setCouleur(c.hex);
+                                      }}
+                                      class="ml-choix h-9 w-9 border border-ink/30 hover:border-ink/60"
+                                      style={{ background: c.hex }}
+                                    />
+                                  )}
+                                </For>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </details>
+
                       <Show when={etatDuMur()}>
                         <p class="mt-5 text-sm text-ink-soft">{etatDuMur()}</p>
                       </Show>
@@ -3423,9 +3553,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                     </div>
 
                     {/* 2. Votre affiche (03/12) : l'attente, puis « Une autre
-                        version » et « Continuer », et le volet FERMÉ « Ajouter
-                        un texte » (le mur n'a pas de personnages). Le texte se
-                        pose sur l'affiche créée sans la défaire (bandeLignes). */}
+                        version » et « Continuer ». Le texte est à l'étape 1,
+                        avant la création ; le mur n'a pas de personnages. */}
                     <div id={idEtape("affiche")} hidden={volet() !== "affiche"}>
                       <Show when={compose() || enCreation()}>
                         <div class="mt-6 flex items-start gap-3" role="status" data-mur-attente>
@@ -3441,8 +3570,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           {echecFinal()}
                         </p>
                       </Show>
-                      {/* Caché, pas démonté, pendant une autre version : le volet
-                          reste ouvert comme on l'a laissé. */}
+                      {/* Caché pendant une autre version. */}
                       <div hidden={!styliseValable() || compose() || enCreation()}>
                         <div class="mt-5 flex flex-wrap items-center gap-3">
                           <button
@@ -3464,128 +3592,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                             <span aria-hidden="true">→</span>
                           </button>
                         </div>
-                        {/* Le texte (02/12) : celui de l'affiche photo, à
-                            l'identique — trois lignes, leurs polices et
-                            tailles, la première en capitales, la couleur. Plus
-                            de phrase « on peut bouger les textes » (03/12) :
-                            l'animation de la première fois le montre. */}
-                        <details class="group mt-4 border border-ink/15" data-volet="texte">
-                          <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                            {tr("ia.ajouter_texte")}
-                            <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
-                              +
-                            </span>
-                          </summary>
-                          <div class="border-t border-ink/10 px-4 pb-4">
-                            <div class="mt-5 space-y-3">
-                              <Index each={lignes()}>
-                                {(ligne, rang) => (
-                                  <label class="block text-sm">
-                                    <span class="font-medium">{tr(CLES_LIGNES[rang]!.champ)}</span>
-                                    {/* Entrée coupe la ligne, trois morceaux au plus. */}
-                                    <span class="relative mt-1 block">
-                                    <textarea
-                                      rows={Math.min(MORCEAUX_PAR_LIGNE, ligne().value.split("\n").length)}
-                                      value={ligne().value}
-                                      maxLength={60}
-                                      placeholder={tr(CLES_LIGNES[rang]!.exemple)}
-                                      onInput={(e) => saisirLigne(rang, e.currentTarget)}
-                                      aria-describedby={emojisNonImprimes(ligne().value).length > 0 ? `${uid}-emoji-${rang}` : undefined}
-                                      class="w-full resize-none border border-ink/20 bg-paper py-2 pl-3 pr-9 text-sm leading-snug focus:border-ink focus:outline-none"
-                                      data-mur-ligne={rang}
-                                    />
-                                    {/* 02/12 : la petite croix qui vide le champ d'un coup. */}
-                                    <Show when={ligne().value !== ""}>
-                                      <button
-                                        type="button"
-                                        aria-label={tr("texte.vider")}
-                                        title={tr("texte.vider")}
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          modifierLigne(rang, { value: "" });
-                                        }}
-                                        class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center text-base leading-none text-ink/50 hover:text-ink"
-                                      >
-                                        ✕
-                                      </button>
-                                    </Show>
-                                    </span>
-                                    {/* L'emoji que le papier n'aura pas, dit sous la ligne :
-                                        toujours là, vide le plus souvent, pour qu'un lecteur
-                                        d'écran annonce la phrase quand elle arrive. */}
-                                    <span aria-live="polite" class="block">
-                                      <Show when={emojisNonImprimes(ligne().value).length > 0}>
-                                        <span id={`${uid}-emoji-${rang}`} class="mt-1.5 block text-[13px] leading-snug" style={{ color: "#92400e" }}>
-                                          {tr(
-                                            emojisNonImprimes(ligne().value).length > 1 ? "cfg.emojis_non_imprimes" : "cfg.emoji_non_imprime",
-                                          ).replace("{emojis}", emojisNonImprimes(ligne().value).join(" "))}
-                                        </span>
-                                      </Show>
-                                    </span>
-                                    {/* Écarts de 10 px : la coche du choix fait (`ml-choix`)
-                                        déborde de son coin d'autant. */}
-                                    <div class="mt-2.5 flex flex-wrap gap-2.5">
-                                      <For each={policesDeLaLigne(rang)}>
-                                        {(p) => (
-                                          <button
-                                            type="button"
-                                            aria-pressed={ligne().font === p.id}
-                                            title={nomTraduit(CLES_POLICES, p)}
-                                            onClick={() => modifierLigne(rang, { font: p.id })}
-                                            class="ml-choix border border-ink/20 px-3 py-1.5 text-lg leading-snug hover:border-ink/45"
-                                            style={{ "font-family": familleCss(p) }}
-                                          >
-                                            {nomTraduit(CLES_POLICES, p)}
-                                          </button>
-                                        )}
-                                      </For>
-                                    </div>
-                                    {/* Trois « A » de tailles croissantes ; moyen = la taille d'avant. */}
-                                    <div role="group" aria-label={tr("cfg.taille_ligne")} class="mt-2.5 flex items-end gap-2.5">
-                                      <For each={TAILLES_LIGNE}>
-                                        {(t) => (
-                                          <button
-                                            type="button"
-                                            aria-pressed={(ligne().taille ?? "m") === t.id}
-                                            aria-label={tr(t.cle)}
-                                            title={tr(t.cle)}
-                                            onClick={() => modifierLigne(rang, { taille: t.id })}
-                                            class="ml-choix min-w-[2.25rem] border border-ink/20 px-2 py-1 leading-none hover:border-ink/45"
-                                            style={{ "font-size": `${t.px}px` }}
-                                          >
-                                            A
-                                          </button>
-                                        )}
-                                      </For>
-                                    </div>
-                                  </label>
-                                )}
-                              </Index>
-
-                              <div>
-                                <p class="text-sm font-medium">{tr("cfg.couleur_texte")}</p>
-                                <div class="mt-2.5 flex gap-3">
-                                  <For each={COULEURS_TEXTE_AFFICHE}>
-                                    {(c) => (
-                                      <button
-                                        type="button"
-                                        aria-pressed={couleur() === c.hex}
-                                        aria-label={nomTraduit(CLES_COULEURS, c)}
-                                        title={nomTraduit(CLES_COULEURS, c)}
-                                        onClick={() => {
-                                          couleurChoisie = true;
-                                          setCouleur(c.hex);
-                                        }}
-                                        class="ml-choix h-9 w-9 border border-ink/30 hover:border-ink/60"
-                                        style={{ background: c.hex }}
-                                      />
-                                    )}
-                                  </For>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </details>
                       </div>
                     </div>
 

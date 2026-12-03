@@ -180,7 +180,12 @@ const params = Astro.url.searchParams;
 const supprimee = params.get("supprimee");
 if (!flash && supprimee)
   flash = `Commande ${supprimee} supprimée définitivement, avec ses lignes et son journal.`;
-const ongletActif = params.get("onglet") ?? "toutes";
+// L'ancien onglet « Test » (retiré le 03/12) : une page restée ouverte ou un
+// favori sur « Test » retombaient sur « Toutes », qui cache ces ventes, et
+// Margaux les a crues disparues. Ils mènent désormais à « Annulées ».
+const ongletDemande = params.get("onglet");
+const ongletActif =
+  ongletDemande === "test" && channel === "salon" ? "annulees" : (ongletDemande ?? "toutes");
 const onglet = ONGLETS.find((o) => o.cle === ongletActif) ?? ONGLETS[0]!;
 
 // La période choisie au-dessus, dans les chiffres (« Aujourd'hui », 7, 30,

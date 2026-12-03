@@ -197,6 +197,14 @@ export default function RecadragePhoto(props: {
   /** Donné une fois : découpe la partie montrée dans le cadre (null : pas d'image). */
   relier?: (decouper: () => Promise<File | null>) => void;
   /**
+   * L'aperçu de l'affiche photo suit le cadre EN DIRECT (03/12, Alexandra :
+   * « ça se met pas à jour à gauche si je déplace l'image à droite », « avec
+   * la main ») : la partie montrée, en fractions de la photo tournée, à
+   * chaque geste — main, pincement, molette, zoom, quart de tour ; null tant
+   * que l'image n'est pas décodée, et quand le cadre se ferme.
+   */
+  onCadrageVu?: (c: CadrageRendu | null) => void;
+  /**
    * Refermer sans rien changer (30/11) : seulement quand le cadre a été rouvert
    * par « Recadrer la photo » sur une photo déjà envoyée. Un clic de trop ne
    * doit pas obliger à renvoyer la photo, ni retirer l'affiche montrée.
@@ -589,6 +597,17 @@ export default function RecadragePhoto(props: {
     const y0 = Math.min(d.h - hc, Math.max(0, yc - hc / 2));
     return { d, r, x0, y0, lc, hc };
   }
+
+  // La partie montrée, dite à chaque geste (onCadrageVu) : la même que la
+  // découpe (partieGardee), en fractions comme pour le mur.
+  createEffect(() => {
+    if (!props.onCadrageVu) return;
+    const g = partieGardee();
+    props.onCadrageVu(
+      g ? { x: g.x0 / g.d.l, y: g.y0 / g.d.h, l: g.lc / g.d.l, h: g.hc / g.d.h, tour: tour() } : null,
+    );
+  });
+  onCleanup(() => props.onCadrageVu?.(null));
 
   /**
    * La partie montrée dans le cadre, en JPEG (03/12, `relier`) : null tant que

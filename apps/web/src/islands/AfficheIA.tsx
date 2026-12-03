@@ -88,7 +88,7 @@ import {
 } from "../lib/ia.ts";
 import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.tsx";
 import { lireCatalogueMur } from "../lib/mur-photos.ts";
-import RecadragePhoto, { recadrerAuCentre } from "./RecadragePhoto.tsx";
+import RecadragePhoto, { recadrerAuCentre, type CadrageRendu } from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
   boitesLues,
@@ -859,6 +859,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   const cleActuelle = () => `${numeroPhoto}|${orientation()}|${modeCadrage()}`;
   /** Le découpage du cadre ouvert par « Ajuster » (RecadragePhoto, `relier`). */
   let decouperAjustement: (() => Promise<File | null>) | undefined;
+  /**
+   * Ce que montre le cadre ouvert par « Ajuster », en direct (RecadragePhoto,
+   * `onCadrageVu`, 03/12, Alexandra : « ça se met pas à jour à gauche si je
+   * déplace l'image à droite ») : l'aperçu de gauche le suit (photoCadree).
+   */
+  const [cadrageVu, setCadrageVu] = createSignal<CadrageRendu | null>(null);
   /** Au stand, « Créer mon affiche » touché sans photo : on montre le QR code. */
   const [rappelPhoto, setRappelPhoto] = createSignal(false);
 
@@ -3514,7 +3520,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    */
 
   /**
-   * Un volet fermé par défaut (03/12) : « Ajouter un texte », « Ajouter des
+   * Un volet fermé par défaut (03/12) : « Ajouter du texte », « Ajouter des
    * personnages », « Plus d'options ». Un vrai <details> : il s'ouvre au
    * clavier comme au doigt, et ce qu'il contient reste monté.
    */
@@ -3529,6 +3535,58 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       <div class="border-t border-ink/10 px-4 pb-4">{contenu()}</div>
     </details>
   );
+
+  /**
+   * La photo telle que le cadre d'« Ajuster » la montre (03/12) : la partie
+   * gardée remplit l'aperçu, quart de tour compris. La photo tournée est
+   * posée à sa taille et à sa place, en pourcentages de l'aperçu ; dedans,
+   * l'image d'origine tourne autour de son centre. Mêmes fractions que la
+   * découpe (RecadragePhoto, partieGardee) : ce qu'on voit est ce qui part.
+   */
+  const photoCadree = (c: () => CadrageRendu) => {
+    /** Largeur / hauteur de la photo TOURNÉE à l'écran (le cadre a celles de l'affiche). */
+    const largeurSurHauteur = () =>
+      ((sensAffiche() === "paysage" ? Math.SQRT2 : 1 / Math.SQRT2) * c().h) / c().l;
+    const styleImage = (): JSX.CSSProperties => {
+      const tour = c().tour;
+      if (tour % 2 === 0)
+        return {
+          position: "absolute",
+          inset: "0",
+          width: "100%",
+          height: "100%",
+          "max-width": "none",
+          ...(tour === 2 ? { transform: "rotate(180deg)" } : {}),
+        };
+      // Un quart de tour : l'image d'origine a la hauteur de la photo tournée
+      // pour largeur, et sa largeur pour hauteur.
+      const r = largeurSurHauteur();
+      return {
+        position: "absolute",
+        left: "50%",
+        top: "50%",
+        width: `${100 / r}%`,
+        height: `${100 * r}%`,
+        "max-width": "none",
+        transform: `translate(-50%, -50%) rotate(${tour * 90}deg)`,
+      };
+    };
+    return (
+      <div class="absolute inset-0 overflow-hidden opacity-40" data-photo-cadree>
+        <div
+          style={{
+            position: "absolute",
+            left: `${(-c().x / c().l) * 100}%`,
+            top: `${(-c().y / c().h) * 100}%`,
+            width: `${100 / c().l}%`,
+            height: `${100 / c().h}%`,
+          }}
+        >
+          <img src={photoLocale()!} alt="" draggable={false} style={styleImage()} />
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -3681,12 +3739,24 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   }
                 >
                   {/* La photo du client, en attendant l'affiche : il voit tout
-                      de suite que c'est bien la bonne qui part. */}
-                  <img
-                    src={photoLocale()!}
-                    alt=""
-                    class="absolute inset-0 h-full w-full object-cover opacity-40"
-                  />
+                      de suite que c'est bien la bonne qui part. Telle qu'elle
+                      partira (03/12) : la partie que montre le cadre ouvert
+                      par « Ajuster », en direct ; sinon le centre, aux
+                      proportions de l'affiche ; entière si on l'a demandé. */}
+                  <Show
+                    when={aRecadrer() && cadrageVu()}
+                    fallback={
+                      <img
+                        src={photoLocale()!}
+                        alt=""
+                        class={`absolute inset-0 h-full w-full opacity-40 ${
+                          modeCadrage() === "entiere" ? "object-contain" : "object-cover"
+                        }`}
+                      />
+                    }
+                  >
+                    {(c) => photoCadree(c)}
+                  </Show>
                 </Show>
               }
             >
@@ -4367,6 +4437,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     langue={props.langue}
                     sansValider
                     relier={(decouper) => (decouperAjustement = decouper)}
+                    onCadrageVu={(c) => {
+                      if (aRecadrer() === f || !c) setCadrageVu(c);
+                    }}
                     onValider={(_fichier, entiere) => {
                       if (aRecadrer() !== f) return;
                       setModeCadrage(entiere ? "entiere" : "auto");
@@ -4461,6 +4534,14 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 />
               </label>
 
+              {/* Le texte À L'ÉTAPE 1, avant la création (03/12, Alexandra :
+                  « le texte doit être avant la génération de l'affiche, donc
+                  sur la partie 1 », « avant créer mon affiche », « mets
+                  facultatif pour le texte ») : juste au-dessus du bouton,
+                  FERMÉ par défaut (« par défaut fermer stp »). Il se pose sur
+                  l'aperçu dès la première lettre, et se glisse comme avant. */}
+              {voletFerme(tr("ia.ajouter_texte"), blocTextes, "texte")}
+
               <Show when={messageEchec() && ongletEchec() === "source"}>
                 <p
                   ref={messagePhoto}
@@ -4491,8 +4572,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
 
           {/* 2. Votre affiche (03/12) : l'attente, puis le résultat, deux
               boutons — « Une autre version » (avec les essais qui restent,
-              sur le site) et « Continuer » —, et sous eux les volets FERMÉS
-              « Ajouter un texte » et « Ajouter des personnages ». Rien de
+              sur le site) et « Continuer » —, et sous eux le volet FERMÉ
+              « Ajouter des personnages » (le texte est à l'étape 1). Rien de
               tout cela avant que l'affiche existe : la pastille est grisée. */}
           <Show when={!modeCiel()}>
             <div id={idEtape("affiche")} hidden={volet() !== "affiche"}>
@@ -4538,8 +4619,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   </button>
                 </div>
                 <div class="mt-4">
-                  {/* Le texte ouvert d'office (03/12, Alexandra : « où est le texte ? », « ça doit rester intuitif ») : c'est la personnalisation attendue. */}
-                  {voletFerme(tr("ia.ajouter_texte"), blocTextes, "texte", true)}
+                  {/* Le texte est passé à l'étape 1, avant la création (03/12) : ici, les personnages seuls. */}
                   {voletFerme(tr("ia.ajouter_personnages"), blocPersonnages, "personnages")}
                 </div>
               </div>
