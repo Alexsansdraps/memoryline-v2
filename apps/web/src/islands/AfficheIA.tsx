@@ -1902,13 +1902,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // relance, comme avant.
     const nouvelles = deja ? liste.filter((f) => !memeFichier(f, deja)) : liste;
     const valables = nouvelles.filter((f) => !verifierFormatPhoto(f));
-    // Du téléphone relié, une photo à la fois hors du mur (02/12, `max` à 1) :
-    // elle remplace celle d'ici, comme avant le montage. Du disque, plusieurs
-    // en tout : la question.
-    if (!duTelephone && (deja ? 1 : 0) + valables.length + encore > 1) {
-      setProposition(deja ? [deja, ...nouvelles] : nouvelles);
-      return;
-    }
+    // Une photo à la fois hors du « Mur de photos » : la nouvelle remplace
+    // celle d'ici, et des photos choisies à plusieurs, seule la première est
+    // gardée. Plus de question « faire un mur de photos ? » (03/12,
+    // Alexandra : « enlève cette confirmation ») : le mur se choisit dans les
+    // styles.
+    void encore;
     setProposition(null);
     const f = valables[0] ?? nouvelles[0] ?? liste[0];
     if (duTelephone) liste.filter((x) => x !== f).forEach((x) => photoRefusee(x, "max"));
@@ -4362,33 +4361,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 )}
               </Show>
 
-              {/* Plusieurs photos choisies d'un coup, ou une de plus (02/12) :
-                  la question, juste sous la photo. */}
-              <Show when={proposition()}>
-                <div
-                  role="status"
-                  class="mt-3 border border-ink/15 bg-paper-deep px-4 py-3 text-sm"
-                  data-proposition-mur
-                >
-                  <p class="font-medium">{tr("ia.plusieurs_photos")}</p>
-                  <div class="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => repondreAuMur(true)}
-                      class="rounded-full bg-ink px-5 py-2 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
-                    >
-                      {tr("ia.plusieurs_oui")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => repondreAuMur(false)}
-                      class="rounded-full border border-ink px-5 py-2 text-sm font-medium transition-colors hover:bg-ink hover:text-paper"
-                    >
-                      {tr("ia.plusieurs_non")}
-                    </button>
-                  </div>
-                </div>
-              </Show>
 
               {/* Les styles, en vignettes, « Mur de photos » en 2e (02/12).
                   Une carte par style — sa première image, son nom —, assez
