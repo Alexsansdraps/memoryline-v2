@@ -269,9 +269,9 @@ export const ui = {
     "mur.zone.aide":
       "Glissez les bords du bloc de photos pour régler le blanc autour, ou sa poignée pour le déplacer ; à deux doigts, pincez-le.",
     "mur.zone.deplacer": "Déplacer le bloc de photos (flèches ; Maj + flèches pour l'agrandir)",
-    "mur.zone.remettre": "Remettre comme au départ",
+    "mur.zone.remettre": "Réinitialiser",
 
-    "mur.zone.indice": "Glissez les bords pour ajuster le blanc",
+    "mur.zone.indice": "Glissez les bords pour redimensionner le bloc",
     "mur.photos.geste":
       "Photo choisie : glissez-la dans son cadre pour la recadrer, ou dans un autre cadre pour l'y déplacer. Molette ou pincement pour zoomer.",
     // Tout ce que sait faire la photo choisie, au clavier compris (01/12) : lu par les lecteurs d'écran.
@@ -326,7 +326,7 @@ export const ui = {
     "ia.depot_ou": "ou glissez-la ici",
     "ia.choisir_photo_dabord": "Choisissez d'abord votre photo.",
     "ia.ajuster": "Ajuster",
-    "ia.plus_options": "Plus d'options",
+    "ia.plus_options": "Plus d'options : sens, modèle, taille du bloc de photos",
     "ia.attente_titre": "Votre affiche est en cours de création",
     "ia.autre_version": "Une autre version",
     "ia.essais_restants": "{n} essais restants",
@@ -1481,9 +1481,9 @@ export const ui = {
     "mur.zone.aide":
       "Drag the edges or corners of the photo block to adjust the white space around it, or its handle to move it; with two fingers, pinch it.",
     "mur.zone.deplacer": "Move the photo block (arrow keys; Shift + arrows to resize it)",
-    "mur.zone.remettre": "Reset to the original layout",
+    "mur.zone.remettre": "Reset",
 
-    "mur.zone.indice": "Drag the edges to adjust the white space",
+    "mur.zone.indice": "Drag the edges to resize the block",
     "mur.photos.geste":
       "Selected photo: drag it within its frame to adjust the crop, or into another frame to move it there. Scroll or pinch to zoom.",
     "mur.case.gestes":
@@ -1525,7 +1525,7 @@ export const ui = {
     "ia.depot_ou": "or drop it here",
     "ia.choisir_photo_dabord": "First choose your photo.",
     "ia.ajuster": "Adjust",
-    "ia.plus_options": "More options",
+    "ia.plus_options": "More options: orientation, layout, size of the photo block",
     "ia.attente_titre": "Your poster is being created",
     "ia.autre_version": "Another version",
     "ia.essais_restants": "{n} tries left",
@@ -2593,9 +2593,9 @@ export const ui = {
     "mur.zone.aide":
       "Ziehen Sie die Ränder oder Ecken des Fotoblocks, um den weißen Rand anzupassen, oder seinen Griff, um ihn zu verschieben; mit zwei Fingern können Sie ihn zusammenziehen oder aufziehen.",
     "mur.zone.deplacer": "Fotoblock verschieben (Pfeiltasten; Umschalt + Pfeiltasten zum Vergrößern)",
-    "mur.zone.remettre": "Wie am Anfang wiederherstellen",
+    "mur.zone.remettre": "Zurücksetzen",
 
-    "mur.zone.indice": "Ziehen Sie die Kanten, um den Rand anzupassen",
+    "mur.zone.indice": "Ziehen Sie die Kanten, um die Größe des Blocks anzupassen",
     "mur.photos.geste":
       "Ausgewähltes Foto: Ziehen Sie es innerhalb seines Rahmens, um den Ausschnitt zu ändern, oder in einen anderen Rahmen, um es dorthin zu verschieben. Mausrad oder Zwei-Finger-Geste zum Zoomen.",
     "mur.case.gestes":
@@ -2638,7 +2638,7 @@ export const ui = {
     "ia.depot_ou": "oder hierher ziehen",
     "ia.choisir_photo_dabord": "Wählen Sie zuerst Ihr Foto.",
     "ia.ajuster": "Anpassen",
-    "ia.plus_options": "Weitere Optionen",
+    "ia.plus_options": "Weitere Optionen: Ausrichtung, Vorlage, Größe des Fotoblocks",
     "ia.attente_titre": "Ihr Poster wird erstellt",
     "ia.autre_version": "Eine andere Version",
     "ia.essais_restants": "noch {n} Versuche",
@@ -3722,9 +3722,9 @@ export const ui = {
     "mur.zone.aide":
       "Trascinate i bordi o gli angoli del blocco di foto per regolare il bianco intorno, oppure la sua maniglia per spostarlo; con due dita, pizzicatelo.",
     "mur.zone.deplacer": "Spostare il blocco di foto (frecce; Maiusc + frecce per ingrandirlo)",
-    "mur.zone.remettre": "Ripristinare come all'inizio",
+    "mur.zone.remettre": "Reimposta",
 
-    "mur.zone.indice": "Trascina i bordi per regolare il bianco",
+    "mur.zone.indice": "Trascina i bordi per ridimensionare il blocco",
     "mur.photos.geste":
       "Foto scelta: trascinatela nella sua cornice per regolare il ritaglio, o in un'altra cornice per spostarla lì. Rotellina o pizzico per lo zoom.",
     "mur.case.gestes":
@@ -3766,7 +3766,7 @@ export const ui = {
     "ia.depot_ou": "o trascinala qui",
     "ia.choisir_photo_dabord": "Scegli prima la tua foto.",
     "ia.ajuster": "Regola",
-    "ia.plus_options": "Altre opzioni",
+    "ia.plus_options": "Altre opzioni: orientamento, modello, dimensione del blocco di foto",
     "ia.attente_titre": "Il tuo poster è in preparazione",
     "ia.autre_version": "Un'altra versione",
     "ia.essais_restants": "{n} tentativi rimasti",
@@ -4831,9 +4831,9 @@ export const ui = {
     "mur.zone.aide":
       "Arrastre los bordes o las esquinas del bloque de fotos para ajustar el blanco que lo rodea, o su asa para moverlo; con dos dedos, pellízquelo.",
     "mur.zone.deplacer": "Mover el bloque de fotos (flechas; Mayús + flechas para agrandarlo)",
-    "mur.zone.remettre": "Restablecer como al principio",
+    "mur.zone.remettre": "Restablecer",
 
-    "mur.zone.indice": "Arrastra los bordes para ajustar el blanco",
+    "mur.zone.indice": "Arrastra los bordes para cambiar el tamaño del bloque",
     "mur.photos.geste":
       "Foto elegida: arrástrela dentro de su marco para ajustar el recorte, o a otro marco para moverla allí. Rueda o pellizco para el zoom.",
     "mur.case.gestes":
@@ -4875,7 +4875,7 @@ export const ui = {
     "ia.depot_ou": "o suéltala aquí",
     "ia.choisir_photo_dabord": "Elige primero tu foto.",
     "ia.ajuster": "Ajustar",
-    "ia.plus_options": "Más opciones",
+    "ia.plus_options": "Más opciones: orientación, modelo, tamaño del bloque de fotos",
     "ia.attente_titre": "Tu lámina se está creando",
     "ia.autre_version": "Otra versión",
     "ia.essais_restants": "quedan {n} intentos",
@@ -5928,9 +5928,9 @@ export const ui = {
     "mur.zone.aide":
       "写真ブロックの辺や角をドラッグすると周りの余白を調整でき、ハンドルをドラッグすると移動できます。2本指でピンチすることもできます。",
     "mur.zone.deplacer": "写真ブロックを移動（矢印キー、Shift + 矢印キーでサイズ変更）",
-    "mur.zone.remettre": "最初の状態に戻す",
+    "mur.zone.remettre": "リセット",
 
-    "mur.zone.indice": "端をドラッグして余白を調整",
+    "mur.zone.indice": "端をドラッグしてブロックのサイズを変更",
     "mur.photos.geste":
       "選択中の写真：枠の中でドラッグするとトリミングを調整でき、別の枠へドラッグするとその枠へ移動します。ホイールまたはピンチでズーム。",
     "mur.case.gestes": "写真{n}：ドラッグでトリミング、Alt + 矢印キーで別の枠へ移動、Deleteキーで削除、+と−でズーム",
@@ -5971,7 +5971,7 @@ export const ui = {
     "ia.depot_ou": "またはここにドロップ",
     "ia.choisir_photo_dabord": "先に写真を選んでください。",
     "ia.ajuster": "調整",
-    "ia.plus_options": "その他のオプション",
+    "ia.plus_options": "その他のオプション：向き、レイアウト、写真ブロックのサイズ",
     "ia.attente_titre": "ポスターを作成しています",
     "ia.autre_version": "別のバージョン",
     "ia.essais_restants": "残り{n}回",
@@ -6928,9 +6928,9 @@ export const ui = {
     "mur.zone.aide":
       "拖动照片区块的边或角可调整四周留白，拖动其手柄可移动区块；也可用双指缩放。",
     "mur.zone.deplacer": "移动照片区块（方向键；Shift + 方向键调整大小）",
-    "mur.zone.remettre": "恢复初始布局",
+    "mur.zone.remettre": "重置",
 
-    "mur.zone.indice": "拖动边缘调整留白",
+    "mur.zone.indice": "拖动边缘调整区域大小",
     "mur.photos.geste": "已选照片：在框内拖动可调整裁剪，拖到另一个框中即可移到那里。滚轮或双指缩放。",
     "mur.case.gestes": "照片{n}：拖动可调整裁剪，Alt + 方向键移到另一个框，Delete 键移除，+ 和 − 缩放",
     "mur.case.plus": "放大",
@@ -6970,7 +6970,7 @@ export const ui = {
     "ia.depot_ou": "或拖放到这里",
     "ia.choisir_photo_dabord": "请先选择您的照片。",
     "ia.ajuster": "调整",
-    "ia.plus_options": "更多选项",
+    "ia.plus_options": "更多选项：方向、版式、照片区域大小",
     "ia.attente_titre": "正在创建您的海报",
     "ia.autre_version": "另一个版本",
     "ia.essais_restants": "还剩 {n} 次",

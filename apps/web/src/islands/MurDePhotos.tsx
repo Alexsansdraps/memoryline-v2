@@ -35,8 +35,6 @@ import {
   verifierFormatPhoto,
   TYPES_PHOTO,
   type EchecIA,
-  compterUnEssai,
-  essaisRestantsDuJour,
 } from "../lib/ia.ts";
 import {
   cadrageDansLaCase,
@@ -1827,18 +1825,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   };
   /** Une création en cours chez l'IA (une à trois minutes) : son chrono, comme l'affiche photo. */
   const [enCreation, setEnCreation] = createSignal(false);
-  /** Les essais du jour qui restent sur le site, d'après ce navigateur (03/12) ; null au stand. */
-  const [essaisRestants, setEssaisRestants] = createSignal<number | null>(
-    props.stand ? null : essaisRestantsDuJour(),
-  );
-  /** « Une autre version (2 essais restants) », comme l'affiche photo. */
-  const libelleAutreVersion = () => {
-    const n = essaisRestants();
-    if (n === null || n <= 0) return tr("ia.autre_version");
-    return `${tr("ia.autre_version")} (${
-      n === 1 ? tr("ia.essai_restant") : tr("ia.essais_restants").replace("{n}", String(n))
-    })`;
-  };
+  /** « Une autre version », sans compte d'essais : plus de limite par jour (03/12). */
+  const libelleAutreVersion = () => tr("ia.autre_version");
   const [secondes, setSecondes] = createSignal(0);
   let chrono: ReturnType<typeof setInterval> | undefined;
   onCleanup(() => clearInterval(chrono));
@@ -1919,20 +1907,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       // « en_cours » : l'image n'existe pas encore, on attend qu'elle réponde.
       const prete = gen.status === "prete" ? url : await attendreApercu(url);
       setStylise({ publicId: gen.publicId, apercu: prete, signature: sig, bande, entrees });
-      // Un essai de plus aujourd'hui, sur le site (03/12, « Une autre version »).
-      if (!props.stand) {
-        compterUnEssai();
-        setEssaisRestants(essaisRestantsDuJour());
-      }
     } catch (e) {
       // Le montage composé a pu disparaître du serveur entre-temps (404) :
       // le prochain essai le recompose.
       setRendu(null);
       const code = e instanceof ErreurIA ? e.code : "inconnu";
-      if (!props.stand && code === "quota") {
-        compterUnEssai(true);
-        setEssaisRestants(essaisRestantsDuJour());
-      }
       setEchecFinal(messageIA(code));
       // Sans affiche, le message se lit sous « Créer mon affiche » (03/12).
       if (!styliseValable()) allerA("photos");
@@ -3009,31 +2988,32 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
   /*
    * 02/12, Alexandra : « faut juste qu'on ait une mini animation qui montre que
-   * c'est possible » : la première fois dans la session (la tablette du stand
-   * sert à tous les clients du jour), le bord droit du bloc de photos
-   * s'écarte un peu puis revient, avec une courte étiquette. Rien ne reste
-   * dessiné : l'étiquette part au premier geste ou après quelques secondes.
+   * c'est possible » : le bord droit du bloc de photos s'écarte un peu puis
+   * revient, avec une courte étiquette. Rien ne reste dessiné : l'étiquette
+   * part au premier geste ou après quelques secondes.
+   *
+   * 03/12 (« quand on ouvre plus d'option, petite animation qui bouge le
+   * canva avec un petit message qui disparaît ») : à CHAQUE ouverture de
+   * « Plus d'options », plus une seule fois par session — au stand, seul le
+   * premier client de la journée la voyait. Une fois par ouverture : un
+   * geste sur le bloc ne la relance pas.
    */
-  let indiceZoneVu = false;
-  try {
-    indiceZoneVu = sessionStorage.getItem("ml-mur-indice-zone") === "1";
-  } catch {
-    // Stockage refusé : retenu le temps de cette fenêtre seulement.
-  }
+  let indiceZoneMontre = false;
+  let optionsAvant = false;
+  createEffect(() => {
+    const o = optionsOuvertes();
+    if (o && !optionsAvant) indiceZoneMontre = false;
+    optionsAvant = o;
+  });
   createIndiceGlisser({
     cle: "mur-zone",
-    actif: () => !indiceZoneVu && ouverte() && photos().length >= 2 && caseActive() === null && !glisse(),
+    actif: () => optionsOuvertes() && ouverte() && photos().length >= 2 && caseActive() === null && !glisse(),
     trouver: () => {
-      if (indiceZoneVu || !boiteApercu) return null;
+      if (indiceZoneMontre || !boiteApercu) return null;
       const ligne = boiteApercu.querySelector<HTMLElement>('[data-mur-bloc-bord="e"] span');
       const conteneur = boiteApercu.querySelector<HTMLElement>("[data-mur-indice-photos]");
       if (!ligne || !conteneur || !aLEcran(ligne)) return null;
-      indiceZoneVu = true;
-      try {
-        sessionStorage.setItem("ml-mur-indice-zone", "1");
-      } catch {
-        // Stockage refusé.
-      }
+      indiceZoneMontre = true;
       queueMicrotask(() => {
         try {
           localStorage.removeItem("ml-indice-glisser-mur-zone");
@@ -3226,11 +3206,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       <p class="mt-2 text-xs text-ink-soft">{tr("mur.photos.geste")}</p>
                     </Show>
                     {/* Le bloc de photos, réglable « Plus d'options » ouvert
-                        (03/12) : ce qui se fait, et de quoi revenir à la place
-                        de départ. */}
-                    <Show when={blocReglable() && caseActive() === null}>
-                      <p class="mt-2 text-xs text-ink-soft">{tr("mur.zone.aide")}</p>
-                    </Show>
+                        (03/12) : de quoi revenir à la place de départ. Plus
+                        de phrase « Glissez les bords du bloc… » (03/12,
+                        Alexandra : « supp ça ») : le titre du volet dit
+                        qu'on y règle la taille du bloc (ia.plus_options), et
+                        l'animation de la première fois montre le geste. */}
                     <Show when={zone() && optionsOuvertes() && volet() === "photos"}>
                       <button
                         type="button"

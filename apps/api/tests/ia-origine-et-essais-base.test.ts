@@ -5,9 +5,10 @@
  *  2. « faut qu'on puisse identifier si la photo vient du stand ou site et si
  *     possible quel stand » : d'où vient une demande (origineDeLaDemande), et
  *     ce que la migration 0118 dit des affiches d'avant ;
- *  3. « bloquer à 3 essais par jour uniquement en mode site pas en mode
+ *  3. (jusqu'au 03/12) « bloquer à 3 essais par jour uniquement en mode site pas en mode
  *     stand » : la 4e demande du jour d'un visiteur du site est refusée (429,
- *     `limiteDuJour`), sans rien écrire ni appeler OpenAI.
+ *     `limiteDuJour`), sans rien écrire ni appeler OpenAI. Depuis le 03/12
+ *     (« il faut pas de garde fou là dessus ») : plus de limite, la 4e passe.
  *
  *   MSYS_NO_PATHCONV=1 docker exec -w /app/apps/api memoryline-api npx tsx --test tests/ia-origine-et-essais-base.test.ts
  *
@@ -165,13 +166,10 @@ test("stand ou site : le numéro d'un stand ouvert fait foi ; fermé, archivé, 
   }
 });
 
-test("3 essais par jour sur le site : la 4e demande est refusée, sans rien écrire ; échecs, stand, ciels et veille ne comptent pas", { skip: sauf }, async () => {
+test("plus de limite d'essais par jour sur le site (03/12) : la 4e demande du jour passe ; le compte du jour reste juste", { skip: sauf }, async () => {
   const { db, schema } = await import("../src/db/client.js");
-  const { and, eq, like } = await import("drizzle-orm");
-  const { ESSAIS_PAR_JOUR_SITE, IA_DIR, MODELE_CIEL, essaisDuJourSurLeSite, mountIaRoutes } = await import(
-    "../src/ia.js"
-  );
-  assert.equal(ESSAIS_PAR_JOUR_SITE, 3);
+  const { and, eq, like, or } = await import("drizzle-orm");
+  const { IA_DIR, MODELE_CIEL, essaisDuJourSurLeSite, mountIaRoutes } = await import("../src/ia.js");
   const g = schema.aiGenerations;
   const marque = `essai-quota-${Date.now()}`;
   const panier = `${marque}-panier`;
@@ -199,70 +197,24 @@ test("3 essais par jour sur le site : la 4e demande est refusée, sans rien écr
       { publicId: `${marque}-veille`, cartId: panier, ip, model: "gpt-image-2", status: "prete", origine: "site", createdAt: hier },
     ]);
     assert.equal(await essaisDuJourSurLeSite({ cartId: panier, customerId: null, ip: null }), 2);
-    // Un autre panier, depuis la même adresse : une fenêtre privée ne remet pas à zéro.
     await db.insert(g).values({ publicId: `${marque}-3`, cartId: autrePanier, ip, model: "gpt-image-2", status: "prete", origine: "site" });
     assert.equal(await essaisDuJourSurLeSite({ cartId: `${marque}-neuf`, customerId: null, ip }), 3);
-    assert.equal(await essaisDuJourSurLeSite({ cartId: panier, customerId: null, ip: null }), 2);
-    // Sans adresse transmise (« local »), l'adresse ne désigne personne.
-    assert.equal(await essaisDuJourSurLeSite({ cartId: null, customerId: null, ip: "local" }), 0);
 
-    // La 4e demande du jour, depuis le site : refusée avant d'écrire quoi que ce soit.
+    // 03/12 (Alexandra : « il faut pas de garde fou là dessus ») : la 4e
+    // demande du jour, depuis le site, n'est plus refusée — plus de 429
+    // « revenez demain ». La photo d'essai n'est pas une image : la création
+    // échoue ensuite, sans rien appeler.
     await writeFile(resolve(IA_DIR, photo), Buffer.from("photo d'essai"));
     const r = await app.request("/ia/generer", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Forwarded-For": ip },
       body: JSON.stringify({ productId: affichePhoto!.id, photo, cartId: panier }),
     });
-    assert.equal(r.status, 429);
-    const corps = (await r.json()) as { limiteDuJour?: boolean; limite?: number; error?: string };
-    assert.equal(corps.limiteDuJour, true);
-    assert.equal(corps.limite, 3);
-    assert.match(String(corps.error), /3 essais du jour/);
-    const lignes = await db.select({ id: g.id }).from(g).where(like(g.publicId, `${marque}-%`));
-    assert.equal(lignes.length, 7, "aucune ligne de plus");
+    assert.notEqual(r.status, 429);
+    const corps = (await r.json().catch(() => ({}))) as { limiteDuJour?: boolean };
+    assert.equal(corps.limiteDuJour, undefined);
   } finally {
-    await db.delete(g).where(like(g.publicId, `${marque}-%`));
-    await rm(resolve(IA_DIR, photo), { force: true });
-  }
-});
-
-test("demandes lancées ensemble par un visiteur du site : exactement 3 passent (verrou, relecture du 27/11)", { skip: sauf }, async () => {
-  const { db, schema } = await import("../src/db/client.js");
-  const { and, eq, like } = await import("drizzle-orm");
-  const { IA_DIR, mountIaRoutes } = await import("../src/ia.js");
-  const g = schema.aiGenerations;
-  const marque = `essai-course-${Date.now()}`;
-  const panier = `${marque}-panier`;
-  // Une autre adresse de documentation que l'essai précédent : son anti-rafale est à part.
-  const ip = "203.0.113.78";
-  const photo = `${marque}.jpg`;
-  const [affichePhoto] = await db
-    .select({ id: schema.products.id })
-    .from(schema.products)
-    .where(and(eq(schema.products.aiEnabled, true), eq(schema.products.skyEnabled, false)))
-    .limit(1);
-  const app = new Hono();
-  mountIaRoutes(app);
-  try {
-    await writeFile(resolve(IA_DIR, photo), Buffer.from("photo d'essai"));
-    // Six demandes ensemble (sous les 10 par minute de l'anti-rafale). Celles
-    // qui passent la limite partent vers le faux OpenAI, qui les refuse au
-    // bout d'une seconde : rien ne part vraiment.
-    const reponses = await Promise.all(
-      Array.from({ length: 6 }, () =>
-        app.request("/ia/generer", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Forwarded-For": ip },
-          body: JSON.stringify({ productId: affichePhoto!.id, photo, cartId: panier }),
-        }),
-      ),
-    );
-    const refusees = reponses.filter((r) => r.status === 429).length;
-    assert.equal(refusees, 3, `codes : ${reponses.map((r) => r.status).join(", ")}`);
-    const lignes = await db.select({ id: g.id }).from(g).where(eq(g.cartId, panier));
-    assert.equal(lignes.length, 3);
-  } finally {
-    await db.delete(g).where(like(g.cartId, `${marque}-%`));
+    await db.delete(g).where(or(like(g.publicId, `${marque}-%`), like(g.cartId, `${marque}-%`)));
     await rm(resolve(IA_DIR, photo), { force: true });
   }
 });

@@ -85,8 +85,6 @@ import {
   ErreurIA,
   TYPES_PHOTO,
   type EchecIA,
-  compterUnEssai,
-  essaisRestantsDuJour,
 } from "../lib/ia.ts";
 import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.tsx";
 import { lireCatalogueMur } from "../lib/mur-photos.ts";
@@ -861,13 +859,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   const cleActuelle = () => `${numeroPhoto}|${orientation()}|${modeCadrage()}`;
   /** Le découpage du cadre ouvert par « Ajuster » (RecadragePhoto, `relier`). */
   let decouperAjustement: (() => Promise<File | null>) | undefined;
-  /**
-   * Les essais du jour qui restent sur le site, d'après ce navigateur (03/12,
-   * « Une autre version » les annonce) ; null au stand, qui n'a pas de limite.
-   */
-  const [essaisRestants, setEssaisRestants] = createSignal<number | null>(
-    props.stand ? null : essaisRestantsDuJour(),
-  );
   /** Au stand, « Créer mon affiche » touché sans photo : on montre le QR code. */
   const [rappelPhoto, setRappelPhoto] = createSignal(false);
 
@@ -2145,14 +2136,11 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     else void creerMonAffiche();
   }
 
-  /** « Une autre version (2 essais restants) » : le compte, sur le site seulement. */
-  const libelleAutreVersion = () => {
-    const n = essaisRestants();
-    if (n === null || n <= 0) return tr("ia.autre_version");
-    return `${tr("ia.autre_version")} (${
-      n === 1 ? tr("ia.essai_restant") : tr("ia.essais_restants").replace("{n}", String(n))
-    })`;
-  };
+  /**
+   * « Une autre version », sans compte d'essais : plus de limite par jour
+   * (03/12, Alexandra : « il faut pas de garde fou là dessus »).
+   */
+  const libelleAutreVersion = () => tr("ia.autre_version");
 
   /** Lance (ou relance) une génération sur la photo déjà envoyée. */
   async function lancerGeneration(cheminPhoto?: string) {
@@ -2201,18 +2189,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
         },
       ]);
       // L'affiche est là, à l'étape « Votre affiche » (03/12) : « Une autre
-      // version » et « Continuer ». Un essai de plus aujourd'hui, sur le site.
-      if (!props.stand) {
-        compterUnEssai();
-        setEssaisRestants(essaisRestantsDuJour());
-      }
+      // version » et « Continuer ».
     } catch (e) {
       setEchec(causeDe(e));
-      // Le serveur dit qu'il n'en reste plus : le compte d'ici le suit.
-      if (!props.stand && causeDe(e) === "quota") {
-        compterUnEssai(true);
-        setEssaisRestants(essaisRestantsDuJour());
-      }
       // On garde la photo ET l'affiche déjà obtenue : un essai raté ne doit
       // ni effacer l'aperçu retenu, ni obliger à rechoisir le fichier.
       setEtape(apercu() ? "pret" : "depot");

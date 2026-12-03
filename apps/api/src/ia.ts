@@ -2465,25 +2465,17 @@ export function mountIaRoutes(app: Hono): void {
 
     const client = await clientDeLaRequete(c);
 
-    // Stand ou site, et quel stand (27/11) : écrit sur l'affiche. Sur le
-    // site, ESSAIS_PAR_JOUR_SITE par jour ; la tablette du stand, sans limite.
-    // Contrôlé juste avant d'écrire la ligne : une demande refusée plus haut
-    // (photo, affiche) ne dit pas « revenez demain ».
+    // Stand ou site, et quel stand (27/11) : écrit sur l'affiche. Le numéro
+    // de la tablette, en en-tête (30/11 : plus de code du stand).
     //
-    // Compter puis écrire sous un même verrou (relecture du 27/11) : des
-    // demandes lancées ensemble lisaient toutes le même compte avant qu'aucune
-    // ligne n'existe, et passaient toutes — jusqu'à 10 au lieu de 3. Comme le
-    // relais photo du site (ia-relais.ts). Le verrou ne tient que ces deux
-    // requêtes courtes, et la tablette ne le prend jamais.
-    // Le numéro de la tablette, en en-tête (30/11 : plus de code du stand).
+    // Plus de limite d'essais par jour sur le site (03/12, Alexandra : « Vous
+    // avez fait vos 3 essais du jour… ça dégage », « il faut pas de garde fou
+    // là dessus ») : ni le site ni le stand ne disent plus « revenez demain ».
+    // Restent l'anti-rafale et le plafond du mois (BO › Affiches IA).
+    // essaisDuJourSurLeSite compte toujours, pour qui voudrait la remettre.
     const provenance = await origineDeLaDemande(c);
     const publicId = randomUUID();
     const ligne = await db.transaction(async (tx) => {
-      if (provenance.origine === "site") {
-        await tx.execute(raw`select pg_advisory_xact_lock(hashtext(${"ia-essais-du-site"}))`);
-        const deja = await essaisDuJourSurLeSite({ cartId, customerId: client?.id ?? null, ip }, tx);
-        if (deja >= ESSAIS_PAR_JOUR_SITE) return null;
-      }
       const [l] = await tx
         .insert(schema.aiGenerations)
         .values({
@@ -2503,15 +2495,7 @@ export function mountIaRoutes(app: Hono): void {
         .returning();
       return l ?? null;
     });
-    if (!ligne)
-      return c.json(
-        {
-          error: `Vous avez fait vos ${ESSAIS_PAR_JOUR_SITE} essais du jour. Revenez demain pour créer d'autres affiches.`,
-          limiteDuJour: true,
-          limite: ESSAIS_PAR_JOUR_SITE,
-        },
-        429,
-      );
+    if (!ligne) return c.json({ error: "La création de l'affiche a échoué, réessayez." }, 500);
 
     // L'image du montage, posée comme la photo d'une affiche (sourcePath) une
     // fois l'essai accordé : un refus du jour ne laisse rien sur le disque.
