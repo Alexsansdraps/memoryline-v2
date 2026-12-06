@@ -4563,13 +4563,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 />
               </label>
 
-              {/* Le texte À L'ÉTAPE 1, avant la création (03/12, Alexandra :
-                  « le texte doit être avant la génération de l'affiche, donc
-                  sur la partie 1 », « avant créer mon affiche », « mets
-                  facultatif pour le texte ») : juste au-dessus du bouton,
-                  FERMÉ par défaut (« par défaut fermer stp »). Il se pose sur
-                  l'aperçu dès la première lettre, et se glisse comme avant. */}
-              {voletFerme(tr("ia.ajouter_texte"), blocTextes, "texte")}
+              {/* Le texte n'est plus ici depuis le 06/12 : à l'étape 2, à côté
+                  des personnages (Margaux : « mettre le texte au même niveau
+                  que les personnages, donc à l'étape 2 »). */}
 
               <Show when={messageEchec() && ongletEchec() === "source"}>
                 <p
@@ -4614,9 +4610,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
           </div>
 
           {/* 2. Votre affiche (03/12) : l'attente, puis le résultat, deux
-              boutons — « Une autre version » (avec les essais qui restent,
-              sur le site) et « Continuer » —, et sous eux le volet FERMÉ
-              « Ajouter des personnages » (le texte est à l'étape 1). Rien de
+              boutons — « Une autre version » et « Continuer » —, et sous eux
+              les volets FERMÉS « Ajouter du texte (facultatif) » (06/12,
+              Margaux : « mettre le texte au même niveau que les personnages,
+              donc à l'étape 2 » ; il était à l'étape 1 depuis le 03/12) et
+              « Ajouter des personnages ». Le texte est posé par-dessus
+              l'image : le changer ne recrée rien, ne coûte rien. Rien de
               tout cela avant que l'affiche existe : la pastille est grisée. */}
           <Show when={!modeCiel()}>
             <div id={idEtape("affiche")} hidden={volet() !== "affiche"}>
@@ -4662,7 +4661,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   </button>
                 </div>
                 <div class="mt-4">
-                  {/* Le texte est passé à l'étape 1, avant la création (03/12) : ici, les personnages seuls. */}
+                  {/* 06/12 : le texte revient ici, juste avant les personnages
+                      (mt-3 de chaque volet), fermé par défaut. */}
+                  {voletFerme(tr("ia.ajouter_texte"), blocTextes, "texte")}
                   {voletFerme(tr("ia.ajouter_personnages"), blocPersonnages, "personnages")}
                 </div>
               </div>

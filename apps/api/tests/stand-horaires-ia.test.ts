@@ -9,6 +9,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EchecHorairesIa, horairesDepuisTexte } from "../src/stand-horaires-ia.js";
 
+// 06/12 : hors production, aucun appel à OpenAI sauf vers un faux serveur
+// local (pasDAppelOpenAIReel) ; ici `fetch` est remplacé, l'adresse ne sert qu'à lever la garde.
+process.env.OPENAI_BASE_URL = "http://127.0.0.1:9/v1";
+
 const actuel = { dateDebut: null, dateFin: null, horaires: null };
 
 function repondre(contenu: unknown) {

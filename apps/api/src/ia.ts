@@ -62,6 +62,7 @@ import {
   nomDuCompte,
   nomsDesComptesAvecCle,
   noterRefusDuCompte,
+  pasDAppelOpenAIReel,
   refusDuCompte,
   type IdCompte,
 } from "./openai-comptes.js";
@@ -85,8 +86,14 @@ export const iaConfiguree = cleDansLeEnv();
  * SIMULÉE — la photo d'entrée, un peu stylisée, avec un grand filigrane
  * « SIMULATION ». Jamais en production : il faut à la fois l'absence de clé
  * ET un NODE_ENV qui n'est pas « production » (l'image de prod le fixe).
+ *
+ * Depuis le 06/12 (Alexandra), la simulation ne dépend plus de la clé : hors
+ * production, elle vaut TOUJOURS, même avec une clé dans le .env de
+ * développement ou collée au BO de la copie locale — sauf vers un faux
+ * serveur local (OPENAI_BASE_URL en http://127.0.0.1 ou http://localhost,
+ * les essais). Voir pasDAppelOpenAIReel (openai-comptes.ts).
  */
-export const simulationDev = !iaConfiguree && process.env.NODE_ENV !== "production";
+export const simulationDev = pasDAppelOpenAIReel();
 
 /** L'image rendue par la simulation de développement (voir simulationDev). */
 async function imageDeSimulation(photo: Buffer, taille: string): Promise<Buffer> {
@@ -190,7 +197,19 @@ const DEFAUTS = {
    * mur-photos-modeles.ts) ; hors de ces bornes, le défaut (9).
    */
   "ia.murPhotosMax": 9,
+  /**
+   * 06/12, Alexandra : « on convertisse chaque photo… dans une plus petite
+   * résolution pour que ce soit moins cher. Et du coup, on pourra bouger le
+   * canevas ». La qualité de chaque photo d'un mur redessinée seule (POST
+   * /ia/mur/photo, mur-photos.ts), en 1024 × 1536, 1536 × 1024 ou
+   * 1024 × 1024 : « low », « medium » ou « high » (environ 2,5, 6 à 7 et
+   * 20 c la photo). Toute autre valeur rend le défaut.
+   */
+  "ia.murQualitePhoto": "medium",
 } as const;
+
+/** Les valeurs permises du réglage « ia.murQualitePhoto » (06/12). */
+export const QUALITES_PHOTO_MUR = ["low", "medium", "high"] as const;
 
 /** Les bornes du réglage « ia.murPhotosMax » : les modèles vont de 2 à 9 photos. */
 export const MUR_PHOTOS_MIN = 2;
@@ -215,17 +234,17 @@ type Reglages = { [K in CleReglage]: (typeof DEFAUTS)[K] };
  * durant, les demandes suivantes sont refusées tout de suite au lieu de
  * faire attendre une génération vouée à l'échec.
  */
-const CREDIT_EPUISE = /insufficient_quota|credit_balance_exhausted|no credits/i;
+export const CREDIT_EPUISE = /insufficient_quota|credit_balance_exhausted|no credits/i;
 /** Après un refus faute de crédit, on ne réessaie pas OpenAI avant ce délai. */
 const ATTENTE_APRES_CREDIT_MS = 5 * 60_000;
 /** Une alerte au plus par période : pas un courrier par cliente bloquée. */
 const ALERTE_CREDIT_TOUS_LES_MS = 3 * 60 * 60_000;
 const CLE_ALERTE_CREDIT = "alerte.creditOpenAIEnvoyeeLe";
-const MESSAGE_SUSPENDU =
+export const MESSAGE_SUSPENDU =
   "La création d'affiches par IA est momentanément suspendue. Réessayez plus tard ou contactez-nous.";
 
 /** Un refus faute de crédit dans les cinq dernières minutes ? */
-async function creditEpuiseRecemment(): Promise<boolean> {
+export async function creditEpuiseRecemment(): Promise<boolean> {
   try {
     const [g] = await db
       .select({ erreur: schema.aiGenerations.erreur })
@@ -261,7 +280,7 @@ function adresseDesAlertes(): string {
  * fois toutes les trois heures au plus (la date du dernier envoi est gardée
  * en base : un redémarrage n'en renvoie pas un). Ne lève jamais.
  */
-async function alerterCreditEpuise(): Promise<void> {
+export async function alerterCreditEpuise(): Promise<void> {
   try {
     const a = adresseDesAlertes();
     if (!a) return;
@@ -448,6 +467,61 @@ Do not add any text, letters, numbers, logo or signature: the customer's text is
 printed over the image afterwards, in the empty background area.`;
 }
 
+/**
+ * Le repère d'une photo de mur redessinée SEULE (06/12) : il ouvre la
+ * consigne de la tuile (consigneDUnePhotoDuMur). C'est à lui qu'on reconnaît
+ * une tuile en base — POST /ia/mur/tuiles n'assemble que des lignes qui le
+ * portent, et la galerie du BO les cache. Il ne contient PAS
+ * REPERE_MUR_STYLISE : une tuile n'est pas un montage à rouvrir.
+ */
+export const REPERE_TUILE_MUR = "MEMORY LINE COLLAGE TILE — ONE SINGLE PHOTO";
+
+/** La forme d'une tuile de mur, d'après la photo (tailleDeLaTuile, mur-photos.ts). */
+export type FormeTuileMur = "portrait" | "paysage" | "carre";
+
+/**
+ * Ce qui suit la consigne Memory Line de la boutique quand UNE photo d'un mur
+ * part seule au modèle (06/12, Alexandra : « on convertisse chaque photo,
+ * mais du coup dans un plus petit, une plus petite résolution pour que ce
+ * soit moins cher. Et du coup, on pourra bouger le canevas »). La photo
+ * devient une tuile, que le site place, recadre et déplace ensuite sans
+ * nouvel appel ; l'affiche est assemblée par le serveur (POST
+ * /ia/mur/tuiles). En anglais et EN DERNIER, comme consigneDuMur : elle lève
+ * ce qui, plus haut, vaut pour une affiche A3 entière.
+ */
+export function consigneDUnePhotoDuMur(forme: FormeTuileMur): string {
+  const sens =
+    forme === "portrait"
+      ? "a VERTICAL (portrait) image, width:height ratio 2:3"
+      : forme === "paysage"
+        ? "a HORIZONTAL (landscape) image, width:height ratio 3:2"
+        : "a SQUARE image, width:height ratio 1:1";
+  return `==================================================
+${REPERE_TUILE_MUR}
+==================================================
+
+IMAGE 1 is ONE single real photograph. It will become one tile of a photo collage
+poster that is assembled afterwards, outside of this image.
+
+YOUR ONLY TASK: redraw THIS photo alone in the Memory Line illustration style
+described above.
+
+MANDATORY — PEOPLE AND CONTENT:
+- Keep every person of the photo: the same number of people, the same poses, and
+  faces that stay recognisable. Keep the animals, objects and place of the photo.
+- Do not add or remove anyone or anything important.
+
+MANDATORY — FRAME:
+- Fill the WHOLE frame, edge to edge, with the illustrated scene.
+- No border, no frame, no margin, no rounded corners, no empty background band.
+- No text, no letters, no numbers, no logo, no signature.
+
+This is NOT a full A3 poster: IGNORE every instruction above about the "A3
+VERTICAL — MANDATORY" format, about borders, frames or decorative margins, and
+about keeping an empty area for a title. The output is ${sens}, with the same
+framing as the photo.`;
+}
+
 /** Tailles acceptées par l'API images : un réglage fantaisiste ferait 400. */
 const TAILLES = new Set([
   TAILLE_SURE,
@@ -589,6 +663,9 @@ export async function reglages(): Promise<Reglages> {
     sortie[cle] = Number.isFinite(n) && n >= 0 ? n : DEFAUTS[cle];
   }
   sortie["ia.murPhotosMax"] = bornerMurPhotosMax(sortie["ia.murPhotosMax"]);
+  // La qualité des photos d'un mur (06/12) : une valeur inconnue rend le défaut.
+  if (!(QUALITES_PHOTO_MUR as readonly string[]).includes(String(sortie["ia.murQualitePhoto"])))
+    sortie["ia.murQualitePhoto"] = DEFAUTS["ia.murQualitePhoto"];
   return sortie as Reglages;
 }
 
@@ -631,7 +708,7 @@ export async function murPhotosMax(): Promise<number> {
  */
 const rafales = new Map<string, number[]>();
 
-function rafaleDepassee(ip: string, parMinute: number): boolean {
+export function rafaleDepassee(ip: string, parMinute: number): boolean {
   const maintenant = Date.now();
   const recentes = (rafales.get(ip) ?? []).filter((t) => maintenant - t < 60_000);
   recentes.push(maintenant);
@@ -709,6 +786,33 @@ function filtreDuPerimetre(perimetre: PerimetreDepense): SQL | undefined {
     );
   if (perimetre === "fonds") return isNotNull(schema.aiGenerations.fondId);
   return undefined;
+}
+
+/**
+ * Le mur redessiné photo par photo (06/12) : chaque photo est une ligne
+ * « tuile » (REPERE_TUILE_MUR dans sa consigne), payée et comptée au plafond
+ * comme une affiche ; l'affiche assemblée à partir d'elles est une ligne
+ * MODELE_MUR, gratuite, dont la composition JSON porte `tuiles`. Le BO montre
+ * l'affiche assemblée et cache les tuiles, qui restent dans les chiffres.
+ * `strpos` plutôt que `like` : le texte cherché est passé en paramètre, sans
+ * joker à échapper.
+ */
+const ligneNEstPasUneTuile = (): SQL =>
+  raw`strpos(coalesce(${schema.aiGenerations.prompt}, ''), ${REPERE_TUILE_MUR}) = 0`;
+const ligneEstUnMurDeTuiles = (): SQL =>
+  and(
+    eq(schema.aiGenerations.model, MODELE_MUR),
+    raw`strpos(coalesce(${schema.aiGenerations.prompt}, ''), ${'"tuiles"'}) > 0`,
+  )!;
+
+/** Les publicIds des tuiles d'une affiche assemblée, lus dans sa composition (06/12). */
+export function tuilesDeLAffiche(prompt: string | null | undefined): string[] {
+  try {
+    const lu = JSON.parse(prompt ?? "") as { tuiles?: unknown };
+    return Array.isArray(lu?.tuiles) ? lu.tuiles.filter((t): t is string => typeof t === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -1365,7 +1469,7 @@ export async function editerImages(
 ): Promise<Buffer> {
   if (!images.length) throw new Error("Aucune image à envoyer au modèle");
   // En développement sans clé : aucune vraie image, une simulation filigranée.
-  if (simulationDev) return imageDeSimulation(images[0]!.donnees, taille);
+  if (simulationDev || pasDAppelOpenAIReel()) return imageDeSimulation(images[0]!.donnees, taille);
   // Le compte qui sert, puis l'autre s'il est refusé (06/12, « prévoir un
   // compte de sauvetage ») : openai-comptes.ts.
   const comptes = await comptesAEssayer();
@@ -2141,7 +2245,7 @@ export async function solderLesAffichesInterrompues(avant: Date = DEMARRAGE_DU_P
     const g = schema.aiGenerations;
     const depuis = new Date(avant.getTime() - FENETRE_DES_INTERROMPUES_MS);
     const lignes = await db
-      .select({ id: g.id, model: g.model, size: g.size })
+      .select({ id: g.id, model: g.model, size: g.size, prompt: g.prompt })
       .from(g)
       .where(
         and(isNull(g.fondId), eq(g.status, "en_cours"), gte(g.createdAt, depuis), lt(g.createdAt, avant)),
@@ -2150,14 +2254,22 @@ export async function solderLesAffichesInterrompues(avant: Date = DEMARRAGE_DU_P
     const reg = await reglages();
     let soldees = 0;
     for (const l of lignes) {
-      const costCents = coutDeLImage(
-        l.model || reg["ia.modele"],
-        null,
-        // La taille demandée (un repli l'aurait faite plus petite : on
-        // compte large) ; la qualité du réglage, que la ligne ne garde pas.
-        { taille: l.size || reg["ia.taille"], qualite: reg["ia.qualite"] || null },
-        reg["ia.coutParImageCents"],
-      );
+      const modele = l.model || reg["ia.modele"];
+      // Une photo de mur redessinée seule (06/12) part à la qualité des photos
+      // du mur, pas à celle des affiches : sinon une tuile « low » coupée
+      // compterait le prix d'une « high ». Son plancher est son coût attendu,
+      // pas les 8 c du réglage (comme à sa création, mur-photos.ts).
+      const tuile = (l.prompt ?? "").includes(REPERE_TUILE_MUR);
+      // La taille demandée (un repli l'aurait faite plus petite : on
+      // compte large) ; la qualité du réglage, que la ligne ne garde pas.
+      const envoi = {
+        taille: l.size || reg["ia.taille"],
+        qualite: (tuile ? reg["ia.murQualitePhoto"] : reg["ia.qualite"]) || null,
+      };
+      const plancher = tuile
+        ? (coutAttenduDuModele(modele, envoi.taille, envoi.qualite)?.cents ?? reg["ia.coutParImageCents"])
+        : reg["ia.coutParImageCents"];
+      const costCents = coutDeLImage(modele, null, envoi, plancher);
       const faites = await db
         .update(g)
         .set({ status: "echec", erreur: MESSAGE_AFFICHE_INTERROMPUE, costCents })
@@ -2417,6 +2529,11 @@ export function mountIaRoutes(app: Hono): void {
         mur.cartId !== cartId
       )
         return c.json({ error: "Montage introuvable : composez-le de nouveau" }, 404);
+      // Une affiche assemblée à partir des photos déjà redessinées (06/12,
+      // POST /ia/mur/tuiles) est finie : elle ne repart jamais entière au
+      // modèle, qui la ferait payer une seconde fois.
+      if ((mur.prompt ?? "").includes('"tuiles"'))
+        return c.json({ error: "Cette affiche est déjà créée : ajoutez-la au panier." }, 400);
       // Le maximum de photos par mur réglé au BO (02/12, « bloquer ») : un
       // montage composé avant que Margaux l'abaisse ne repasse pas à l'IA.
       const maxMur = reg["ia.murPhotosMax"];
@@ -2828,7 +2945,9 @@ export function mountIaRoutes(app: Hono): void {
    */
   app.get("/admin/ia/generations", async (c) => {
     const q = c.req.query();
-    const conditions: SQL[] = [filtreDuPerimetre("affiches")!];
+    // Les filtres choisis au BO, à part du périmètre (06/12) : la liste et le
+    // total de coût n'ont plus le même.
+    const conditions: SQL[] = [];
     if (q.statut) conditions.push(eq(schema.aiGenerations.status, q.statut));
     if (q.productId) conditions.push(eq(schema.aiGenerations.productId, Number(q.productId)));
     if (q.cartId) conditions.push(eq(schema.aiGenerations.cartId, q.cartId));
@@ -2842,7 +2961,14 @@ export function mountIaRoutes(app: Hono): void {
       conditions.push(lt(schema.aiGenerations.createdAt, jusqua));
     if (q.payees === "1") conditions.push(isNotNull(schema.aiGenerations.paidAt));
     if (q.payees === "0") conditions.push(isNull(schema.aiGenerations.paidAt));
-    const filtre = and(...conditions);
+    // Le mur redessiné photo par photo (06/12) : la liste montre l'affiche
+    // assemblée (MODELE_MUR à `tuiles`) et cache chaque photo redessinée ; le
+    // total de coût, lui, compte les tuiles (ce sont elles qui sont payées).
+    const filtre = and(
+      or(and(filtreDuPerimetre("affiches"), ligneNEstPasUneTuile()), ligneEstUnMurDeTuiles()),
+      ...conditions,
+    );
+    const filtreDuCout = and(filtreDuPerimetre("affiches"), ...conditions);
 
     const limite = Math.min(200, Math.max(1, Number(q.limite ?? 50)));
     const page = Math.max(0, Number(q.page ?? 0));
@@ -2882,16 +3008,42 @@ export function mountIaRoutes(app: Hono): void {
       .offset(page * limite);
 
     const [total] = await db
-      .select({
-        n: raw<number>`count(*)::int`,
-        coutCents: raw<number>`coalesce(sum(${schema.aiGenerations.costCents}), 0)::int`,
-      })
+      .select({ n: raw<number>`count(*)::int` })
       .from(schema.aiGenerations)
       .where(filtre);
+    const [cout] = await db
+      .select({ coutCents: raw<number>`coalesce(sum(${schema.aiGenerations.costCents}), 0)::int` })
+      .from(schema.aiGenerations)
+      .where(filtreDuCout);
+
+    // Le coût d'une affiche assemblée (06/12) : la somme de ses tuiles,
+    // celles listées dans sa composition. Une tuile remplacée par « Refaire
+    // cette photo » n'y est plus, mais reste comptée dans les chiffres.
+    const tuilesParAffiche = new Map<string, string[]>();
+    for (const l of lignes)
+      if (l.model === MODELE_MUR) {
+        const t = tuilesDeLAffiche(l.prompt);
+        if (t.length) tuilesParAffiche.set(l.publicId, t);
+      }
+    const toutesLesTuiles = [...new Set([...tuilesParAffiche.values()].flat())];
+    const coutDesTuiles = new Map<string, number>();
+    if (toutesLesTuiles.length)
+      for (const t of await db
+        .select({ publicId: schema.aiGenerations.publicId, costCents: schema.aiGenerations.costCents })
+        .from(schema.aiGenerations)
+        .where(inArray(schema.aiGenerations.publicId, toutesLesTuiles)))
+        coutDesTuiles.set(t.publicId, Number(t.costCents ?? 0));
 
     return c.json({
       lignes: lignes.map((l) => ({
         ...l,
+        ...(tuilesParAffiche.has(l.publicId)
+          ? {
+              costCents: tuilesParAffiche
+                .get(l.publicId)!
+                .reduce((s, t) => s + (coutDesTuiles.get(t) ?? 0), 0),
+            }
+          : {}),
         apercu: l.aApercu ? `/ia/apercu/${l.publicId}` : null,
         pleine: l.aPleine ? `/admin/ia/full/${l.publicId}` : null,
         // Un échec qui coûte (coupé au délai, relecture du 26/11) compte son
@@ -2899,7 +3051,7 @@ export function mountIaRoutes(app: Hono): void {
         coutEstime: coutEstime(l.model, l.createdAt) || l.status === "echec",
       })),
       total: Number(total?.n ?? 0),
-      coutCents: Number(total?.coutCents ?? 0),
+      coutCents: Number(cout?.coutCents ?? 0),
       page,
       limite,
     });
@@ -2929,6 +3081,19 @@ export function mountIaRoutes(app: Hono): void {
       })
       .from(schema.aiGenerations)
       .where(and(gte(schema.aiGenerations.createdAt, debut), clients));
+    // Les affiches assemblées à partir des photos redessinées (06/12) sont
+    // hors du périmètre (MODELE_MUR, gratuites) : c'est pourtant elles qui
+    // se vendent, leurs tuiles jamais. Comptées à part dans les payées.
+    const [mursPayes] = await db
+      .select({ n: raw<number>`count(*)::int` })
+      .from(schema.aiGenerations)
+      .where(
+        and(
+          gte(schema.aiGenerations.createdAt, debut),
+          ligneEstUnMurDeTuiles(),
+          isNotNull(schema.aiGenerations.paidAt),
+        ),
+      );
 
     const [tout] = await db
       .select({
@@ -3038,6 +3203,9 @@ export function mountIaRoutes(app: Hono): void {
             eq(schema.aiGenerations.status, "prete"),
             eq(schema.aiGenerations.model, reg["ia.modele"]),
             clients,
+            // Les photos de mur redessinées seules (06/12) ne sont pas des
+            // affiches : leur petite taille n'est pas un repli.
+            ligneNEstPasUneTuile(),
           ),
         );
       repliDeTaille = {
@@ -3059,7 +3227,7 @@ export function mountIaRoutes(app: Hono): void {
         essais,
         pretes: Number(mois?.pretes ?? 0),
         echecs,
-        payees: Number(mois?.payees ?? 0),
+        payees: Number(mois?.payees ?? 0) + Number(mursPayes?.n ?? 0),
         tauxEchec: essais ? Number((echecs / essais).toFixed(3)) : 0,
         depenseCents,
       },
@@ -3076,6 +3244,13 @@ export function mountIaRoutes(app: Hono): void {
       coutAttenduCents: attendu?.cents ?? null,
       coutAttenduEstime: attendu?.estime ?? false,
       repliDeTaille,
+      // Ce que coûte une photo de mur redessinée seule (06/12), selon la
+      // qualité choisie au BO (« Qualité des photos du mur ») : en
+      // 1024 × 1536, la plus chère des trois tailles de tuile. null sans tarif.
+      coutParPhotoMur: Object.fromEntries(
+        QUALITES_PHOTO_MUR.map((q) => [q, coutAttenduDuModele(reg["ia.modele"], "1024x1536", q)?.cents ?? null]),
+      ) as Record<(typeof QUALITES_PHOTO_MUR)[number], number | null>,
+      murQualitePhoto: reg["ia.murQualitePhoto"],
       purgeJours: reg["ia.purgeJours"],
       total: { essais: Number(tout?.essais ?? 0), coutCents: Number(tout?.coutCents ?? 0) },
       // Les fonds (Créer un fond), à part : leur dépense ne touche pas au

@@ -101,7 +101,7 @@ interface GenerationBrute {
  * les affiches IA, une route absente doit donc dire au client que le service
  * n'est pas là — pas lui laisser une page cassée.
  */
-function causeDuStatut(statut: number): EchecIA {
+export function causeDuStatut(statut: number): EchecIA {
   if (statut === 404) return "indisponible";
   if (statut === 413) return "trop_lourde";
   if (statut === 415 || statut === 422) return "format";

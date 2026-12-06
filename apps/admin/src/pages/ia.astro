@@ -158,6 +158,8 @@ function bilanDePurge(r: BilanPurgeIa): string {
  */
 const MUR_MAX_MIN = 2;
 const MUR_MAX_DEFAUT = 9;
+/** Les qualités des photos d'un mur (06/12), comme QUALITES_PHOTO_MUR (ia.ts). */
+const QUALITES_MUR = ["low", "medium", "high"] as const;
 
 function entier(v: FormDataEntryValue | null, defaut: number): number {
   const n = Math.round(Number(String(v ?? "").trim()));
@@ -267,6 +269,11 @@ if (Astro.request.method === "POST") {
         "ia.murPhotosMax",
         murMax >= MUR_MAX_MIN && murMax <= MUR_MAX_DEFAUT ? murMax : MUR_MAX_DEFAUT,
       );
+      // La qualité des photos d'un mur (06/12) : chaque photo est redessinée
+      // seule, à cette qualité. Une valeur inconnue n'enregistre rien.
+      const qualiteMur = String(f.get("murQualitePhoto") ?? "");
+      if ((QUALITES_MUR as readonly string[]).includes(qualiteMur))
+        await api.setSetting("ia.murQualitePhoto", qualiteMur);
       flash =
         `Réglages enregistrés.${ajuste}` +
         (plafond === "vide"
@@ -354,6 +361,22 @@ const dateDuTest = (iso: string) =>
     minute: "2-digit",
     timeZone: "Europe/Paris",
   });
+/**
+ * La qualité des photos d'un mur (06/12, « ia.murQualitePhoto ») : chaque
+ * photo est redessinée seule, en petit, puis l'affiche est assemblée par le
+ * site, sans coût. Lue comme l'API la lit : inconnue, « medium ».
+ */
+const murQualitePhoto: (typeof QUALITES_MUR)[number] = (() => {
+  const v = String(reglages["ia.murQualitePhoto"] ?? "");
+  return (QUALITES_MUR as readonly string[]).includes(v) ? (v as (typeof QUALITES_MUR)[number]) : "medium";
+})();
+/** Le libellé d'une qualité, et son coût par photo quand l'API le connaît. */
+const LIBELLES_QUALITE_MUR: Record<(typeof QUALITES_MUR)[number], string> = {
+  low: "Basse",
+  medium: "Moyenne",
+  high: "Haute",
+};
+const coutPhotoMur = (q: (typeof QUALITES_MUR)[number]): number | null => stats?.coutParPhotoMur?.[q] ?? null;
 /** Le maximum enregistré, borné comme l'API le lit ; absent ou hors bornes : 9. */
 const murPhotosMax = (() => {
   const n = Number(reglages["ia.murPhotosMax"]);
@@ -926,6 +949,43 @@ const derniere = premiere + lignes.length;
             son mur, et seuls les modèles jusqu'à ce nombre lui sont proposés.
           </span>
         </label>
+
+        {/* 06/12 : chaque photo d'un mur est redessinée seule, en petit (ia.murQualitePhoto). */}
+        <label class="block">
+          <span class="text-bo-muted">Qualité des photos du mur</span>
+          <span class="mt-1 flex flex-wrap items-center gap-3">
+            <select
+              name="murQualitePhoto"
+              id="murQualitePhoto"
+              class="block w-56 rounded border border-bo-border px-3 py-2"
+            >
+              {QUALITES_MUR.map((q) => (
+                <option value={q} selected={q === murQualitePhoto} data-cout={coutPhotoMur(q) ?? ""}>
+                  {LIBELLES_QUALITE_MUR[q]}
+                  {coutPhotoMur(q) !== null ? ` (~${coutPhotoMur(q)} c par photo)` : ""}
+                </option>
+              ))}
+            </select>
+            <span id="coutPhotoMur" class="text-sm text-bo-muted">
+              {coutPhotoMur(murQualitePhoto) !== null ? `environ ${coutPhotoMur(murQualitePhoto)} c par photo` : ""}
+            </span>
+          </span>
+          <span class="mt-1 block text-xs text-bo-muted">
+            Chaque photo d'un mur est redessinée séparément ; l'affiche finale est assemblée par le site, sans coût.
+          </span>
+        </label>
+        <script is:inline>
+          // Le coût par photo suit la qualité choisie, avant d'enregistrer.
+          (() => {
+            const choix = document.getElementById("murQualitePhoto");
+            const cout = document.getElementById("coutPhotoMur");
+            if (!choix || !cout) return;
+            choix.addEventListener("change", () => {
+              const c = choix.selectedOptions[0]?.dataset.cout;
+              cout.textContent = c ? `environ ${c} c par photo` : "";
+            });
+          })();
+        </script>
       </div>
 
       <button class="rounded bg-bo-accent px-4 py-2 text-white hover:opacity-90">
@@ -1066,10 +1126,15 @@ const derniere = premiere + lignes.length;
                 </div>
                 {/* La taille et le modèle de CETTE image (26/11) : rien ne
                     les montrait, et une image en 1024 × 1536 s'imprime en A3
-                    à 88 points par pouce, contre 136 en 1584 × 2240. */}
+                    à 88 points par pouce, contre 136 en 1584 × 2240. Un mur
+                    assemblé à partir des photos redessinées (06/12) porte le
+                    modèle « mur » : on écrit « Mur de photos ». */}
                 {(g.size || g.model) && (
-                  <div class="truncate text-bo-muted" title={[g.size, g.model].filter(Boolean).join(" · ")}>
-                    {[g.size?.replace("x", " × "), g.model].filter(Boolean).join(" · ")}
+                  <div
+                    class="truncate text-bo-muted"
+                    title={[g.size, g.model === "mur" ? "Mur de photos" : g.model].filter(Boolean).join(" · ")}
+                  >
+                    {[g.size?.replace("x", " × "), g.model === "mur" ? "Mur de photos" : g.model].filter(Boolean).join(" · ")}
                   </div>
                 )}
                 {g.erreur && (

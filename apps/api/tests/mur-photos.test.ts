@@ -30,7 +30,16 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import { MURS_EN_MEME_TEMPS, aTourDeRole, composerMur, lireDemandeMur } from "../src/mur-photos.js";
+import {
+  MURS_EN_MEME_TEMPS,
+  aTourDeRole,
+  composerMur,
+  decoupeAuCentre,
+  lireDemandeMur,
+  tailleDeLaTuile,
+  tuileUtilisable,
+} from "../src/mur-photos.js";
+import { REPERE_TUILE_MUR } from "../src/ia.js";
 import {
   FONDS_MUR,
   MESURES_MUR,
@@ -494,4 +503,106 @@ test("jusqu'à 9 photos (02/12) : un modèle par nombre de 2 à 9, les anciens i
   const lu = lireDemandeMur({ modele: "neuf", photos: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(nomPhoto) });
   assert.ok(lu.ok);
   assert.equal(lireDemandeMur({ modele: "huit", photos: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(nomPhoto) }).ok, false);
+});
+
+/* ------------------------------------------------------------------------ */
+/*  06/12 : le mur redessiné photo par photo (Alexandra : « on convertisse   */
+/*  chaque photo… dans une plus petite résolution pour que ce soit moins    */
+/*  cher. Et du coup, on pourra bouger le canevas »).                       */
+/* ------------------------------------------------------------------------ */
+
+test("tailleDeLaTuile (06/12) : portrait, paysage, presque carré (0,85 à 1,18 compris)", () => {
+  assert.deepEqual(tailleDeLaTuile(3000, 4000), { taille: "1024x1536", forme: "portrait", largeur: 1024, hauteur: 1536 });
+  assert.deepEqual(tailleDeLaTuile(4000, 3000), { taille: "1536x1024", forme: "paysage", largeur: 1536, hauteur: 1024 });
+  assert.equal(tailleDeLaTuile(1000, 1100).taille, "1024x1024");
+  assert.equal(tailleDeLaTuile(1180, 1000).taille, "1024x1024", "1,18 : borne comprise");
+  assert.equal(tailleDeLaTuile(850, 1000).taille, "1024x1024", "0,85 : borne comprise");
+  assert.equal(tailleDeLaTuile(1000, 1190).forme, "portrait");
+  assert.equal(tailleDeLaTuile(1190, 1000).forme, "paysage");
+});
+
+test("decoupeAuCentre (06/12) : la plus grande zone centrée au rapport voulu, en fractions", () => {
+  const presque = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  // Photo 4:3 vers une tuile 2:3 : toute la hauteur, la moitié de la largeur.
+  const a = decoupeAuCentre(4000, 3000, 2 / 3);
+  assert.ok(presque(a.h, 1) && presque(a.y, 0));
+  assert.ok(presque(a.l, 0.5) && presque(a.x, 0.25));
+  // Photo 3:4 vers une tuile 3:2 : toute la largeur, centrée en hauteur.
+  const b = decoupeAuCentre(3000, 4000, 3 / 2);
+  assert.ok(presque(b.l, 1) && presque(b.x, 0));
+  assert.ok(presque(b.h, 0.5) && presque(b.y, 0.25));
+  // Déjà au bon rapport : la photo entière.
+  assert.deepEqual(decoupeAuCentre(1024, 1536, 1024 / 1536), { x: 0, y: 0, l: 1, h: 1 });
+  // Le rapport en pixels est bien celui de la tuile.
+  const c = decoupeAuCentre(2048, 1365, 1);
+  assert.ok(Math.abs((c.l * 2048) / (c.h * 1365) - 1) < 1e-9);
+});
+
+test("lireDemandeMur avec { tuiles } (06/12) : des publicIds nus, au nombre des cases", () => {
+  const lu = lireDemandeMur({ modele: "deux", tuiles: [uuid(1), uuid(2)] }, { tuiles: true });
+  assert.ok(lu.ok);
+  if (lu.ok) assert.deepEqual(lu.demande.photos, [uuid(1), uuid(2)]);
+  // Un nom de photo n'est pas une tuile, ni un chemin.
+  assert.equal(lireDemandeMur({ modele: "deux", tuiles: ["x.jpg", uuid(2)] }, { tuiles: true }).ok, false);
+  assert.equal(lireDemandeMur({ modele: "deux", tuiles: [nomPhoto(1), uuid(2)] }, { tuiles: true }).ok, false);
+  // Mauvais nombre.
+  assert.equal(lireDemandeMur({ modele: "deux", tuiles: [uuid(1)] }, { tuiles: true }).ok, false);
+  // Sans l'option, `tuiles` ne remplace pas `photos` (POST /ia/mur inchangé).
+  assert.equal(lireDemandeMur({ modele: "deux", tuiles: [uuid(1), uuid(2)] }).ok, false);
+  assert.ok(lireDemandeMur({ modele: "deux", photos: [nomPhoto(1), nomPhoto(2)] }).ok);
+});
+
+test("tuileUtilisable (06/12) : seule une tuile prête de CE produit et de CE panier s'assemble", () => {
+  const bonne = {
+    status: "prete",
+    prompt: `consigne…\n${REPERE_TUILE_MUR}\n…`,
+    model: "gpt-image-2",
+    productId: 7,
+    cartId: "panier-1",
+    fullPath: "ia/x-pleine.png",
+  };
+  assert.equal(tuileUtilisable(bonne, 7, "panier-1"), true);
+  assert.equal(tuileUtilisable(undefined, 7, "panier-1"), false);
+  assert.equal(tuileUtilisable({ ...bonne, cartId: "autre" }, 7, "panier-1"), false, "autre panier");
+  assert.equal(tuileUtilisable({ ...bonne, productId: 8 }, 7, "panier-1"), false, "autre affiche");
+  assert.equal(tuileUtilisable({ ...bonne, status: "echec" }, 7, "panier-1"), false, "échouée");
+  assert.equal(tuileUtilisable({ ...bonne, prompt: "une affiche entière" }, 7, "panier-1"), false, "pas une tuile");
+  assert.equal(tuileUtilisable({ ...bonne, model: "mur" }, 7, "panier-1"), false, "un mur assemblé");
+  assert.equal(tuileUtilisable({ ...bonne, model: "ciel" }, 7, "panier-1"), false, "un ciel");
+  assert.equal(tuileUtilisable({ ...bonne, fullPath: null }, 7, "panier-1"), false, "purgée");
+});
+
+test("composerMur à partir de tuiles 1024 × 1536 (06/12) : la page entière, une tuile par case, recadrage respecté", async () => {
+  const m = MODELES_MUR_PAR_ID.get("quatre")!;
+  const lu = lireDemandeMur(
+    {
+      modele: "quatre",
+      tuiles: [1, 2, 3, 4].map(uuid),
+      // La première case recadrée dans le haut de sa tuile (fractions de la tuile).
+      cadrages: [{ x: 0, y: 0, l: 1, h: 0.5, tour: 0 }, null, null, null],
+      fond: "blanc",
+    },
+    { tuiles: true },
+  );
+  assert.ok(lu.ok);
+  if (!lu.ok) return;
+  // Tuile 1 : rouge en haut, bleue en bas ; les autres unies.
+  const haut = await sharp({ create: { width: 1024, height: 768, channels: 3, background: "#d02020" } }).png().toBuffer();
+  const tuile1 = await sharp({ create: { width: 1024, height: 1536, channels: 3, background: "#2040d0" } })
+    .composite([{ input: haut, left: 0, top: 0 }])
+    .png()
+    .toBuffer();
+  const tuiles = [tuile1, ...(await Promise.all(COULEURS.slice(1, 4).map((c) => unie(c, 1024, 1536))))];
+  const r = await composerMur(lu.demande, tuiles);
+  const meta = await sharp(r.png).metadata();
+  assert.equal(meta.width, PAGE_MUR.largeur);
+  assert.equal(meta.height, PAGE_MUR.hauteur);
+  const g = geometrieDuMur(m, false, PAGE_MUR.largeur, PAGE_MUR.hauteur);
+  const c0 = g.cases[0]!;
+  // Seul le haut (rouge) de la tuile 1 est gardé : le bas de la case est rouge aussi.
+  assert.ok(proche(await pixel(r.png, c0.x + Math.floor(c0.l / 2), c0.y + c0.h - 20), hex("#d02020")));
+  for (let i = 1; i < 4; i++) {
+    const c = g.cases[i]!;
+    assert.ok(proche(await pixel(r.png, c.x + Math.floor(c.l / 2), c.y + Math.floor(c.h / 2)), hex(COULEURS[i]!)), `case ${i}`);
+  }
 });

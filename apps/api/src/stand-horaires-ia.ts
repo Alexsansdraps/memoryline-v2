@@ -16,7 +16,7 @@ import {
   type Creneau,
   type HorairesStand,
 } from "@memoryline/types";
-import { cleOpenAIQuiSert } from "./openai-comptes.js";
+import { cleOpenAIQuiSert, pasDAppelOpenAIReel } from "./openai-comptes.js";
 
 const OPENAI_BASE = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/, "");
 const MODELES = [
@@ -101,6 +101,12 @@ export async function horairesDepuisTexte(
   actuel: { dateDebut: string | null; dateFin: string | null; horaires: HorairesStand | null },
   aujourdhui: string,
 ): Promise<{ dateDebut: string | null; dateFin: string | null; horaires: HorairesStand }> {
+  // En développement (06/12, Alexandra) : jamais de vrai appel à OpenAI
+  // (pasDAppelOpenAIReel, openai-comptes.ts) ; les horaires se saisissent à la main.
+  if (pasDAppelOpenAIReel())
+    throw new EchecHorairesIa(
+      "Pas d'IA en développement : aucun appel n'est envoyé à OpenAI depuis la copie locale. Saisissez les horaires à la main.",
+    );
   const cle = await cleOpenAIQuiSert();
   if (!cle)
     throw new EchecHorairesIa("L'IA n'est pas branchée : il manque OPENAI_API_KEY dans les réglages du serveur.");

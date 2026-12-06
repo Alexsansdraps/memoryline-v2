@@ -28,17 +28,65 @@
  * dans l'image, se lit et se compose toujours comme avant.
  * Hors de BO › Affiches IA, du plafond et des 3 essais du jour (MODELE_MUR,
  * ia.ts), comme le ciel : rien n'est payé à personne.
+ *
+ * LE MUR REDESSINÉ PHOTO PAR PHOTO (06/12). Alexandra : « si les personnes
+ * font un mur de photos, et ben du coup, ils peuvent pas redimensionner le
+ * canevas. Donc moi, j'ai idée que on convertisse chaque photo, mais du coup
+ * dans un plus petit, une plus petite résolution pour que ce soit moins cher.
+ * Et du coup, on pourra bouger le canevas. » Deux routes de plus :
+ *   - POST /ia/mur/photo : UNE photo, découpée au centre aux proportions de
+ *     sa tuile (tailleDeLaTuile, decoupeAuCentre), part seule au modèle en
+ *     style Memory Line, petite (1024 × 1536, 1536 × 1024 ou 1024 × 1024) et
+ *     à la qualité « ia.murQualitePhoto ». La ligne `ai_generation` porte
+ *     REPERE_TUILE_MUR dans sa consigne : elle compte au plafond et dans les
+ *     chiffres, jamais dans la galerie ni au panier ;
+ *   - POST /ia/mur/tuiles : le serveur assemble l'affiche à partir de ces
+ *     tuiles, comme POST /ia/mur à partir des photos (composerMur), gratuite,
+ *     en ligne MODELE_MUR dont la composition porte `tuiles`. C'est elle qui
+ *     va au panier, exactement comme un mur du 30/11.
+ * Entre les deux, le client déplace, recadre et redimensionne son montage
+ * sur le site sans aucun nouvel appel. POST /ia/mur reste pour les pages
+ * ouvertes avant la mise en ligne.
  */
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
 import { POLICES_AFFICHE } from "@memoryline/types";
 import { db, schema } from "./db/client.js";
-import { IA_DIR, MODELE_MUR, fabriquerApercu, ipDeLaRequete, murPhotosMax } from "./ia.js";
+import {
+  CREDIT_EPUISE,
+  IA_DIR,
+  MESSAGE_SUSPENDU,
+  MODELE_CIEL,
+  MODELE_MUR,
+  REPERE_TUILE_MUR,
+  alerterCreditEpuise,
+  cheminDisque,
+  consigneDUnePhotoDuMur,
+  coutAttenduDuModele,
+  coutDUnEchec,
+  coutDeLImage,
+  creditEpuiseRecemment,
+  depenseDuMoisCents,
+  editerImages,
+  fabriquerApercu,
+  ipDeLaRequete,
+  murPhotosMax,
+  origineDeLaDemande,
+  rafaleDepassee,
+  reglages,
+  simulationDev,
+  type EnvoiAuModele,
+  type FormeTuileMur,
+  type UsageOpenAI,
+} from "./ia.js";
+import { iaBranchee } from "./openai-comptes.js";
+import { appliquerVariables } from "./ia-style.js";
+import { consigneEnTexte } from "./consigne-texte.js";
 import { compteurParMinute } from "./ciel.js";
 import { clientDeLaRequete } from "./comptes.js";
 import {
@@ -115,16 +163,34 @@ export interface DemandeMur {
 /** Une photo déposée par /ia/photo : « <uuid>.jpg », rien d'autre. */
 const NOM_PHOTO = /^(?:ia\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg)$/;
 
-/** Lit et contrôle le corps de POST /ia/mur. Exportée pour les essais. */
-export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande: DemandeMur } | { ok: false; error: string } {
+/** Une tuile (06/12) : le publicId nu d'une photo redessinée par POST /ia/mur/photo. */
+const ID_TUILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Lit et contrôle le corps de POST /ia/mur. Exportée pour les essais.
+ * `tuiles` (06/12, POST /ia/mur/tuiles) : les cases reçoivent les publicIds
+ * des photos déjà redessinées (`b.tuiles`) au lieu des photos (`b.photos`) ;
+ * ils sont rangés dans `demande.photos`. Le reste ne change pas.
+ */
+export function lireDemandeMur(
+  b: Record<string, unknown>,
+  options: { tuiles?: boolean } = {},
+): { ok: true; demande: DemandeMur } | { ok: false; error: string } {
   const modele = MODELES_MUR_PAR_ID.get(String(b.modele ?? ""));
   if (!modele) return { ok: false, error: "Modèle inconnu" };
-  if (!Array.isArray(b.photos) || b.photos.length !== modele.nombre)
+  const brutes = options.tuiles ? b.tuiles : b.photos;
+  if (!Array.isArray(brutes) || brutes.length !== modele.nombre)
     return { ok: false, error: `Ce modèle attend ${modele.nombre} photos` };
   const photos: string[] = [];
-  for (const p of b.photos) {
-    const nom = NOM_PHOTO.exec(String(p ?? "").split("?")[0] ?? "")?.[1];
-    if (!nom) return { ok: false, error: "Photo invalide : renvoyez-la d'abord à /ia/photo" };
+  for (const p of brutes) {
+    const nom = options.tuiles
+      ? ID_TUILE.test(String(p ?? "")) ? String(p) : undefined
+      : NOM_PHOTO.exec(String(p ?? "").split("?")[0] ?? "")?.[1];
+    if (!nom)
+      return {
+        ok: false,
+        error: options.tuiles ? "Photo invalide : créez-la de nouveau" : "Photo invalide : renvoyez-la d'abord à /ia/photo",
+      };
     photos.push(nom);
   }
   const brutsCadrages = Array.isArray(b.cadrages) ? b.cadrages : [];
@@ -214,6 +280,69 @@ export function lireDemandeMur(b: Record<string, unknown>): { ok: true; demande:
       format,
     },
   };
+}
+
+/** Les tailles d'une tuile de mur (06/12) : les tailles standard du modèle, les moins chères. */
+export type TailleTuileMur = "1024x1536" | "1536x1024" | "1024x1024";
+
+/**
+ * La taille et la forme de la tuile d'une photo de mur (06/12), d'après la
+ * photo (déjà tournée) : presque carrée — rapport largeur/hauteur de 0,85 à
+ * 1,18, bornes comprises — en 1024 × 1024 ; plus haute en 1024 × 1536 ; plus
+ * large en 1536 × 1024. Pure, testée.
+ */
+export function tailleDeLaTuile(
+  l: number,
+  h: number,
+): { taille: TailleTuileMur; forme: FormeTuileMur; largeur: number; hauteur: number } {
+  const r = l > 0 && h > 0 ? l / h : 1;
+  if (r >= 0.85 && r <= 1.18) return { taille: "1024x1024", forme: "carre", largeur: 1024, hauteur: 1024 };
+  if (r < 0.85) return { taille: "1024x1536", forme: "portrait", largeur: 1024, hauteur: 1536 };
+  return { taille: "1536x1024", forme: "paysage", largeur: 1536, hauteur: 1024 };
+}
+
+/**
+ * La plus grande zone au rapport `rapport` (largeur/hauteur), CENTRÉE dans
+ * une photo de l × h, en fractions de la photo : l'une des deux dimensions
+ * vaut 1 (06/12). C'est elle qui part au modèle ; le site reprojette ensuite
+ * le cadrage du client dans la tuile (cadrageSurLaTuile). Pure, testée.
+ */
+export function decoupeAuCentre(
+  l: number,
+  h: number,
+  rapport: number,
+): { x: number; y: number; l: number; h: number } {
+  if (!(l > 0 && h > 0 && rapport > 0)) return { x: 0, y: 0, l: 1, h: 1 };
+  if (l / h > rapport) {
+    const fl = Math.min(1, (h * rapport) / l);
+    return { x: (1 - fl) / 2, y: 0, l: fl, h: 1 };
+  }
+  const fh = Math.min(1, l / rapport / h);
+  return { x: 0, y: (1 - fh) / 2, l: 1, h: fh };
+}
+
+/**
+ * Une tuile peut-elle entrer dans l'affiche assemblée (06/12) ? Elle doit
+ * être une photo de mur redessinée (REPERE_TUILE_MUR), prête, par le vrai
+ * modèle — ni un mur, ni un ciel —, pour CE produit et CE panier : une tuile
+ * d'un autre panier ne s'assemble pas aux frais de la boutique. Pure, testée.
+ */
+export function tuileUtilisable(
+  t: { status: string | null; prompt: string | null; model: string | null; productId: number | null; cartId: string | null; fullPath: string | null } | undefined,
+  productId: number,
+  cartId: string,
+): boolean {
+  return (
+    !!t &&
+    t.status === "prete" &&
+    (t.prompt ?? "").includes(REPERE_TUILE_MUR) &&
+    !!t.model &&
+    t.model !== MODELE_MUR &&
+    t.model !== MODELE_CIEL &&
+    t.productId === productId &&
+    t.cartId === cartId &&
+    !!t.fullPath
+  );
 }
 
 const enXml = (s: string) =>
@@ -357,6 +486,42 @@ export async function aTourDeRole<T>(f: () => Promise<T>): Promise<{ ok: true; v
   }
 }
 
+/**
+ * Compose le mur à son tour (aTourDeRole), puis écrit la pleine définition et
+ * l'aperçu filigrané. Commune à POST /ia/mur (les photos) et, depuis le
+ * 06/12, à POST /ia/mur/tuiles (les photos redessinées). null : file pleine.
+ */
+async function composerEtEcrire(
+  d: DemandeMur,
+  images: Buffer[],
+  publicId: string,
+): Promise<{ apercu: string; largeur: number; hauteur: number; flous: number[] } | null> {
+  const fait = await aTourDeRole(async () => {
+    const r = await composerMur(d, images);
+    await writeFile(resolve(IA_DIR, `${publicId}-pleine.png`), r.png);
+    const apercu = await fabriquerApercu(r.png, `${publicId}-apercu.jpg`);
+    return { apercu, largeur: r.largeur, hauteur: r.hauteur, flous: r.flous };
+  });
+  return fait ? fait.valeur : null;
+}
+
+/** Le panier et l'affiche d'une demande de mur : contrôles communs (06/12). */
+async function produitEtPanier(
+  c: Context,
+  b: Record<string, unknown>,
+): Promise<{ ok: true; produit: typeof schema.products.$inferSelect; cartId: string } | { ok: false; reponse: Response }> {
+  const productId = Number(b.productId);
+  const [produit] = Number.isFinite(productId)
+    ? await db.select().from(schema.products).where(eq(schema.products.id, productId))
+    : [];
+  if (!produit) return { ok: false, reponse: c.json({ error: "Affiche introuvable" }, 404) };
+  if (!produit.photoWallEnabled || produit.status === "archived")
+    return { ok: false, reponse: c.json({ error: "Cette affiche n'est pas un mur de photos" }, 400) };
+  const cartId = typeof b.cartId === "string" ? b.cartId.trim().slice(0, 100) : "";
+  if (!cartId) return { ok: false, reponse: c.json({ error: "Panier manquant" }, 400) };
+  return { ok: true, produit, cartId };
+}
+
 export function mountMurPhotosRoutes(app: Hono): void {
   /**
    * GET /ia/mur/modeles → les modèles (cases en fractions), les fonds, les
@@ -436,14 +601,9 @@ export function mountMurPhotosRoutes(app: Hono): void {
       const client = await clientDeLaRequete(c);
       try {
         const debut = Date.now();
-        const fait = await aTourDeRole(async () => {
-          const r = await composerMur(d, photos);
-          await writeFile(resolve(IA_DIR, `${publicId}-pleine.png`), r.png);
-          const apercu = await fabriquerApercu(r.png, `${publicId}-apercu.jpg`);
-          return { apercu, largeur: r.largeur, hauteur: r.hauteur, flous: r.flous };
-        });
+        const fait = await composerEtEcrire(d, photos, publicId);
         if (!fait) return c.json({ error: "Trop de murs en préparation, réessayez dans un instant" }, 503);
-        const { apercu, largeur, hauteur, flous } = fait.valeur;
+        const { apercu, largeur, hauteur, flous } = fait;
         const nomPleine = `${publicId}-pleine.png`;
         await db.insert(schema.aiGenerations).values({
           publicId,
@@ -480,6 +640,283 @@ export function mountMurPhotosRoutes(app: Hono): void {
         return c.json({ publicId, status: "prete", apercu: `/ia/apercu/${publicId}`, flous });
       } catch (e) {
         console.error("Mur de photos : composition impossible :", e instanceof Error ? e.message : e);
+        return c.json({ error: "Le mur n'a pas pu être composé, réessayez." }, 500);
+      }
+    },
+  );
+
+  /**
+   * POST /ia/mur/photo { productId, cartId, photo: "ia/<uuid>.jpg", tour: 0..3 }
+   * → { publicId, status: "prete", apercu, largeur, hauteur, decoupe } (06/12).
+   *
+   * UNE photo du mur redessinée seule en style Memory Line (Alexandra : « on
+   * convertisse chaque photo… dans une plus petite résolution pour que ce
+   * soit moins cher. Et du coup, on pourra bouger le canevas »). Le quart de
+   * tour choisi par le client d'abord, puis la plus grande zone centrée aux
+   * proportions de la tuile (`decoupe`, fractions de la photo tournée), qui
+   * part une fois au modèle, petite, à la qualité « ia.murQualitePhoto ».
+   * Synchrone, comme /ia/generer. Les mêmes protections qu'une affiche :
+   * plafond du mois, crédit épuisé, anti-rafale (à part : un mur de neuf
+   * photos et quelques « Refaire » ne doivent pas tomber en 429).
+   */
+  app.post(
+    "/ia/mur/photo",
+    bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: "Demande trop lourde" }, 413) }),
+    async (c: Context) => {
+      if (!simulationDev && !(await iaBranchee())) return c.json({ error: "Génération IA non configurée" }, 503);
+      const reg = await reglages();
+      const ip = ipDeLaRequete(c);
+      if (rafaleDepassee(`mur-photo:${ip}`, 3 * reg["ia.rafaleParMinute"]))
+        return c.json({ error: "Trop de demandes d'affilée, réessayez dans une minute" }, 429);
+      // Le plafond, contrôlé avant chaque photo, sans verrou : trois photos
+      // lancées ensemble peuvent le dépasser de trois tuiles au plus.
+      if ((await depenseDuMoisCents("affiches")) >= reg["ia.plafondMensuelCents"])
+        return c.json({ error: MESSAGE_SUSPENDU, plafondAtteint: true }, 503);
+      if (await creditEpuiseRecemment()) return c.json({ error: MESSAGE_SUSPENDU, creditEpuise: true }, 402);
+
+      const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+      const pp = await produitEtPanier(c, b);
+      if (!pp.ok) return pp.reponse;
+      const { produit, cartId } = pp;
+      const nom = NOM_PHOTO.exec(String(b.photo ?? "").split("?")[0] ?? "")?.[1];
+      if (!nom) return c.json({ error: "Photo invalide : renvoyez-la d'abord à /ia/photo" }, 400);
+      const tourLu = Number(b.tour);
+      const tour = (Number.isInteger(tourLu) && tourLu >= 0 && tourLu <= 3 ? tourLu : 0) as CadrageMur["tour"];
+
+      let brut: Buffer;
+      try {
+        brut = await readFile(resolve(IA_DIR, nom));
+      } catch {
+        // Effacée par la purge des photos inutilisées (6 h) : le site la renvoie et réessaie.
+        return c.json({ error: "Photo introuvable : renvoyez-la d'abord à /ia/photo", photoPerdue: true }, 404);
+      }
+
+      // La photo est déjà debout (EXIF appliqué par normaliserPhoto) : seul le
+      // quart de tour du client reste à appliquer, AVANT la découpe.
+      let decoupe: { x: number; y: number; l: number; h: number };
+      let envoyee: Buffer;
+      let tuile: ReturnType<typeof tailleDeLaTuile>;
+      try {
+        const tournee = tour ? await sharp(brut).rotate(tour * 90).toBuffer() : brut;
+        const meta = await sharp(tournee).metadata();
+        const W = meta.width ?? 1;
+        const H = meta.height ?? 1;
+        tuile = tailleDeLaTuile(W, H);
+        decoupe = decoupeAuCentre(W, H, tuile.largeur / tuile.hauteur);
+        const left = Math.max(0, Math.min(W - 1, Math.round(decoupe.x * W)));
+        const top = Math.max(0, Math.min(H - 1, Math.round(decoupe.y * H)));
+        const width = Math.max(1, Math.min(W - left, Math.round(decoupe.l * W)));
+        const height = Math.max(1, Math.min(H - top, Math.round(decoupe.h * H)));
+        envoyee = await sharp(tournee).extract({ left, top, width, height }).jpeg({ quality: 90 }).toBuffer();
+      } catch {
+        return c.json({ error: "Photo illisible : renvoyez-la d'abord à /ia/photo" }, 400);
+      }
+
+      // La consigne Memory Line de la boutique, puis celle de la tuile, en dernier.
+      const formats: Record<FormeTuileMur, string> = { portrait: "portrait", paysage: "landscape", carre: "square" };
+      const consigne = [
+        appliquerVariables(consigneEnTexte(reg["ia.stylePrompt"]), {
+          OUTPUT_FORMAT: `${formats[tuile.forme]} illustration tile (one photo of a collage, not a full poster)`,
+          CUSTOMER_REQUEST: "",
+        }),
+        consigneDUnePhotoDuMur(tuile.forme),
+      ]
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join("\n\n");
+
+      const modele = reg["ia.modele"];
+      const qualite = reg["ia.murQualitePhoto"];
+      const publicId = randomUUID();
+      const client = await clientDeLaRequete(c);
+      const provenance = await origineDeLaDemande(c);
+      await db.insert(schema.aiGenerations).values({
+        publicId,
+        productId: produit.id,
+        cartId,
+        customerId: client?.id ?? null,
+        // Aucune photo d'origine gardée : la purge des 6 h vaut pour elle (vie privée).
+        sourcePath: null,
+        prompt: consigne,
+        model: modele,
+        size: tuile.taille,
+        status: "en_cours",
+        ip,
+        origine: provenance.origine,
+        standId: provenance.standId,
+      });
+
+      const debut = Date.now();
+      let usage: UsageOpenAI | null = null;
+      let envoi: EnvoiAuModele = { taille: tuile.taille, qualite };
+      // Le coût attendu de CETTE taille et qualité, plutôt que les 8 c fixes du
+      // réglage : une tuile basse ne doit pas compter comme une affiche.
+      const plancher = () =>
+        coutAttenduDuModele(modele, envoi.taille, envoi.qualite)?.cents ?? reg["ia.coutParImageCents"];
+      try {
+        const pleine = await editerImages(
+          [{ nom: `${publicId}.jpg`, donnees: envoyee, type: "image/jpeg" }],
+          consigne,
+          modele,
+          tuile.taille,
+          qualite,
+          reg["ia.fidelite"],
+          (u) => {
+            usage = u;
+          },
+          (e) => {
+            envoi = e;
+          },
+        );
+        await writeFile(resolve(IA_DIR, `${publicId}-pleine.png`), pleine);
+        const apercu = await fabriquerApercu(pleine, `${publicId}-apercu.jpg`);
+        const meta = await sharp(pleine).metadata();
+        const costCents = coutDeLImage(modele, usage, envoi, plancher());
+        await db
+          .update(schema.aiGenerations)
+          .set({
+            status: "prete",
+            previewPath: apercu,
+            fullPath: `ia/${publicId}-pleine.png`,
+            size: envoi.taille,
+            costCents,
+          })
+          .where(eq(schema.aiGenerations.publicId, publicId));
+        console.log(
+          `[mur-photo] ${publicId} prête en ${Math.round((Date.now() - debut) / 1000)} s ` +
+            `(${modele}, ${envoi.taille}, qualité « ${envoi.qualite ?? "non envoyée"} », ${costCents} c)`,
+        );
+        return c.json({
+          publicId,
+          status: "prete",
+          apercu: `/ia/apercu/${publicId}`,
+          largeur: meta.width ?? tuile.largeur,
+          hauteur: meta.height ?? tuile.hauteur,
+          decoupe,
+        });
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        const costCents = coutDUnEchec(e, { modele, envoi, usage, coutParImageCents: plancher() });
+        await db
+          .update(schema.aiGenerations)
+          .set({ status: "echec", erreur: message.slice(0, 1000), size: envoi.taille, costCents })
+          .where(eq(schema.aiGenerations.publicId, publicId))
+          .catch(() => undefined);
+        console.error(`[mur-photo] ${publicId} échouée${costCents ? ` (${costCents} c comptés au plafond)` : ""} :`, message);
+        if (CREDIT_EPUISE.test(message)) {
+          void alerterCreditEpuise();
+          return c.json({ publicId, status: "echec", error: MESSAGE_SUSPENDU, creditEpuise: true }, 402);
+        }
+        return c.json({ publicId, status: "echec", error: "Cette photo n'a pas pu être créée, réessayez." }, 500);
+      }
+    },
+  );
+
+  /**
+   * POST /ia/mur/tuiles — le corps de POST /ia/mur, `tuiles` (les publicIds
+   * des photos redessinées, dans l'ordre des cases) à la place de `photos`,
+   * les cadrages en fractions de chaque tuile (06/12)
+   * → { publicId, status: "prete", apercu, flous }.
+   *
+   * L'affiche assemblée par le serveur à partir des tuiles, comme un mur du
+   * 30/11 à partir des photos : gratuite, MODELE_MUR, sa composition (avec
+   * `tuiles`) dans le prompt. C'est elle que le site met au panier ; /ia/generer
+   * refuse de la renvoyer au modèle.
+   */
+  app.post(
+    "/ia/mur/tuiles",
+    bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ error: "Demande trop lourde" }, 413) }),
+    async (c: Context) => {
+      const ip = ipDeLaRequete(c);
+      if (tropDeMurs(ip)) return c.json({ error: "Trop de demandes d'affilée, réessayez dans une minute" }, 429);
+      const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+      const lue = lireDemandeMur(b, { tuiles: true });
+      if (!lue.ok) return c.json({ error: lue.error }, 400);
+      // Le texte n'est jamais dessiné dans l'image : il est posé par-dessus
+      // (lignes de la ligne de panier), comme sur l'affiche photo.
+      const d: DemandeMur = { ...lue.demande, texte: null };
+      const max = await murPhotosMax();
+      if (d.photos.length > max) return c.json({ error: `Un mur de photos en prend ${max} au plus` }, 400);
+      const pp = await produitEtPanier(c, b);
+      if (!pp.ok) return pp.reponse;
+      const { produit, cartId } = pp;
+
+      // Chaque tuile : une photo de mur redessinée, prête, de CE produit et de
+      // CE panier, dont la pleine définition se lit encore.
+      const ids = [...new Set(d.photos)];
+      const lignes = await db
+        .select({
+          publicId: schema.aiGenerations.publicId,
+          status: schema.aiGenerations.status,
+          prompt: schema.aiGenerations.prompt,
+          model: schema.aiGenerations.model,
+          productId: schema.aiGenerations.productId,
+          cartId: schema.aiGenerations.cartId,
+          fullPath: schema.aiGenerations.fullPath,
+        })
+        .from(schema.aiGenerations)
+        .where(inArray(schema.aiGenerations.publicId, ids));
+      const parId = new Map(lignes.map((l) => [l.publicId, l]));
+      const lues = new Map<string, Buffer>();
+      const perdues: string[] = [];
+      for (const id of ids) {
+        const t = parId.get(id);
+        const chemin = tuileUtilisable(t, produit.id, cartId) ? cheminDisque(t!.fullPath) : null;
+        try {
+          if (!chemin) throw new Error("tuile inutilisable");
+          lues.set(id, await readFile(chemin));
+        } catch {
+          perdues.push(id);
+        }
+      }
+      if (perdues.length)
+        return c.json(
+          { error: "Certaines photos ne sont plus disponibles : créez-les de nouveau.", tuilesPerdues: perdues },
+          404,
+        );
+      const images = d.photos.map((id) => lues.get(id)!);
+
+      const publicId = randomUUID();
+      const client = await clientDeLaRequete(c);
+      const provenance = await origineDeLaDemande(c);
+      try {
+        const debut = Date.now();
+        const fait = await composerEtEcrire(d, images, publicId);
+        if (!fait) return c.json({ error: "Trop de murs en préparation, réessayez dans un instant" }, 503);
+        const { apercu, largeur, hauteur, flous } = fait;
+        await db.insert(schema.aiGenerations).values({
+          publicId,
+          productId: produit.id,
+          cartId,
+          customerId: client?.id ?? null,
+          sourcePath: null,
+          prompt: JSON.stringify({
+            mur: true,
+            tuiles: d.photos,
+            modele: d.modele.id,
+            cadrages: d.cadrages,
+            fond: d.fond,
+            texte: null,
+            ...(d.bandeLignes ? { bandeLignes: d.bandeLignes } : {}),
+            ...(d.zone ? { zone: d.zone } : {}),
+            ...(d.sens === "paysage" ? { sens: d.sens } : {}),
+            format: d.format,
+          }),
+          model: MODELE_MUR,
+          size: `${largeur}x${hauteur}`,
+          status: "prete",
+          previewPath: apercu,
+          fullPath: `ia/${publicId}-pleine.png`,
+          // Gratuite : les tuiles ont déjà compté, chacune.
+          costCents: 0,
+          ip,
+          origine: provenance.origine,
+          standId: provenance.standId,
+        });
+        console.log(`[mur-tuiles] ${publicId} : ${d.modele.id}, ${d.fond}, ${d.photos.length} tuiles, en ${Date.now() - debut} ms`);
+        return c.json({ publicId, status: "prete", apercu: `/ia/apercu/${publicId}`, flous });
+      } catch (e) {
+        console.error("Mur de photos (tuiles) : composition impossible :", e instanceof Error ? e.message : e);
         return c.json({ error: "Le mur n'a pas pu être composé, réessayez." }, 500);
       }
     },

@@ -17,7 +17,7 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db, schema } from "./db/client.js";
 import { tc, type Langue } from "./courriels/index.js";
 import { fr } from "./courriels/fr.js";
-import { cleDansLeEnv, cleOpenAIQuiSert } from "./openai-comptes.js";
+import { cleDansLeEnv, cleOpenAIQuiSert, pasDAppelOpenAIReel } from "./openai-comptes.js";
 
 /** Les langues du site autres que le français, dans l'ordre du back-office. */
 export const LANGUES_ETRANGERES = ["en", "de", "it", "es", "ja", "zh"] as const;
@@ -159,7 +159,8 @@ const OPENAI_BASE = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1")
 );
 
 export function traductionDisponible(): boolean {
-  return cleDansLeEnv();
+  // En développement, la fausse traduction (06/12) est toujours là.
+  return cleDansLeEnv() || pasDAppelOpenAIReel();
 }
 
 const CONSIGNE = (langue: LangueEtrangere) =>
@@ -189,6 +190,15 @@ export async function proposerTraduction(
   langue: LangueEtrangere,
   precisions?: string,
 ): Promise<Record<string, string>> {
+  // En développement (06/12, Alexandra) : jamais de vrai appel à OpenAI. Une
+  // fausse traduction, chaque valeur précédée de « [<langue>] », pour voir le
+  // parcours sans rien payer (pasDAppelOpenAIReel, openai-comptes.ts).
+  if (pasDAppelOpenAIReel())
+    return Object.fromEntries(
+      Object.entries(champs)
+        .filter(([, v]) => typeof v === "string" && v.trim())
+        .map(([k, v]) => [k, `[${langue}] ${v.trim()}`]),
+    );
   const cle = await cleOpenAIQuiSert();
   if (!cle)
     throw new EchecTraduction(

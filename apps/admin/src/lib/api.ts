@@ -1949,6 +1949,13 @@ export interface StatsIA {
    * sûre parce qu'OpenAI a refusé la grande. null sinon.
    */
   repliDeTaille?: { depuis: string; affiches: number; repliees: number; tailleSure: string } | null;
+  /**
+   * 06/12 : le coût attendu d'une photo de mur redessinée seule (1024 × 1536),
+   * en centimes, pour chaque qualité ; null sans tarif connu. Et la qualité
+   * réglée (« ia.murQualitePhoto »).
+   */
+  coutParPhotoMur?: { low: number | null; medium: number | null; high: number | null };
+  murQualitePhoto?: "low" | "medium" | "high";
   /** Délai au-delà duquel une photo non achetée peut être effacée. */
   purgeJours: number;
   total: { essais: number; coutCents: number };

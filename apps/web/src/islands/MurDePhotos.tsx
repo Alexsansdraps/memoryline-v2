@@ -27,18 +27,12 @@ import {
 import { t, lien, LANGUE_DEFAUT, LOCALE_COMPLETE, type CleUi, type Langue } from "../i18n/utils.ts";
 import { browserApi, formatPrice, getCartId, versLePanier } from "../lib/api.ts";
 import { lirePanier } from "../lib/api-navigateur.ts";
-import {
-  apercuAbsolu,
-  attendreApercu,
-  ErreurIA,
-  genererAffiche,
-  verifierFormatPhoto,
-  TYPES_PHOTO,
-  type EchecIA,
-} from "../lib/ia.ts";
+import { ErreurIA, verifierFormatPhoto, TYPES_PHOTO, type EchecIA } from "../lib/ia.ts";
 import {
   cadrageDansLaCase,
-  composerMur,
+  cadrageSurLaTuile,
+  composerMurTuiles,
+  convertirPhotoMur,
   envoyerPhotoMur,
   ErreurMur,
   geometrieDuMur,
@@ -46,15 +40,18 @@ import {
   modeleDansLeSens,
   pageDansLeSens,
   paysagePossible,
+  PhotoPerdue,
   pppDansLaCase,
+  tuilesFaites,
   zoneDeDepart,
   ZONE_MIN_MUR,
   type CadrageMur,
   type CatalogueMur,
-  type DemandeMur,
+  type DemandeMurTuiles,
   type EchecMur,
   type ModeleMur,
   type SensMur,
+  type TuileMur,
   type ZoneMur,
 } from "../lib/mur-photos.ts";
 import {
@@ -99,8 +96,14 @@ import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.ts
  * filigrané. La ligne de panier est celle d'une affiche IA sans personnage
  * (aiPublicId), sans rien toucher au panier ni à la caisse. Pas d'IA
  * jusqu'au 02/12 ; depuis, le montage est le style « Mur de photos » de
- * l'affiche photo, et sa plaque entière part UNE fois à l'IA au bouton
- * « Créer mon affiche » (creerAffiche) pour le style Memory Line.
+ * l'affiche photo. Du 02/12 au 06/12, sa plaque entière partait UNE fois à
+ * l'IA ; depuis le 06/12 (Alexandra : « on convertisse chaque photo, mais du
+ * coup dans un plus petit, une plus petite résolution pour que ce soit moins
+ * cher. Et du coup, on pourra bouger le canevas »), chaque photo part seule,
+ * en petit, au bouton « Créer mon affiche » (creerAffiche) : sa tuile en
+ * style Memory Line remplace la photo dans l'aperçu, et tout reste réglable
+ * sans nouvel appel. L'affiche finale est assemblée par le serveur à partir
+ * des tuiles au moment du panier (POST /ia/mur/tuiles, gratuit).
  * Depuis le 02/12, les lignes de texte ne sont plus dans l'image : elles
  * partent avec la ligne de panier (`texts.lines`), au format de l'affiche
  * photo, et se posent comme elles sur l'aperçu, au panier et à l'impression.
@@ -154,6 +157,12 @@ export interface MurDePhotosProps {
  * replié aussi) et « Créer mon affiche » ; 2. Votre affiche (l'attente, le
  * résultat, « Une autre version », « Continuer ») ; 3. Format et panier — les étapes de l'affiche
  * photo (AfficheIA.tsx). Les deux dernières attendent l'affiche créée.
+ *
+ * 06/12 : 2. Votre affiche suit la création des photos une à une (« Photos
+ * créées : 2 / 5 »), porte « Continuer » et, depuis la demande de Margaux
+ * (« mettre le texte au même niveau que les personnages, donc à l'étape 2 »),
+ * « Ajouter du texte (facultatif) ». Plus d'« Une autre version » : « Refaire
+ * cette photo » sur la photo choisie.
  */
 type Onglet = "photos" | "affiche" | "format";
 const ONGLETS: readonly Onglet[] = ["photos", "affiche", "format"];
@@ -172,9 +181,29 @@ interface PhotoMur {
   chemin?: string;
   largeur?: number;
   hauteur?: number;
-  /** Le cadrage choisi par le client ; absent : centré. */
+  /**
+   * Le cadrage choisi par le client ; absent : centré. En fractions de ce que
+   * l'aperçu montre (source) : la photo, puis sa tuile dès qu'elle existe.
+   */
   cadrage?: CadrageMur;
+  /** 06/12 : la photo redessinée seule par l'IA ; elle remplace la photo partout dans le montage. */
+  tuile?: TuileMur;
+  /** 06/12 : sa conversion, attendue ou en cours, ou son échec. */
+  conversion?: "attente" | "en_cours" | "echec";
+  echecConversion?: EchecIA;
 }
+
+/**
+ * Ce que l'aperçu montre d'une photo (06/12) : sa tuile dès qu'elle est là,
+ * sinon la vignette de la photo. Le cadrage, la géométrie et le dessin
+ * passent tous par ici.
+ */
+function source(p: PhotoMur): { href: string; l: number; h: number } {
+  return p.tuile ? { href: p.tuile.apercu, l: p.tuile.l, h: p.tuile.h } : { href: p.vignette, l: p.l, h: p.h };
+}
+
+/** Combien de photos du même mur chez l'IA à la fois (06/12). */
+const CONVERSIONS_SIMULTANEES = 3;
 
 /** Côté de la vignette : assez pour un grand aperçu, léger à dessiner. */
 const COTE_VIGNETTE = 1000;
@@ -582,43 +611,14 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     return { places, bande };
   });
   /**
-   * Ce que le client a fait du montage, sans rien de calculé (03/12) : le
-   * modèle, les photos et leurs cadrages, le fond, le bloc, le sens.
-   */
-  const entreesDuMontage = () =>
-    JSON.stringify({
-      m: modele()?.id ?? null,
-      p: photos()
-        .slice(0, nombre())
-        .map((p) => [p.chemin ?? null, p.cadrage ?? null]),
-      f: fondId(),
-      z: zone(),
-      s: sensDuMontage(),
-    });
-  /**
-   * L'affiche créée par l'IA à partir du montage (02/12, voir creerAffiche),
-   * avec la bande des lignes et les entrées d'où elle vient (03/12).
-   */
-  const [stylise, setStylise] = createSignal<{
-    publicId: string;
-    apercu: string;
-    signature: string;
-    bande: number;
-    entrees: string;
-  } | null>(null);
-  /**
    * La bande seule : la géométrie ne se refait pas à chaque lettre tapée.
    *
-   * 03/12 : le texte se tape à l'étape 1, AVANT la création (« Ajouter un
-   * texte (facultatif) », replié par défaut) : sa bande part avec la plaque.
-   * Une fois l'affiche créée, tant que le montage est le sien, sa bande reste
-   * celle d'alors : retoucher une ligne ne défait pas l'affiche (ni ne coûte
-   * un essai) ; les lignes se posent sur elle, et se glissent.
+   * 06/12 : plus de bande figée à la création (03/12) — l'IA ne voit plus la
+   * plaque, seulement chaque photo, et l'affiche s'assemble gratuitement :
+   * la bande suit le texte, tapé maintenant à l'étape 2, et le bloc de
+   * photos lui laisse la place en direct.
    */
-  const bandeLignes = createMemo(() => {
-    const s = stylise();
-    return s && s.entrees === entreesDuMontage() ? s.bande : placesDuMontage().bande;
-  });
+  const bandeLignes = createMemo(() => placesDuMontage().bande);
   /**
    * Les lignes remplies telles qu'on les dessine et qu'elles partent au
    * panier : à leur place à elles une fois glissées, sinon à la leur dans la
@@ -663,7 +663,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const g = geo();
     const r = g?.cases[i];
     if (!p || !r) return null;
-    return cadrageDansLaCase(p.cadrage, p.l, p.h, r.l / r.h);
+    const s = source(p);
+    return cadrageDansLaCase(p.cadrage, s.l, s.h, r.l / r.h);
   };
 
   /** Les cases dont la photo risque d'être floue au format choisi (avertissement coupé, voir AVERTIR_FLOU). */
@@ -678,8 +679,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     g.cases.forEach((r, i) => {
       const p = photos()[i];
       const cad = cadrageCase(i);
-      if (!p || !cad || !p.largeur || !p.hauteur) return;
-      const W = cad.tour % 2 ? p.hauteur : p.largeur;
+      // La tuile (06/12) a ses pixels à elle ; sinon, ceux de la photo envoyée.
+      const pl = p?.tuile ? p.tuile.l : p?.largeur;
+      const ph = p?.tuile ? p.tuile.h : p?.hauteur;
+      if (!p || !cad || !pl || !ph) return;
+      const W = cad.tour % 2 ? ph : pl;
       if (pppDansLaCase(c, cad.l * W, r.l, format()) < c.seuilPppFlou) sortie.push(i);
     });
     return sortie;
@@ -689,6 +693,23 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   const enEnvoi = () => photos().slice(0, nombre()).some((p) => p.etat === "envoi");
   const enEchec = () => photos().slice(0, nombre()).some((p) => p.etat === "echec");
   const pret = () => !!modele() && manquantes() === 0 && !enEnvoi() && !enEchec();
+  /*
+   * 06/12 : les photos du montage encore sans tuile, et l'état de leur
+   * création. Les photos en surplus, hors des cases du modèle, ne sont
+   * jamais converties.
+   */
+  const aConvertir = () =>
+    photos()
+      .slice(0, nombre())
+      .filter((p) => !p.tuile);
+  const toutesConverties = () => pret() && aConvertir().length === 0;
+  const enConversion = () => photos().some((p) => p.conversion === "en_cours" || p.conversion === "attente");
+  const echecsConversion = () => photos().filter((p) => p.conversion === "echec");
+  /** Photos créées / à créer dans le montage, pour « Photos créées : 2 / 5 ». */
+  const compteConversion = () => {
+    const l = photos().slice(0, nombre());
+    return { n: l.filter((p) => p.tuile).length, total: l.length };
+  };
 
   /* ---------------------------------------------------------------- Envois */
 
@@ -720,12 +741,132 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
           envoisEnCours--;
           enRoute.delete(id);
           lancerEnvois();
+          // 06/12 : une photo qui attendait sa création n'attendait que son envoi.
+          lancerConversions();
         });
     }
   }
   function renvoyer(id: number) {
     attente.push(id);
     lancerEnvois();
+  }
+
+  /* ------------------------------------------- Conversions (06/12) */
+
+  /*
+   * Chaque photo du montage passe seule à l'IA (06/12, Alexandra : « on
+   * convertisse chaque photo… dans une plus petite résolution pour que ce
+   * soit moins cher. Et du coup, on pourra bouger le canevas ») : trois à la
+   * fois au plus, chaque tuile remplaçant sa photo dans l'aperçu dès qu'elle
+   * arrive. Une photo qui a sa tuile n'y retourne jamais, sauf par
+   * « Refaire cette photo ». Les photos sont suivies par leur id, jamais par
+   * leur place : elles bougent pendant l'attente.
+   */
+  const attenteConv: number[] = [];
+  let convEnCours = 0;
+  /** Les photos chez l'IA en ce moment (une photo remise par « Annuler » ne repart pas deux fois). */
+  const convEnRoute = new Set<number>();
+  /** La fenêtre est partie (retour à l'affiche photo) : les tuiles arrivées vont au cache seulement. */
+  let detruite = false;
+  onCleanup(() => {
+    detruite = true;
+    attenteConv.length = 0;
+  });
+  /** Ces causes vaudraient pour toutes les photos : la file s'arrête là. */
+  const arreteLaFile = (code: EchecIA) => code === "credit" || code === "plafond" || code === "indisponible";
+
+  function lancerConversions() {
+    if (detruite) return;
+    let i = 0;
+    while (convEnCours < CONVERSIONS_SIMULTANEES && i < attenteConv.length) {
+      const id = attenteConv[i]!;
+      const p = untrack(photos).find((x) => x.id === id);
+      if (!p) {
+        // Retirée entre-temps : elle sort de la file (« Annuler » l'y remet).
+        attenteConv.splice(i, 1);
+        continue;
+      }
+      // Encore à l'envoi : elle garde sa place, le .then de l'envoi relance.
+      if (p.etat !== "ok" || !p.chemin) {
+        i++;
+        continue;
+      }
+      attenteConv.splice(i, 1);
+      void convertir(p);
+    }
+  }
+
+  async function convertir(p: PhotoMur) {
+    const id = p.id;
+    convEnCours++;
+    convEnRoute.add(id);
+    // « Refaire cette photo » : le même tour que la tuile d'avant, donc la même
+    // découpe, et le cadrage (en fractions de l'ancienne tuile) reste juste.
+    const refaire = !!p.tuile;
+    const tour: TuileMur["tour"] = p.tuile ? p.tuile.tour : (p.cadrage?.tour ?? 0);
+    const productId = props.product.id;
+    const cartId = getCartId();
+    majPhoto(id, (x) => ({ ...x, conversion: "en_cours", echecConversion: undefined }));
+    let chemin = p.chemin!;
+    try {
+      let r: Awaited<ReturnType<typeof convertirPhotoMur>>;
+      try {
+        r = await convertirPhotoMur({ productId, cartId, photo: chemin, tour });
+      } catch (e) {
+        if (!(e instanceof PhotoPerdue)) throw e;
+        // La photo a quitté le serveur (6 h) : elle repart, puis un seul nouvel essai.
+        const envoi = await envoyerPhotoMur(p.fichier);
+        chemin = envoi.chemin;
+        majPhoto(id, (x) => ({ ...x, chemin: envoi.chemin, largeur: envoi.largeur, hauteur: envoi.hauteur }));
+        r = await convertirPhotoMur({ productId, cartId, photo: chemin, tour });
+      }
+      const tuile: TuileMur = { ...r, tour, cartId, productId };
+      // Payée : gardée même si la fenêtre est partie, elle resservira au retour.
+      tuilesFaites.set(p.fichier, tuile);
+      if (detruite) return;
+      majPhoto(id, (x) => {
+        let cadrage = x.cadrage;
+        if (!refaire) {
+          const t = x.cadrage?.tour ?? 0;
+          // Tournée pendant la création : la tuile garde le tour envoyé, le
+          // reste du tour s'applique à elle, la tuile entière dans sa case.
+          cadrage =
+            t === tour
+              ? cadrageSurLaTuile(x.cadrage, r.decoupe)
+              : { x: 0, y: 0, l: 1, h: 1, tour: (((t - tour) % 4) + 4) % 4 as CadrageMur["tour"] };
+        }
+        return { ...x, tuile, conversion: undefined, echecConversion: undefined, cadrage };
+      });
+    } catch (e) {
+      if (detruite) return;
+      // Perdue une deuxième fois juste après l'envoi : le service ne suit pas.
+      const code: EchecIA = e instanceof ErreurIA ? e.code : e instanceof PhotoPerdue ? "indisponible" : "inconnu";
+      majPhoto(id, (x) => ({ ...x, conversion: "echec", echecConversion: code }));
+      // Crédit, plafond, service absent : les suivantes échoueraient pareil.
+      if (arreteLaFile(code)) {
+        const restantes = attenteConv.splice(0);
+        for (const k of restantes) majPhoto(k, (x) => ({ ...x, conversion: "echec", echecConversion: code }));
+      }
+    } finally {
+      convEnCours--;
+      convEnRoute.delete(id);
+      lancerConversions();
+    }
+  }
+
+  /** Met la photo `id` dans la file des créations (sans doublon) et lance la file. */
+  function aConvertirDeNouveau(id: number) {
+    if (convEnRoute.has(id)) return;
+    majPhoto(id, (x) => ({ ...x, conversion: "attente", echecConversion: undefined }));
+    if (!attenteConv.includes(id)) attenteConv.push(id);
+    lancerConversions();
+  }
+
+  /** « Refaire cette photo » (06/12) : une seule nouvelle création, pour elle ; l'ancienne reste comptée. */
+  function refaireLaPhoto(i: number) {
+    const p = photos()[i];
+    if (!p?.tuile || p.conversion === "en_cours" || p.conversion === "attente") return;
+    aConvertirDeNouveau(p.id);
   }
 
   /** Remplacer la photo d'une case (`remplacer`), sinon remplir les cases vides dans l'ordre. */
@@ -776,6 +917,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
         continue;
       }
       const nouvelle: PhotoMur = { id: prochainId++, fichier: f, vignette: v.url, l: v.l, h: v.h, etat: "envoi" };
+      // 06/12 : une photo déjà redessinée pour ce panier et ce produit (retour
+      // de « Changer de style », photo remise) reprend sa tuile, sans appel.
+      // Jamais de création à l'arrivée : seulement à « Créer mon affiche ».
+      const deja = tuilesFaites.get(f);
+      if (deja && deja.cartId === getCartId() && String(deja.productId) === String(props.product.id)) nouvelle.tuile = deja;
       if (cible != null && photos()[cible]) {
         const ancienne = photos()[cible]!;
         URL.revokeObjectURL(ancienne.vignette);
@@ -873,6 +1019,11 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       attente.push(a.photo.id);
       lancerEnvois();
     }
+    // De même pour sa création (06/12), si elle attendait encore son tour.
+    if (a.photo.conversion === "attente" && !convEnRoute.has(a.photo.id) && !attenteConv.includes(a.photo.id)) {
+      attenteConv.push(a.photo.id);
+      lancerConversions();
+    }
     setChoisie(i);
     queueMicrotask(() => caseActive() != null && surfaceGestes?.focus({ preventScroll: true }));
   }
@@ -967,7 +1118,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   /** La case dont la photo se manipule (contour rouge), quand l'aperçu en direct est montré. */
   const caseActive = (): number | null => {
     const i = choisie();
-    if (i == null || i >= nombre() || !photos()[i] || renduMontre() || !geo()) return null;
+    if (i == null || i >= nombre() || !photos()[i] || !geo()) return null;
     return i;
   };
   /** La transformée SVG de la photo de la case `i` (coordonnées de la page). */
@@ -976,12 +1127,13 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const r = geo()?.cases[i];
     const cad = cadrageCase(i);
     if (!ph || !r || !cad) return null;
-    const W = cad.tour % 2 ? ph.h : ph.l;
-    const H = cad.tour % 2 ? ph.l : ph.h;
+    const src = source(ph);
+    const W = cad.tour % 2 ? src.h : src.l;
+    const H = cad.tour % 2 ? src.l : src.h;
     const s = Math.max(r.l / (cad.l * W), r.h / (cad.h * H));
     const tx = r.x + r.l / 2 - (cad.x + cad.l / 2) * W * s;
     const ty = r.y + r.h / 2 - (cad.y + cad.h / 2) * H * s;
-    return `translate(${tx} ${ty}) scale(${s}) ${transformeeDuTour(cad.tour, ph.l, ph.h)}`;
+    return `translate(${tx} ${ty}) scale(${s}) ${transformeeDuTour(cad.tour, src.l, src.h)}`;
   };
   /** Déplace la photo de la case `i` de dx, dy (unités de la page) et la zoome de `zoom`, sans jamais découvrir la case. */
   function modifierCadrage(i: number, dx: number, dy: number, zoom: number) {
@@ -989,8 +1141,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const r = geo()?.cases[i];
     const cad = cadrageCase(i);
     if (!p || !r || !cad) return;
-    const W = cad.tour % 2 ? p.h : p.l;
-    const H = cad.tour % 2 ? p.l : p.h;
+    const src = source(p);
+    const W = cad.tour % 2 ? src.h : src.l;
+    const H = cad.tour % 2 ? src.l : src.h;
     const rapport = r.l / r.h;
     const s = r.l / (cad.l * W);
     const lcMax = Math.min(W, H * rapport);
@@ -1022,8 +1175,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const r = i == null ? undefined : geo()?.cases[i];
     const cad = i == null ? null : cadrageCase(i);
     if (!p || !r || !cad) return 1;
-    const W = cad.tour % 2 ? p.h : p.l;
-    const H = cad.tour % 2 ? p.l : p.h;
+    const src = source(p);
+    const W = cad.tour % 2 ? src.h : src.l;
+    const H = cad.tour % 2 ? src.l : src.h;
     return Math.min(W, H * (r.l / r.h)) / (cad.l * W);
   }
 
@@ -1322,8 +1476,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * reste à sa place (déjà réglé, il y reste aussi) et ses poignées s'effacent.
    */
   const [optionsOuvertes, setOptionsOuvertes] = createSignal(false);
-  /** Le bloc se règle sur l'aperçu en direct seulement (le rendu final est une image). */
-  const blocReglable = () => optionsOuvertes() && !renduMontre() && !!geo() && !!zoneVue();
+  /** Le bloc se règle sur l'aperçu en direct, le même aux trois étapes depuis le 06/12. */
+  const blocReglable = () => optionsOuvertes() && !!geo() && !!zoneVue();
   /** Le cadre pointillé qui suit le geste ; null hors du geste. */
   const [zoneEnCours, setZoneEnCours] = createSignal<ZoneMur | null>(null);
   let gesteBloc: {
@@ -1762,21 +1916,30 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
 
   /* ----------------------------------------------- Rendu final, panier */
 
-  const demande = createMemo<DemandeMur | null>(() => {
+  /*
+   * 06/12 : l'affiche n'est plus la plaque entière redessinée par l'IA (02/12
+   * au 06/12), mais l'assemblage des tuiles, fait par le serveur en pleine
+   * définition (POST /ia/mur/tuiles), sans IA ni coût. Il se fait au clic
+   * « Ajouter au panier », et resert tant que rien de ce qui s'y voit n'a
+   * changé (signatureTuiles) : le modèle, les tuiles, leurs cadrages, le
+   * fond, la bande des lignes, le bloc, le sens. Ni le format (le mur est
+   * toujours composé en A3, l'impression A4 le réduit, relecture du 30/11),
+   * ni la quantité, ni le texte lui-même (il part avec la ligne de panier).
+   */
+  const demande = createMemo<DemandeMurTuiles | null>(() => {
     const m = modele();
-    if (!m || !pret()) return null;
+    if (!m || !toutesConverties()) return null;
     const liste = photos().slice(0, m.nombre);
     return {
       productId: Number(props.product.id),
       cartId: "",
       modele: m.id,
-      photos: liste.map((p) => p.chemin!),
+      tuiles: liste.map((p) => p.tuile!.publicId),
+      // En fractions des tuiles : la source de l'aperçu (06/12).
       cadrages: liste.map((p, i) => (p.cadrage ? cadrageCase(i) : null)),
       fond: fondId(),
       // Plus de ligne dans l'image (02/12) : les lignes de l'affiche partent
-      // avec la ligne de panier ; le serveur leur garde leur bande sous les
-      // photos. Elles n'entrent donc pas dans la signature : les retaper ou
-      // les glisser ne recompose rien, sauf quand la bande change.
+      // avec la ligne de panier ; le serveur leur garde leur bande sous les photos.
       texte: null,
       ...(bandeLignes() > 0 ? { bandeLignes: bandeLignes() } : {}),
       // Le bloc de photos placé par le client (02/12) ; absent : la place de départ.
@@ -1786,88 +1949,23 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       format: format() === "A3" ? "A3" : "A4",
     };
   });
-  // Le format n'entre pas dans la signature (relecture du 30/11) : le mur
-  // est toujours composé en A3 et l'impression A4 le réduit ; passer de A4
-  // à A3 recomposait pour rien un PNG de plusieurs dizaines de Mo gardé
-  // 30 jours sur le disque. L'avertissement « floue » se calcule ici.
-  const signature = () => {
+  const signatureTuiles = () => {
     const d = demande();
     return d ? JSON.stringify({ ...d, format: "" }) : "";
   };
-  const [rendu, setRendu] = createSignal<{ publicId: string; apercu: string; signature: string } | null>(null);
-  /** Le rendu final montré, tant que rien n'a changé depuis. */
-  const renduValable = () => {
-    const r = rendu();
-    return r && r.signature === signature() ? r : null;
-  };
-  /**
-   * Le rendu final montré à la place de l'aperçu en direct, sauf à l'étape
-   * « Photos » (01/12) : tout s'y fait sur l'aperçu, qui doit rester là même
-   * en revenant du format (la rangée des vignettes, elle, restait utilisable
-   * sous le rendu final).
-   */
-  /*
-   * 02/12 (Alexandra : « Montage, puis IA sur le tout », « juste la plaque
-   * entière ») : l'affiche n'est plus le montage composé tel quel, mais ce
-   * montage redessiné UNE fois en style Memory Line. Au bouton « Créer mon
-   * affiche » de l'étape Format, la plaque entière — composée par le serveur,
-   * sans les lignes de texte, qui restent posées par-dessus — part à l'IA
-   * (POST /ia/generer avec `mur`) : un essai du jour sur le site, aucune
-   * limite au stand, le plafond de toujours. Le résultat (`stylise`) devient
-   * l'image de l'affiche : aperçu filigrané, panier, impression. Il ne vaut
-   * que pour la composition d'où il vient (`signature`) : un modèle, une
-   * photo, un cadrage, un fond ou une bande de texte changés demandent de
-   * le recréer. Le montage composé seul n'est plus montré.
-   */
-  // `stylise` est déclaré plus haut (03/12) : la bande des lignes en dépend.
-  const styliseValable = () => {
-    const s = stylise();
-    return s && s.signature === signature() ? s : null;
-  };
-  /** Une création en cours chez l'IA (une à trois minutes) : son chrono, comme l'affiche photo. */
-  const [enCreation, setEnCreation] = createSignal(false);
-  /** « Une autre version », sans compte d'essais : plus de limite par jour (03/12). */
-  const libelleAutreVersion = () => tr("ia.autre_version");
-  const [secondes, setSecondes] = createSignal(0);
-  let chrono: ReturnType<typeof setInterval> | undefined;
-  onCleanup(() => clearInterval(chrono));
-  const renduMontre = () => (volet() === "photos" ? null : styliseValable());
+  /** L'affiche assemblée, et ce d'où elle vient. */
+  const [rendu, setRendu] = createSignal<{ publicId: string; signature: string } | null>(null);
+  /** L'assemblage en cours, au clic « Ajouter au panier ». */
   const [compose, setCompose] = createSignal(false);
   const [ajout, setAjout] = createSignal(false);
   const [echecFinal, setEchecFinal] = createSignal<string | null>(null);
 
   function messageMur(code: EchecMur): string {
-    if (code === "photo_perdue") return tr("mur.err.photos");
+    if (code === "photo_perdue") return tr("mur.err.tuiles");
     if (code === "rafale") return tr("ia.err.rafale");
     if (code === "indisponible") return tr("ia.err.indisponible");
     return tr("mur.err.composition");
   }
-
-  async function composer(): Promise<{ publicId: string; apercu: string } | null> {
-    const d = demande();
-    if (!d) return null;
-    const deja = renduValable();
-    if (deja) return deja;
-    setCompose(true);
-    setEchecFinal(null);
-    const sig = signature();
-    try {
-      const r = await composerMur({ ...d, cartId: getCartId() });
-      setRendu({ publicId: r.publicId, apercu: r.apercu, signature: sig });
-      return r;
-    } catch (e) {
-      setEchecFinal(messageMur(e instanceof ErreurMur ? e.code : "inconnu"));
-      return null;
-    } finally {
-      setCompose(false);
-    }
-  }
-
-  /*
-   * Le rendu final ne se compose plus de lui-même à l'étape « Format »
-   * (02/12) : il n'est plus l'affiche, seulement ce qui part à l'IA, au
-   * bouton « Créer mon affiche » (creerAffiche).
-   */
 
   /** Le message d'un échec de l'IA, comme sur l'affiche photo (AfficheIA.tsx, messageEchec). */
   function messageIA(code: EchecIA): string {
@@ -1879,53 +1977,21 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   }
 
   /**
-   * « Créer mon affiche », puis « Générer une autre version » (02/12) : la
-   * plaque entière composée (composer, gratuit, réutilisé tant que rien ne
-   * change) part UNE fois à l'IA pour le style Memory Line. Chaque appui est
-   * un essai, comme sur l'affiche photo.
+   * « Créer mon affiche » (06/12) : seules les photos du montage encore sans
+   * tuile, et pas déjà en route, partent à l'IA, chacune seule ; l'étape
+   * « Votre affiche » suit leur arrivée. Toutes là : « Continuer », sans appel.
    */
-  async function creerAffiche() {
-    if (enCreation() || compose() || ajout() || !pret()) return;
+  function creerAffiche() {
+    if (ajout() || !pret()) return;
     setEchecFinal(null);
-    const sig = signature();
-    const bande = bandeLignes();
-    const entrees = entreesDuMontage();
-    // L'étape « Votre affiche » attend avec le client (03/12).
+    for (const p of photos().slice(0, nombre()))
+      if (!p.tuile && p.conversion !== "en_cours" && p.conversion !== "attente") {
+        majPhoto(p.id, (x) => ({ ...x, conversion: "attente", echecConversion: undefined }));
+        if (!attenteConv.includes(p.id)) attenteConv.push(p.id);
+      }
+    lancerConversions();
     allerA("affiche");
-    const r = await composer();
-    if (!r) {
-      if (!styliseValable()) allerA("photos");
-      return;
-    }
-    setEnCreation(true);
-    setSecondes(0);
-    const debut = Date.now();
-    clearInterval(chrono);
-    chrono = setInterval(() => setSecondes(Math.round((Date.now() - debut) / 1000)), 1000);
-    try {
-      const gen = await genererAffiche({ productId: props.product.id, mur: r.publicId, cartId: getCartId() });
-      const url = apercuAbsolu(gen.apercuUrl);
-      // « en_cours » : l'image n'existe pas encore, on attend qu'elle réponde.
-      const prete = gen.status === "prete" ? url : await attendreApercu(url);
-      setStylise({ publicId: gen.publicId, apercu: prete, signature: sig, bande, entrees });
-    } catch (e) {
-      // Le montage composé a pu disparaître du serveur entre-temps (404) :
-      // le prochain essai le recompose.
-      setRendu(null);
-      const code = e instanceof ErreurIA ? e.code : "inconnu";
-      setEchecFinal(messageIA(code));
-      // Sans affiche, le message se lit sous « Créer mon affiche » (03/12).
-      if (!styliseValable()) allerA("photos");
-    } finally {
-      clearInterval(chrono);
-      setEnCreation(false);
-    }
   }
-  // Une demande changée efface le refus d'avant : la nouvelle peut passer.
-  createEffect(() => {
-    signature();
-    untrack(() => echecFinal() && !ajout() && setEchecFinal(null));
-  });
 
   /*
    * « Modifier » depuis le panier (relecture du 30/11) : la fiche reçoit
@@ -2003,19 +2069,50 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   });
 
   async function ajouterAuPanier() {
-    if (ajout() || compose() || enCreation() || !pret()) return;
+    if (ajout() || compose() || !toutesConverties()) return;
+    const d = demande();
+    if (!d) return;
     // Les lignes telles qu'elles sont au moment de composer : la bande du
     // rendu est la leur.
     const lignesDuPanier = lignesAffichees();
     const encre = couleur();
     // Le sens du rendu composé : celui de la demande (02/12).
     const couche = sensDuMontage() === "paysage";
-    // L'affiche en style Memory Line (02/12), jamais le montage seul : sans
-    // elle (pas encore créée, ou plus valable), le bouton est « Créer mon affiche ».
-    const r = styliseValable();
-    if (!r) return;
-    setAjout(true);
     setEchecFinal(null);
+    // L'affiche assemblée à partir des tuiles (06/12) : déjà faite pour ce
+    // montage, elle resert ; sinon le serveur l'assemble (gratuit).
+    const sig = signatureTuiles();
+    let r = rendu()?.signature === sig ? rendu() : null;
+    if (!r) {
+      setCompose(true);
+      try {
+        const c = await composerMurTuiles({ ...d, cartId: getCartId() });
+        r = { publicId: c.publicId, signature: sig };
+        setRendu(r);
+      } catch (e) {
+        const perdues = e instanceof ErreurMur ? e.tuilesPerdues : [];
+        if (perdues.length) {
+          // Des tuiles ne sont plus au serveur : elles se recréent (« Créer
+          // mon affiche »), les autres restent.
+          for (const p of photos())
+            if (p.tuile && perdues.includes(p.tuile.publicId)) {
+              tuilesFaites.delete(p.fichier);
+              const tour = p.tuile.tour;
+              majPhoto(p.id, (x) => ({
+                ...x,
+                tuile: undefined,
+                cadrage: tour ? { x: 0, y: 0, l: 1, h: 1, tour } : undefined,
+              }));
+            }
+          allerA("photos");
+          setEchecFinal(tr("mur.err.tuiles"));
+        } else setEchecFinal(messageMur(e instanceof ErreurMur ? e.code : "inconnu"));
+        return;
+      } finally {
+        setCompose(false);
+      }
+    }
+    setAjout(true);
     // La ligne d'une affiche IA sans personnage (contrat du serveur, 30/11),
     // avec ses lignes de texte (02/12) au format de l'affiche photo
     // (AfficheIA.tsx, ajouterUneAffiche) : toutes posées, à la place qu'on
@@ -2180,9 +2277,15 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
   // Les noms de l'affiche photo pour les deux dernières (03/12).
   const nomOnglet = (o: Onglet) =>
     tr(o === "photos" ? "mur.etape.photos" : o === "affiche" ? "ia.etape.votre_affiche" : "ia.etape.format_panier");
-  /** Une étape qui se touche : « Photos » toujours, « Votre affiche » dès la création lancée, le format l'affiche là. */
+  /**
+   * Une étape qui se touche : « Photos » toujours ; « Votre affiche » dès
+   * qu'une photo est créée ou en route (06/12) ; le format quand toutes les
+   * photos du montage ont leur tuile.
+   */
   const ongletOuvert = (o: Onglet) =>
-    o === "photos" || !!styliseValable() || (o === "affiche" && (enCreation() || compose()));
+    o === "photos" ||
+    toutesConverties() ||
+    (o === "affiche" && photos().some((p) => p.tuile || p.conversion));
 
   /* ------------------------------------------------------------- Rendus */
 
@@ -2257,15 +2360,17 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                     <g clip-path={`url(#${uid}-c${i()})`}>
                       <rect x={r.x} y={r.y} width={r.l} height={r.h} fill={vide} />
                       <g transform={placement() ?? ""}>
-                        <image href={ph().vignette} width={ph().l} height={ph().h} preserveAspectRatio="none" />
+                        {/* La tuile dès qu'elle arrive (06/12), sinon la photo. */}
+                        <image href={source(ph()).href} width={source(ph()).l} height={source(ph()).h} preserveAspectRatio="none" />
                       </g>
                       {/* Son envoi (01/12) : un voile léger tant qu'elle part — la
                           photo reste visible, et se manipule déjà —, une teinte
                           rouge légère si l'envoi a échoué (« Réessayer » dessus). */}
-                      <Show when={ph().etat === "envoi"}>
+                      {/* Sa création chez l'IA (06/12) : le même voile que l'envoi. */}
+                      <Show when={ph().etat === "envoi" || ph().conversion === "attente" || ph().conversion === "en_cours"}>
                         <rect x={r.x} y={r.y} width={r.l} height={r.h} fill="#ffffff" opacity="0.35" />
                       </Show>
-                      <Show when={ph().etat === "echec"}>
+                      <Show when={ph().etat === "echec" || ph().conversion === "echec"}>
                         <rect
                           x={r.x}
                           y={r.y}
@@ -2331,9 +2436,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
         <Show when={caseActive() !== null && !glisse() && placementDe(caseActive()!)}>
           <g opacity="0.35" style={{ "pointer-events": "none" }} transform={placementDe(caseActive()!) ?? ""} data-mur-fantome>
             <image
-              href={photos()[caseActive()!]?.vignette}
-              width={photos()[caseActive()!]?.l}
-              height={photos()[caseActive()!]?.h}
+              href={photos()[caseActive()!] ? source(photos()[caseActive()!]!).href : undefined}
+              width={photos()[caseActive()!] ? source(photos()[caseActive()!]!).l : undefined}
+              height={photos()[caseActive()!] ? source(photos()[caseActive()!]!).h : undefined}
               preserveAspectRatio="none"
             />
           </g>
@@ -2415,7 +2520,8 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * 130 px), elle passe sur deux rangées plutôt que de perdre sa croix sous
    * le bord de l'aperçu.
    */
-  const [tailleBarre, setTailleBarre] = createSignal({ l: 194, h: 52 });
+  // 06/12 : 240 px avec « Refaire cette photo » ; mesurée ensuite de toute façon.
+  const [tailleBarre, setTailleBarre] = createSignal({ l: 240, h: 52 });
   const observateurBarre =
     typeof ResizeObserver === "undefined"
       ? null
@@ -2702,6 +2808,31 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                 <path d="M18.1 2.4v4.4h-4.4" />
               </Icone>
             </button>
+            {/* « Refaire cette photo » (06/12) : seulement sur une photo déjà
+                redessinée ; une seule nouvelle création, pour elle. */}
+            <Show when={caseActive() != null && photos()[caseActive()!]?.tuile}>
+              <button
+                type="button"
+                class={BOUTON_CASE}
+                title={tr("mur.refaire_photo")}
+                aria-label={tr("mur.refaire_photo")}
+                aria-disabled={
+                  (() => {
+                    const c = photos()[caseActive() ?? -1]?.conversion;
+                    return c === "en_cours" || c === "attente";
+                  })() || undefined
+                }
+                onClick={agir(refaireLaPhoto)}
+                data-mur-refaire
+              >
+                <Icone>
+                  <path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.6" />
+                  <path d="M20 3.5v5.1h-5.1" />
+                  <path d="M20 12a8 8 0 0 1-13.7 5.7L4 15.4" />
+                  <path d="M4 20.5v-5.1h5.1" />
+                </Icone>
+              </button>
+            </Show>
             <button
               type="button"
               class={`${BOUTON_CROIX} ml-1`}
@@ -2729,7 +2860,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * comme avant. La photo choisie a sa surface des gestes, par-dessus.
    */
   const prisesDesPhotos = () => (
-    <Show when={!renduMontre() ? geo() : null}>
+    <Show when={geo()}>
       {(g) => (
         <For each={g().cases}>
           {(r, i) => (
@@ -2761,7 +2892,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
    * photo choisie mord dessus (placeDansLaCase).
    */
   const calqueDesPhotos = () => (
-    <Show when={!renduMontre() ? geo() : null}>
+    <Show when={geo()}>
       {(g) => (
         <For each={g().cases}>
           {(r, i) => {
@@ -2820,6 +2951,27 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         // il déborde alors un peu, centré, plutôt que de se couper.
                         class="pointer-events-auto relative inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-paper px-4 py-1 text-sm font-medium text-terracotta-deep shadow ring-1 ring-terracotta/40 transition-colors hover:bg-paper-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2"
                         data-mur-reessayer={i()}
+                      >
+                        {tr("mur.photos.reessayer")}
+                      </button>
+                    </Show>
+                    {/* Sa création chez l'IA (06/12) : le rond qui tourne et ce
+                        qui se passe ; en échec, « Réessayer » la remet dans la file. */}
+                    <Show when={p().etat === "ok" && (p().conversion === "attente" || p().conversion === "en_cours")}>
+                      <span
+                        class="relative flex max-w-full items-center gap-1.5 rounded-full bg-paper/90 px-2.5 py-1 text-xs font-medium shadow-sm"
+                        role="status"
+                      >
+                        <span class="ml-spinner shrink-0" aria-hidden="true" />
+                        <span class="min-w-0 truncate">{tr("mur.conversion")}</span>
+                      </span>
+                    </Show>
+                    <Show when={p().etat === "ok" && p().conversion === "echec"}>
+                      <button
+                        type="button"
+                        onClick={() => aConvertirDeNouveau(p().id)}
+                        class="pointer-events-auto relative inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-paper px-4 py-1 text-sm font-medium text-terracotta-deep shadow ring-1 ring-terracotta/40 transition-colors hover:bg-paper-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2"
+                        data-mur-reessayer-conversion={i()}
                       >
                         {tr("mur.photos.reessayer")}
                       </button>
@@ -2958,8 +3110,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
       volet() === "photos" &&
       photos().length >= 2 &&
       caseActive() === null &&
-      !glisse() &&
-      !renduMontre(),
+      !glisse(),
     trouver: () => {
       const g = geo();
       if (indicePhotosVu || !boiteApercu || !g) return null;
@@ -3053,7 +3204,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
               fantome = el;
               poserFantome();
             }}
-            src={photos()[g().de]?.vignette}
+            src={photos()[g().de] ? source(photos()[g().de]!).href : undefined}
             alt=""
             aria-hidden="true"
             draggable={false}
@@ -3116,19 +3267,10 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       data-mur-apercu
                       ref={suivreApercu}
                     >
-                      <Show when={renduMontre()} fallback={apercuDirect()}>
-                        {(r) => (
-                          <img
-                            // Déjà complète (creerAffiche) : la repréfixer
-                            // donnait « /api/api/… », une image cassée (03/12).
-                            src={r().apercu}
-                            alt={tr("mur.apercu_alt")}
-                            draggable={false}
-                            class="absolute inset-0 h-full w-full object-contain"
-                            data-mur-rendu
-                          />
-                        )}
-                      </Show>
+                      {/* L'aperçu en direct aux trois étapes (06/12) : les tuiles y
+                          remplacent les photos ; l'affiche assemblée par le
+                          serveur ne sert qu'au panier. */}
+                      {apercuDirect()}
                       {prisesDesPhotos()}
                       {calqueDesPhotos()}
                       {cadreDuBloc()}
@@ -3142,7 +3284,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         class="pointer-events-none absolute inset-0 z-[9] [&>div]:max-w-[calc(100%-8px)] [&>div]:whitespace-normal!"
                         data-mur-indice-photos
                       />
-                      <Show when={compose() && !enCreation()}>
+                      <Show when={compose()}>
                         <div class="absolute inset-0 z-[10] flex items-center justify-center bg-paper/60">
                           <p class="flex items-center gap-2 bg-paper px-4 py-2 text-sm" role="status">
                             <span class="ml-spinner" aria-hidden="true" />
@@ -3150,22 +3292,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           </p>
                         </div>
                       </Show>
-                      {/* L'attente de l'IA (02/12), comme sur l'affiche photo : ce
-                          qui se passe, combien de temps compter, le chrono. */}
-                      <Show when={enCreation()}>
-                        <div class="absolute inset-0 z-[10] flex flex-col items-center justify-center gap-3 bg-paper/70 p-6 text-center">
-                          <span class="ml-spinner" aria-hidden="true" />
-                          <p class="text-sm font-medium" role="status">
-                            {tr("ia.generation")}
-                          </p>
-                          <p class="text-xs text-ink-soft">{tr("ia.generation_duree")}</p>
-                          <p class="text-xs tabular-nums text-ink-soft">{secondes()} s</p>
-                        </div>
-                      </Show>
+                      {/* Plus de voile d'attente sur tout l'aperçu (06/12) : chaque
+                          photo montre sa création dans sa case (calqueDesPhotos). */}
                     </div>
-                    <Show when={renduMontre()}>
-                      <p class="mt-2 text-xs text-ink-soft">{tr("mur.apercu_serveur")}</p>
-                    </Show>
                     {/* Ce qui se fait sur la photo choisie (01/12). Plus de phrase
                         permanente « Touchez une photo… » (03/12, « simplifier à
                         mort ») : l'animation de la première fois le montre. */}
@@ -3199,7 +3328,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                       <div class="mb-3">
                         <button
                           type="button"
-                          disabled={enCreation() || ajout()}
+                          disabled={ajout()}
                           onClick={() => props.onStyles?.(photos()[0]?.fichier ?? null, relaisAPasser())}
                           class="inline-flex min-h-8 items-center gap-1.5 text-sm text-ink-soft underline underline-offset-4 transition-colors hover:text-ink disabled:opacity-60"
                           data-mur-styles
@@ -3235,9 +3364,9 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                     {/* 1. Les photos (03/12) : de quoi les ajouter, le relais du
                         téléphone, le compte ; le modèle suit tout seul, et le
                         sens, le modèle et le bloc réglable sont dans « Plus
-                        d'options », replié ; dessous, « Ajouter du texte
-                        (facultatif) », replié aussi ; en bas, « Créer mon affiche ».
-                        Tout le reste se fait sur l'aperçu, sur la photo choisie. */}
+                        d'options », replié ; en bas, « Créer mon affiche ». Le
+                        texte est à l'étape 2 depuis le 06/12. Tout le reste
+                        se fait sur l'aperçu, sur la photo choisie. */}
                     <div id={idEtape("photos")} hidden={volet() !== "photos"}>
                       {/* Au stand, ni zone de dépôt ni bouton fichier (03/12,
                           Alexandra : « c'est juste pour moi en mode test ») :
@@ -3388,17 +3517,85 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         </div>
                       </details>
 
-                      {/* Le texte À L'ÉTAPE 1, avant la création (03/12, Alexandra :
-                          « le texte doit être avant la génération de l'affiche, donc
-                          sur la partie 1 », « après plus d'options et avant créer
-                          mon affiche », « mets facultatif pour le texte ») :
-                          FERMÉ par défaut (« par défaut fermer stp »). Celui de l'affiche
-                          photo, à l'identique — trois lignes, leurs polices et
-                          tailles, la première en capitales, la couleur. Tapé avant
-                          la création, il réserve sa bande (bandeLignes) : le bloc
-                          de photos lui laisse la place, et l'IA reçoit la plaque
-                          telle qu'elle sera. */}
-                      <details class="group mt-4 border border-ink/15" data-volet="texte">
+                      <Show when={etatDuMur()}>
+                        <p class="mt-5 text-sm text-ink-soft">{etatDuMur()}</p>
+                      </Show>
+                      <Show when={echecFinal() && volet() === "photos"}>
+                        <p role="status" class="mt-4 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
+                          {echecFinal()}
+                        </p>
+                      </Show>
+                      {/* « Créer mon affiche » (06/12) : chaque photo du montage
+                          encore sans tuile part seule à l'IA, et l'étape « Votre
+                          affiche » suit leur arrivée. Toutes déjà créées :
+                          « Continuer », sans appel (comme l'affiche photo, 06/12). */}
+                      <div class="mt-6">
+                        <button
+                          type="button"
+                          disabled={!pret() || ajout() || compose()}
+                          onClick={() => (toutesConverties() ? allerA("affiche") : creerAffiche())}
+                          class="w-full rounded-full bg-ink px-8 py-3.5 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60 sm:w-auto"
+                          data-mur-creer
+                        >
+                          {toutesConverties() ? tr("cfg.continuer") : tr("ia.generer")}
+                        </button>
+                        <Show when={!toutesConverties()}>
+                          <p class="mt-3 text-sm text-ink-soft">{tr("mur.creer_aide")}</p>
+                        </Show>
+                      </div>
+                    </div>
+
+                    {/* 2. Votre affiche (06/12) : la création des photos une à
+                        une, « Continuer » quand toutes sont là, puis le texte
+                        (Margaux, 06/12 : « mettre le texte au même niveau que
+                        les personnages, donc à l'étape 2 ») ; le mur n'a pas de
+                        personnages. */}
+                    <div id={idEtape("affiche")} hidden={volet() !== "affiche"}>
+                      <Show when={enConversion()}>
+                        <div class="mt-6 flex items-start gap-3" role="status" data-mur-attente>
+                          <span class="ml-spinner mt-0.5 shrink-0" aria-hidden="true" />
+                          <p class="font-medium">
+                            {tr("mur.conversion_n")
+                              .replace("{n}", String(compteConversion().n))
+                              .replace("{total}", String(compteConversion().total))}
+                          </p>
+                        </div>
+                      </Show>
+                      <Show when={echecsConversion().length > 0}>
+                        <div role="status" class="mt-5 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
+                          <p>{tr("mur.conversion_echec_liste")}</p>
+                          <Show
+                            when={(() => {
+                              const c = echecsConversion()[0]?.echecConversion;
+                              return c && arreteLaFile(c) ? c : null;
+                            })()}
+                          >
+                            {(c) => <p class="mt-1">{messageIA(c())}</p>}
+                          </Show>
+                        </div>
+                      </Show>
+                      <div class="mt-5 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={!toutesConverties()}
+                          onClick={() => allerA("format")}
+                          class="inline-flex items-center gap-2 rounded-full bg-ink px-8 py-3 font-medium text-paper transition-colors hover:bg-ink/85 disabled:opacity-60"
+                          data-mur-continuer
+                        >
+                          {tr("cfg.continuer")}
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                      {/* Le texte À L'ÉTAPE 2 (06/12, Margaux : « mettre le texte au
+                          même niveau que les personnages, donc à l'étape 2 ») ;
+                          à l'étape 1 du 03/12 au 06/12. FERMÉ par défaut (03/12,
+                          « par défaut fermer stp »). Celui de l'affiche photo, à
+                          l'identique — trois lignes, leurs polices et tailles, la
+                          première en capitales, la couleur. Posé par-dessus, il ne
+                          coûte rien : sa bande (bandeLignes) suit la frappe et le
+                          bloc de photos lui laisse la place en direct. */}
+                      <div class="mt-4">
+                      <details class="group border border-ink/15" data-volet="texte">
                         <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                           {tr("ia.ajouter_texte")}
                           <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
@@ -3515,83 +3712,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           </div>
                         </div>
                       </details>
-
-                      <Show when={etatDuMur()}>
-                        <p class="mt-5 text-sm text-ink-soft">{etatDuMur()}</p>
-                      </Show>
-                      <Show when={echecFinal() && !styliseValable()}>
-                        <p role="status" class="mt-4 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
-                          {echecFinal()}
-                        </p>
-                      </Show>
-                      {/* « Créer mon affiche » (02/12, à l'étape 1 depuis le
-                          03/12) : le montage entier passé une fois en style
-                          Memory Line ; l'étape « Votre affiche » attend avec le
-                          client. L'affiche déjà là et rien de changé : on y va. */}
-                      <div class="mt-6">
-                        <button
-                          type="button"
-                          disabled={!pret() || ajout() || compose() || enCreation()}
-                          aria-busy={compose() || enCreation()}
-                          onClick={() => (styliseValable() ? allerA("affiche") : void creerAffiche())}
-                          class="w-full rounded-full bg-ink px-8 py-3.5 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60 sm:w-auto"
-                          data-mur-creer
-                        >
-                          <Show
-                            when={!compose() && !enCreation()}
-                            fallback={
-                              <>
-                                <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
-                                {enCreation() ? tr("ia.generation") : tr("mur.preparation")}
-                              </>
-                            }
-                          >
-                            {styliseValable() ? tr("cfg.continuer") : tr("ia.generer")}
-                          </Show>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 2. Votre affiche (03/12) : l'attente, puis « Une autre
-                        version » et « Continuer ». Le texte est à l'étape 1,
-                        avant la création ; le mur n'a pas de personnages. */}
-                    <div id={idEtape("affiche")} hidden={volet() !== "affiche"}>
-                      <Show when={compose() || enCreation()}>
-                        <div class="mt-6 flex items-start gap-3" role="status" data-mur-attente>
-                          <span class="ml-spinner mt-0.5 shrink-0" aria-hidden="true" />
-                          <div>
-                            <p class="font-medium">{enCreation() ? tr("ia.attente_titre") : tr("mur.preparation")}</p>
-                            <p class="mt-1 text-sm text-ink-soft">{tr("ia.generation_duree")}</p>
-                          </div>
-                        </div>
-                      </Show>
-                      <Show when={echecFinal() && styliseValable()}>
-                        <p role="status" class="mt-5 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
-                          {echecFinal()}
-                        </p>
-                      </Show>
-                      {/* Caché pendant une autre version. */}
-                      <div hidden={!styliseValable() || compose() || enCreation()}>
-                        <div class="mt-5 flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            disabled={ajout() || compose() || enCreation()}
-                            onClick={() => void creerAffiche()}
-                            class="rounded-full border border-ink px-6 py-3 text-sm font-medium hover:bg-ink hover:text-paper transition-colors disabled:opacity-60"
-                            data-mur-regenerer
-                          >
-                            {libelleAutreVersion()}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => allerA("format")}
-                            class="inline-flex items-center gap-2 rounded-full bg-ink px-8 py-3 font-medium text-paper transition-colors hover:bg-ink/85"
-                            data-mur-continuer
-                          >
-                            {tr("cfg.continuer")}
-                            <span aria-hidden="true">→</span>
-                          </button>
-                        </div>
                       </div>
                     </div>
 
@@ -3617,7 +3737,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           </For>
                         </div>
                       </Show>
-                      <Show when={echecFinal() && ajout() === false && styliseValable() && volet() === "format"}>
+                      <Show when={echecFinal() && ajout() === false && volet() === "format"}>
                         <p role="status" class="mt-4 border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
                           {echecFinal()}
                         </p>
@@ -3655,18 +3775,20 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         </div>
                         <button
                           type="button"
-                          disabled={!pret() || !styliseValable() || ajout() || compose() || enCreation()}
-                          aria-busy={ajout()}
+                          disabled={!toutesConverties() || ajout() || compose()}
+                          aria-busy={ajout() || compose()}
                           onClick={() => void ajouterAuPanier()}
                           class="rounded-full bg-ink px-8 py-3 text-paper font-medium hover:bg-ink/85 transition-colors disabled:opacity-60"
                           data-mur-panier
                         >
+                          {/* 06/12 : « Préparation de votre affiche… » pendant que le
+                              serveur assemble les tuiles, puis l'ajout. */}
                           <Show
-                            when={!ajout()}
+                            when={!ajout() && !compose()}
                             fallback={
                               <>
                                 <span class="ml-spinner ml-spinner-clair mr-2" aria-hidden="true" />
-                                {tr("produit.ajout_en_cours")}
+                                {compose() ? tr("mur.preparation") : tr("produit.ajout_en_cours")}
                               </>
                             }
                           >

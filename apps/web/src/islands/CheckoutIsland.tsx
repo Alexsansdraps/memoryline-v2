@@ -1175,6 +1175,15 @@ export default function CheckoutIsland(props: {
   const [cpQuitte, setCpQuitte] = createSignal(false);
   const [telQuitte, setTelQuitte] = createSignal(false);
 
+  /**
+   * Le téléphone, OBLIGATOIRE pour tout envoi par transporteur, à domicile
+   * comme en point relais (06/12, Alexandra : « faudrait ajouter le numéro
+   * de tel pour les commandes … et pouvoir l'envoyer à sendcloud ») : rempli,
+   * et d'une forme valide. Ni le retrait au stand, ni les cartes cadeaux
+   * seules ne le demandent.
+   */
+  const telephoneRempli = () => adresse().phone.trim().length > 0 && telephoneValide(adresse().phone);
+
   /** Ce que le mode choisi exige avant de pouvoir payer. */
   const livraisonValide = () => {
     if (!avecAffiches()) return true;
@@ -1186,11 +1195,11 @@ export default function CheckoutIsland(props: {
         a.line1.trim().length > 0 &&
         codePostalValide(a.postalCode, pays()) &&
         a.city.trim().length > 0 &&
-        telephoneValide(a.phone)
+        telephoneRempli()
       );
     }
     if (demandeUnPointRelais(o.mode.kind))
-      return pointRelais().id.trim().length > 0;
+      return pointRelais().id.trim().length > 0 && telephoneRempli();
     // Retrait au stand : un stand choisi, et la case cochée s'il a une date de fin.
     if (o.mode.slug === MODE_RETRAIT_STAND) {
       const l = lieuRetenu();
@@ -1285,14 +1294,17 @@ export default function CheckoutIsland(props: {
       // parlait de l'adresse de livraison, que ce mode ne demande pas.
       if (o.mode.kind === "pickup") {
         if (!lieuManquant()) liste.push(tr("commande.manque.case_stand"));
-      } else
-        liste.push(
-          tr(
-            demandeUnPointRelais(o.mode.kind)
-              ? "commande.manque.relais"
-              : "commande.manque.adresse",
-          ),
-        );
+      } else {
+        // 06/12 : le téléphone seul manque (l'adresse ou le point relais est
+        // là) : on le dit, plutôt que de redemander l'adresse ou le relais.
+        const relais = demandeUnPointRelais(o.mode.kind);
+        const a = adresse();
+        const restePret = relais
+          ? pointRelais().id.trim().length > 0
+          : a.line1.trim().length > 0 && codePostalValide(a.postalCode, pays()) && a.city.trim().length > 0;
+        if (!restePret) liste.push(tr(relais ? "commande.manque.relais" : "commande.manque.adresse"));
+        if (!telephoneRempli()) liste.push(tr("commande.manque.telephone"));
+      }
     }
     if (lieuManquant()) liste.push(tr("commande.manque.lieu"));
     if (!destinatairesValides()) liste.push(tr("caisse.err.carte_email"));
@@ -2501,6 +2513,8 @@ export default function CheckoutIsland(props: {
                       onInput={(e) =>
                         setAdresse({ ...adresse(), phone: e.currentTarget.value })
                       }
+                      required
+                      autocomplete="tel"
                       class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
                       placeholder="06 12 34 56 78"
                     />
@@ -2749,6 +2763,35 @@ export default function CheckoutIsland(props: {
                   <Show when={pointRelais().id}>
                     <p class="text-sm text-sage">
                       {tr("livraison.relais_choisi")} {pointRelais().affiche}
+                    </p>
+                  </Show>
+                  {/* Le téléphone, obligatoire au point relais aussi (06/12,
+                      Alexandra : « faudrait ajouter le numéro de tel pour les
+                      commandes … et pouvoir l'envoyer à sendcloud ») : le
+                      transporteur prévient par SMS de l'arrivée du colis. Le
+                      même champ que celui de l'adresse (adresse().phone),
+                      déjà envoyé avec la commande. */}
+                  <label class="block">
+                    <span class="text-sm font-medium">
+                      {tr("livraison.telephone")}
+                    </span>
+                    <input
+                      type="tel"
+                      value={adresse().phone}
+                      onBlur={() => setTelQuitte(true)}
+                      onInput={(e) =>
+                        setAdresse({ ...adresse(), phone: e.currentTarget.value })
+                      }
+                      required
+                      autocomplete="tel"
+                      class="mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none disabled:opacity-60"
+                      placeholder="06 12 34 56 78"
+                      data-telephone-relais
+                    />
+                  </label>
+                  <Show when={telQuitte() && !telephoneValide(adresse().phone)}>
+                    <p class="-mt-2 text-sm text-red-700" role="alert">
+                      {tr("livraison.telephone_invalide")}
                     </p>
                   </Show>
                 </div>

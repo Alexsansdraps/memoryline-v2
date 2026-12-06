@@ -65,6 +65,24 @@ const CLES_DU_ENV: Record<IdCompte, string> = {
 
 const OPENAI_BASE = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/, "");
 
+/* ------------------------------------------------- Jamais d'appel réel en dev */
+
+/**
+ * EN DÉVELOPPEMENT, AUCUN VRAI APPEL À OPENAI (06/12, Alexandra) : qu'une clé
+ * traîne dans le .env de développement ou ait été collée au BO de la copie
+ * locale, rien ne doit partir chez OpenAI ni se payer. Vrai dès que NODE_ENV
+ * n'est pas « production » (l'image de prod le fixe), SAUF quand
+ * OPENAI_BASE_URL désigne un faux serveur local (http://127.0.0.1 ou
+ * http://localhost) : c'est le banc d'essai des tests (ia-openai-replis…),
+ * qui ne coûte rien. Lue à chaque appel : les essais posent l'adresse avant.
+ * Pure (l'environnement en paramètre) : testée.
+ */
+export function pasDAppelOpenAIReel(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.NODE_ENV === "production") return false;
+  const base = (env.OPENAI_BASE_URL ?? "").trim();
+  return !/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/|$)/i.test(base);
+}
+
 /* --------------------------------------------------------------- Chiffrement */
 
 let clesServeur: ClesDerivees | null | undefined;
@@ -287,6 +305,12 @@ export async function etatDesComptes(): Promise<EtatDesComptes> {
  */
 export async function testerCle(cle: string, modele: string): Promise<{ ok: boolean; message: string }> {
   if (!cle) return { ok: false, message: "Aucune clé pour ce compte : collez-la d'abord, puis enregistrez." };
+  // En développement (06/12) : aucune lecture chez OpenAI, la clé n'est pas éprouvée.
+  if (pasDAppelOpenAIReel())
+    return {
+      ok: true,
+      message: `Test simulé en développement : aucun appel n'est envoyé à OpenAI depuis la copie locale. La clé n'a pas été vérifiée ; elle le sera en production.`,
+    };
   const lire = (chemin: string) =>
     fetch(`${OPENAI_BASE}${chemin}`, {
       headers: { Authorization: `Bearer ${cle}` },

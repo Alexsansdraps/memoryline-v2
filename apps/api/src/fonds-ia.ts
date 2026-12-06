@@ -67,6 +67,7 @@ import {
   depenseDuMoisCents,
   editerImages,
   iaConfiguree,
+  simulationDev,
   ipDeLaRequete,
   normaliserPhoto,
   reglages,
@@ -811,7 +812,8 @@ async function refusDeDepense(
   executeur: LecteurDepense & Pick<typeof db, "update"> = db,
 ): Promise<string | null> {
   if (bouchonActif(fr.bouchon)) return null;
-  if (!iaConfiguree)
+  // En développement (06/12) : la simulation d'editerImages tient lieu de clé, rien ne part chez OpenAI.
+  if (!iaConfiguree && !simulationDev)
     return "La génération IA n'est pas configurée sur ce serveur (clé OpenAI absente).";
   // Une réservation laissée par un dessin interrompu (l'API a redémarré)
   // ne doit pas fermer le plafond : elle est rendue avant de compter.
@@ -882,7 +884,8 @@ export function mountFondsIa(app: Hono): void {
       styles,
       styleDefaut: styleParDefaut(styles)?.id ?? null,
       retouches: RETOUCHES.map((r) => ({ cle: r.cle, libelle: r.libelle })),
-      configuree: iaConfiguree,
+      // En développement, la simulation (06/12) : l'écran laisse lancer.
+      configuree: iaConfiguree || simulationDev,
       bouchon: bouchonActif(fr.bouchon),
       // La dépense et le plafond DES FONDS ce mois-ci (versions en cours
       // comprises : leur coût est réservé). Ceux des affiches des clients
