@@ -1897,6 +1897,24 @@ export interface FiltresIA {
 }
 
 /** Ce que la génération d'images coûte, et ce qu'elle rate. */
+/** Les comptes OpenAI vus du BO (06/12) : jamais la clé, seulement ses 4 derniers caractères. */
+export interface EtatComptesOpenAI {
+  choisi: number;
+  /** Le serveur sait garder une clé collée ici (APP_SECRET). */
+  chiffrement: boolean;
+  /** « Ajouter un compte » est encore possible. */
+  ajoutPossible: boolean;
+  comptes: {
+    id: number;
+    email: string;
+    /** D'où vient la clé : collée au BO, posée sur le serveur (.env), ou aucune. */
+    source: "bo" | "env" | null;
+    fin: string | null;
+    illisible: boolean;
+    test: { le: string; ok: boolean; message: string } | null;
+  }[];
+}
+
 export interface StatsIA {
   /** Faux si la clé OpenAI manque : plus rien ne peut être généré. */
   configuree: boolean;
@@ -2572,6 +2590,24 @@ export function adminApi(request?: Request) {
           updatedAt: string;
         }[]
       >("GET", "/admin/settings", undefined, cookie),
+    /**
+     * Les comptes OpenAI (06/12, BO › Affiches IA) : celui qui sert, et pour
+     * chacun son adresse, l'état de sa clé et son dernier test — jamais la clé.
+     */
+    comptesOpenAI: () => req<EtatComptesOpenAI>("GET", "/admin/ia/comptes-openai", undefined, cookie),
+    /** Une clé vide garde celle en place ; `retirer` l'efface. */
+    enregistrerComptesOpenAI: (corps: {
+      choisi?: number;
+      comptes?: { id: number; email?: string; cle?: string; retirer?: boolean }[];
+    }) => req<EtatComptesOpenAI>("PUT", "/admin/ia/comptes-openai", corps, cookie),
+    /** « Ajouter un compte » : une case vide de plus. */
+    ajouterCompteOpenAI: () => req<EtatComptesOpenAI>("POST", "/admin/ia/comptes-openai", {}, cookie),
+    /** « Supprimer ce compte » : un compte ajouté seulement, et pas celui qui sert. */
+    supprimerCompteOpenAI: (id: number) =>
+      req<EtatComptesOpenAI>("DELETE", `/admin/ia/comptes-openai/${id}`, undefined, cookie),
+    /** « Tester la connexion » : la clé et l'accès au modèle d'images, sans rien dépenser. */
+    testerCompteOpenAI: (id: number) =>
+      req<{ id: number; ok: boolean; message: string }>("POST", `/admin/ia/comptes-openai/${id}/tester`, {}, cookie),
     /**
      * Enregistre un réglage. `lang` fusionne dans la langue demandée sans
      * toucher aux autres ; sans `lang`, la valeur remplace tout.

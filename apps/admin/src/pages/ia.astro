@@ -14,7 +14,7 @@ import {
   formatPrice,
   type BilanPurgeIa,
   type ListeGenerationsIA,
-  type StatsIA,
+  type EtatComptesOpenAI, type StatsIA,
 } from "../lib/api.ts";
 
 const api = adminApi(Astro.request);
@@ -166,6 +166,8 @@ function entier(v: FormDataEntryValue | null, defaut: number): number {
 
 let flash: string | null = null;
 let flashErreur = false;
+/** Le bloc « Comptes OpenAI » reste ouvert après un enregistrement ou un test (06/12). */
+let ouvrirComptes = false;
 
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
@@ -195,6 +197,40 @@ if (Astro.request.method === "POST") {
         status: "draft",
       });
       return Astro.redirect(url(`/produits/${produit.id}?depuisIa=1`), 303);
+    } else if (f.get("_action") === "comptes") {
+      // Les comptes OpenAI (06/12, Alexandra : « pouvoir ajouter un 3ème
+      // compte et qu'elle mette la clé dedans », « avec un btn "tester la
+      // connexion" si possible et confirmation (sur chaque compte) »). Une
+      // case de clé vide garde la clé en place. « Tester la connexion »
+      // enregistre d'abord : la clé qu'on vient de coller est celle qu'on teste.
+      ouvrirComptes = true;
+      // Les comptes montrés par l'écran qui envoie (deux au départ, ceux ajoutés ensuite).
+      const numeros = String(f.get("ids") ?? "")
+        .split(",")
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n >= 1);
+      await api.enregistrerComptesOpenAI({
+        choisi: Number(f.get("choisi")) || undefined,
+        comptes: numeros.map((id) => ({
+          id,
+          email: String(f.get(`email${id}`) ?? "").trim(),
+          cle: String(f.get(`cle${id}`) ?? "").trim(),
+          retirer: f.get(`retirer${id}`) === "on",
+        })),
+      });
+      const aTester = Number(f.get("_tester") ?? 0);
+      const aSupprimer = Number(f.get("_supprimer") ?? 0);
+      if (numeros.includes(aTester)) {
+        const r = await api.testerCompteOpenAI(aTester);
+        flash = `Compte ${aTester} : ${r.message}`;
+        flashErreur = !r.ok;
+      } else if (f.get("_ajouter")) {
+        await api.ajouterCompteOpenAI();
+        flash = "Compte ajouté : saisissez son adresse et collez sa clé, puis enregistrez.";
+      } else if (numeros.includes(aSupprimer)) {
+        await api.supprimerCompteOpenAI(aSupprimer);
+        flash = `Compte ${aSupprimer} supprimé.`;
+      } else flash = "Comptes OpenAI enregistrés.";
     } else {
       // Montants et durées partent en NOMBRES : l'API compare et additionne
       // ces réglages, une chaîne s'y additionnerait bout à bout.
@@ -298,6 +334,26 @@ const modele = stats?.modele ?? texte("ia.modele") ?? MODELE_DEFAUT;
 const taille = stats?.taille ?? texte("ia.taille") ?? TAILLE_DEFAUT;
 const plafondCents = stats?.plafondCents ?? 0;
 const purgeJours = stats?.purgeJours ?? PURGE_DEFAUT;
+/**
+ * Les comptes OpenAI (06/12, Alexandra : « mets le choix avec juste les
+ * adresses mail ») : celui qui sert, et pour chacun son adresse, l'état de sa
+ * clé et son dernier test — jamais la clé. Illisibles : le bloc n'est pas montré.
+ */
+let comptesOpenAI: EtatComptesOpenAI | null = null;
+try {
+  comptesOpenAI = await api.comptesOpenAI();
+} catch {
+  comptesOpenAI = null;
+}
+const nomDuCompte = (c: { id: number; email: string }) => c.email || `Compte ${c.id} (sans adresse)`;
+const dateDuTest = (iso: string) =>
+  new Date(iso).toLocaleString("fr-FR", {
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Paris",
+  });
 /** Le maximum enregistré, borné comme l'API le lit ; absent ou hors bornes : 9. */
 const murPhotosMax = (() => {
   const n = Number(reglages["ia.murPhotosMax"]);
@@ -563,6 +619,142 @@ const derniere = premiere + lignes.length;
       </p>
     )}
   </section>
+
+  {/* Les comptes OpenAI (06/12, Alexandra : « prévoir un compte de sauvetage »,
+      « mets le choix avec juste les adresses mail », « pouvoir ajouter un 3ème
+      compte et qu'elle mette la clé dedans », « y'a pas 3 comptes hein, c 2 et
+      tu peux en ajouter d'autres », « avec un btn "tester la connexion" si
+      possible et confirmation (sur chaque compte) »). Replié
+      comme les réglages ; ouvert après un enregistrement ou un test. La clé ne
+      revient jamais ici : seulement ses 4 derniers caractères. */}
+  {comptesOpenAI && (
+    <details
+      id="comptes-openai"
+      open={ouvrirComptes}
+      class="group mb-6 rounded-lg border border-bo-border bg-bo-surface px-5 py-3"
+    >
+      <summary class="flex cursor-pointer list-none items-center gap-2 py-1">
+        <span aria-hidden="true" class="text-bo-muted transition-transform group-open:rotate-90">▸</span>
+        <h3 class="font-semibold">Comptes OpenAI</h3>
+      </summary>
+      <form method="post" class="space-y-4 pt-2 text-sm" autocomplete="off">
+        <input type="hidden" name="_action" value="comptes" />
+        <input type="hidden" name="ids" value={comptesOpenAI.comptes.map((c) => c.id).join(",")} />
+        {/* Le bouton par défaut de la touche Entrée : enregistrer, pas tester. */}
+        <button class="sr-only" tabindex="-1" aria-hidden="true">Enregistrer les comptes</button>
+        <p class="max-w-3xl text-bo-muted">
+          Les affiches à partir d'une photo se paient chez OpenAI, sur le compte
+          choisi ici. S'il n'a plus de crédit, elles passent toutes seules par
+          le compte suivant qui a une clé, et un courrier vous prévient. OpenAI
+          ne donne pas le crédit restant : il se lit sur la
+          <a
+            class="underline"
+            href="https://platform.openai.com/settings/organization/billing/overview"
+            target="_blank"
+            rel="noopener">page de facturation</a
+          > de chaque compte.
+        </p>
+
+        <label class="block">
+          <span class="text-bo-muted">Compte utilisé</span>
+          <select name="choisi" class="mt-1 block w-80 max-w-full rounded border border-bo-border px-3 py-2">
+            {comptesOpenAI.comptes.map((c) => (
+              <option value={c.id} selected={c.id === comptesOpenAI!.choisi} disabled={!c.source}>
+                {nomDuCompte(c)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {!comptesOpenAI.chiffrement && (
+          <p class="max-w-3xl rounded border border-amber-200 bg-amber-50 px-3 py-2">
+            Une clé ne peut pas être enregistrée ici pour l'instant : le serveur
+            n'a pas d'APP_SECRET assez longue pour la garder chiffrée.
+          </p>
+        )}
+
+        <div class="grid gap-4 lg:grid-cols-2">
+          {comptesOpenAI.comptes.map((c) => (
+            <fieldset class="rounded border border-bo-border p-3">
+              <legend class="px-1 font-medium">Compte {c.id}</legend>
+              <label class="block">
+                <span class="text-bo-muted">Adresse mail du compte</span>
+                <input
+                  type="email"
+                  name={`email${c.id}`}
+                  value={c.email}
+                  class="mt-1 block w-full rounded border border-bo-border px-3 py-2"
+                />
+              </label>
+              <label class="mt-3 block">
+                <span class="text-bo-muted">Clé d'API</span>
+                <input
+                  type="password"
+                  name={`cle${c.id}`}
+                  autocomplete="new-password"
+                  placeholder={c.source ? "Laisser vide pour garder la clé" : "sk-…"}
+                  class="mt-1 block w-full rounded border border-bo-border px-3 py-2"
+                />
+              </label>
+              <p class="mt-2 text-xs text-bo-muted">
+                {c.illisible
+                  ? "La clé enregistrée ne se lit plus : collez-la de nouveau."
+                  : c.source === "bo"
+                    ? `Clé enregistrée, qui se termine par ${c.fin}.`
+                    : c.source === "env"
+                      ? `Clé posée sur le serveur, qui se termine par ${c.fin}.`
+                      : "Pas encore de clé."}
+              </p>
+              {c.source === "bo" && (
+                <label class="mt-2 flex items-center gap-2 text-xs">
+                  <input type="checkbox" name={`retirer${c.id}`} />
+                  Retirer cette clé
+                </label>
+              )}
+              {c.test && (
+                <p
+                  class={`mt-2 rounded border px-2 py-1.5 text-xs ${
+                    c.test.ok ? "border-green-200 bg-green-50" : "border-red-200 bg-red-50"
+                  }`}
+                >
+                  Test du {dateDuTest(c.test.le)} : {c.test.message}
+                </p>
+              )}
+              <button
+                name="_tester"
+                value={c.id}
+                class="mt-3 rounded border border-bo-border px-3 py-2 hover:bg-black/5"
+              >
+                Tester la connexion
+              </button>
+              {/* Tout compte se supprime, sauf celui qui sert (06/12). */}
+              {c.id !== comptesOpenAI!.choisi && (
+                <button
+                  name="_supprimer"
+                  value={c.id}
+                  onclick="return confirm('Supprimer ce compte et sa clé ?')"
+                  class="ml-2 mt-3 rounded border border-red-200 px-3 py-2 text-red-700 hover:bg-red-50"
+                >
+                  Supprimer ce compte
+                </button>
+              )}
+            </fieldset>
+          ))}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button class="rounded bg-bo-accent px-4 py-2 text-white hover:opacity-90">
+            Enregistrer les comptes
+          </button>
+          {comptesOpenAI.ajoutPossible && (
+            <button name="_ajouter" value="1" class="rounded border border-bo-border px-4 py-2 hover:bg-black/5">
+              Ajouter un compte
+            </button>
+          )}
+        </div>
+      </form>
+    </details>
+  )}
 
   {/* =============================================================== */}
   {/* 2 — Réglages communs                                            */}

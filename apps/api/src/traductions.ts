@@ -17,6 +17,7 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db, schema } from "./db/client.js";
 import { tc, type Langue } from "./courriels/index.js";
 import { fr } from "./courriels/fr.js";
+import { cleDansLeEnv, cleOpenAIQuiSert } from "./openai-comptes.js";
 
 /** Les langues du site autres que le français, dans l'ordre du back-office. */
 export const LANGUES_ETRANGERES = ["en", "de", "it", "es", "ja", "zh"] as const;
@@ -158,7 +159,7 @@ const OPENAI_BASE = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1")
 );
 
 export function traductionDisponible(): boolean {
-  return (process.env.OPENAI_API_KEY ?? "").trim().length > 0;
+  return cleDansLeEnv();
 }
 
 const CONSIGNE = (langue: LangueEtrangere) =>
@@ -188,7 +189,7 @@ export async function proposerTraduction(
   langue: LangueEtrangere,
   precisions?: string,
 ): Promise<Record<string, string>> {
-  const cle = (process.env.OPENAI_API_KEY ?? "").trim();
+  const cle = await cleOpenAIQuiSert();
   if (!cle)
     throw new EchecTraduction(
       "La traduction automatique n'est pas branchée : il manque OPENAI_API_KEY dans le .env du serveur.",

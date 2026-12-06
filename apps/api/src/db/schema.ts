@@ -3190,3 +3190,20 @@ export const fondsIaMessages = pgTable(
     index("fond_ia_message_fond_idx").on(t.fondId),
   ],
 );
+
+/**
+ * Les comptes OpenAI de la boutique (06/12, openai-comptes.ts) : les deux de
+ * départ (1 et 2) et ceux qu'on ajoute au BO. L'adresse est un libellé ; la clé collée au BO est gardée
+ * CHIFFRÉE, jamais en clair ; le dernier « Tester la connexion » est noté.
+ */
+export const openaiComptes = pgTable("openai_compte", {
+  id: integer("id").primaryKey(),
+  email: text("email").notNull().default(""),
+  cleChiffree: text("cle_chiffree"),
+  testeLe: timestamp("teste_le", { withTimezone: true }),
+  testOk: boolean("test_ok"),
+  testMessage: text("test_message"),
+  /** Supprimé au BO : il ne sert plus et ne se montre plus ; son numéro ne resservira pas. */
+  supprime: boolean("supprime").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});

@@ -54,6 +54,17 @@ import {
 import { CLE_PLAFOND_FONDS, plafondDesFonds } from "./fonds-ia-consigne.js";
 import { consigneEnTexte } from "./consigne-texte.js";
 import { envoyer } from "./mail.js";
+import {
+  cleDansLeEnv,
+  comptesAEssayer,
+  iaBranchee,
+  mountComptesOpenAI,
+  nomDuCompte,
+  nomsDesComptesAvecCle,
+  noterRefusDuCompte,
+  refusDuCompte,
+  type IdCompte,
+} from "./openai-comptes.js";
 
 /** Mêmes assets que le reste de l'API (cf. ASSETS_DIR dans index.ts). */
 const ASSETS_DIR = resolve(fileURLToPath(import.meta.url), "../../../../data/assets");
@@ -61,9 +72,12 @@ const ASSETS_DIR = resolve(fileURLToPath(import.meta.url), "../../../../data/ass
 export const IA_DIR = resolve(ASSETS_DIR, "ia");
 await mkdir(IA_DIR, { recursive: true });
 
-const OPENAI_KEY = process.env.OPENAI_API_KEY;
-/** true si la clé OpenAI est fournie (sinon les routes répondent 503 proprement). */
-export const iaConfiguree = Boolean(OPENAI_KEY);
+/**
+ * true si une clé OpenAI est dans le .env du serveur. Depuis le 06/12, une clé
+ * peut aussi être collée au BO (openai-comptes.ts) : elle se lit en base, et
+ * c'est `iaBranchee()` qui dit si l'IA peut servir.
+ */
+export const iaConfiguree = cleDansLeEnv();
 /**
  * EN DÉVELOPPEMENT SEULEMENT, sans clé OpenAI (03/12, Alexandra : « pas de clé
  * API en dev, il ne faut pas générer de vraies images, mais ajoute un truc
@@ -72,7 +86,7 @@ export const iaConfiguree = Boolean(OPENAI_KEY);
  * « SIMULATION ». Jamais en production : il faut à la fois l'absence de clé
  * ET un NODE_ENV qui n'est pas « production » (l'image de prod le fixe).
  */
-export const simulationDev = !OPENAI_KEY && process.env.NODE_ENV !== "production";
+export const simulationDev = !iaConfiguree && process.env.NODE_ENV !== "production";
 
 /** L'image rendue par la simulation de développement (voir simulationDev). */
 async function imageDeSimulation(photo: Buffer, taille: string): Promise<Buffer> {
@@ -263,24 +277,69 @@ async function alerterCreditEpuise(): Promise<void> {
       .values({ key: CLE_ALERTE_CREDIT, value: maintenant, label: "Dernière alerte « plus de crédit OpenAI »" })
       .onConflictDoUpdate({ target: schema.settings.key, set: { value: maintenant, updatedAt: new Date() } });
     const lien = "https://platform.openai.com/settings/organization/billing/overview";
+    // Les comptes dont la clé est posée (06/12 : il peut y en avoir deux), par leur adresse.
+    const lesquels = (await nomsDesComptesAvecCle()).join(" et ") || "compte de la boutique";
     await envoyer({
       to: a,
       subject: "⚠️ Plus de crédit OpenAI : les affiches à partir d'une photo sont bloquées",
       text: [
         "Le compte OpenAI de la boutique n'a plus de crédit : plus aucune affiche à partir d'une photo ne peut être créée, au stand comme sur le site.",
-        `Pour relancer : ajoute du crédit sur ${lien} (compte agence.glowup@gmail.com). Les créations repartent toutes seules, sans rien redémarrer.`,
+        `Pour relancer : ajoute du crédit sur ${lien} (${lesquels}). Les créations repartent toutes seules, sans rien redémarrer.`,
         "Conseil : active la recharge automatique (Auto recharge) sur la même page, pour que ça ne coupe plus.",
-        "Les clientes voient pour l'instant « La création d'affiches est momentanément suspendue ». Ce courrier ne repart pas avant trois heures.",
+        "Tes clients voient pour l'instant « La création d'affiches est momentanément suspendue ». Ce courrier ne repart pas avant trois heures.",
       ].join("\n\n"),
       html: [
         "<p><strong>Le compte OpenAI de la boutique n'a plus de crédit</strong> : plus aucune affiche à partir d'une photo ne peut être créée, au stand comme sur le site.</p>",
-        `<p>Pour relancer : <a href="${lien}">ajoute du crédit sur OpenAI</a> (compte agence.glowup@gmail.com). Les créations repartent toutes seules, sans rien redémarrer.</p>`,
+        `<p>Pour relancer : <a href="${lien}">ajoute du crédit sur OpenAI</a> (${lesquels}). Les créations repartent toutes seules, sans rien redémarrer.</p>`,
         "<p>Conseil : active la <strong>recharge automatique</strong> (Auto recharge) sur la même page, pour que ça ne coupe plus.</p>",
-        '<p style="color:#666">Les clientes voient pour l\'instant « La création d\'affiches est momentanément suspendue ». Ce courrier ne repart pas avant trois heures.</p>',
+        '<p style="color:#666">Tes clients voient pour l\'instant « La création d\'affiches est momentanément suspendue ». Ce courrier ne repart pas avant trois heures.</p>',
       ].join(""),
     });
   } catch (e) {
     console.error("[ia] alerte « plus de crédit » non envoyée :", e);
+  }
+}
+
+const CLE_ALERTE_BASCULE = "alerte.basculeOpenAIEnvoyeeLe";
+/**
+ * Prévient la boutique que le compte OpenAI qui sert a été refusé et que les
+ * créations passent par l'autre (06/12, le compte de secours) — une fois
+ * toutes les trois heures au plus. Ne lève jamais : la création continue.
+ */
+async function alerterBasculeDeCompte(refuse: IdCompte, pris: IdCompte): Promise<void> {
+  try {
+    const a = adresseDesAlertes();
+    if (!a) return;
+    const [dernier] = await db
+      .select({ value: schema.settings.value })
+      .from(schema.settings)
+      .where(eq(schema.settings.key, CLE_ALERTE_BASCULE));
+    const le = typeof dernier?.value === "string" ? Date.parse(dernier.value) : NaN;
+    if (Number.isFinite(le) && Date.now() - le < ALERTE_CREDIT_TOUS_LES_MS) return;
+    const maintenant = new Date().toISOString();
+    await db
+      .insert(schema.settings)
+      .values({ key: CLE_ALERTE_BASCULE, value: maintenant, label: "Dernière alerte « compte OpenAI de secours utilisé »" })
+      .onConflictDoUpdate({ target: schema.settings.key, set: { value: maintenant, updatedAt: new Date() } });
+    const sans = await nomDuCompte(refuse);
+    const avec = await nomDuCompte(pris);
+    const lien = "https://platform.openai.com/settings/organization/billing/overview";
+    await envoyer({
+      to: a,
+      subject: "⚠️ Un compte OpenAI n'a plus de crédit : les affiches passent par l'autre compte",
+      text: [
+        `Le compte OpenAI ${sans} vient d'être refusé : plus de crédit, ou clé retirée. Les affiches à partir d'une photo continuent, par le compte ${avec}, sans rien faire.`,
+        `Pour revenir au compte habituel : ajoute du crédit sur ${lien}, en étant connectée au compte ${sans}. Il reprend tout seul dans les dix minutes.`,
+        "Tes clients ne voient rien de ce changement. Ce courrier ne repart pas avant trois heures.",
+      ].join("\n\n"),
+      html: [
+        `<p><strong>Le compte OpenAI ${sans} vient d'être refusé</strong> : plus de crédit, ou clé retirée. Les affiches à partir d'une photo continuent, par le compte ${avec}, sans rien faire.</p>`,
+        `<p>Pour revenir au compte habituel : <a href="${lien}">ajoute du crédit sur OpenAI</a>, en étant connectée au compte ${sans}. Il reprend tout seul dans les dix minutes.</p>`,
+        '<p style="color:#666">Tes clients ne voient rien de ce changement. Ce courrier ne repart pas avant trois heures.</p>',
+      ].join(""),
+    });
+  } catch (e) {
+    console.error("[ia] alerte « compte de secours utilisé » non envoyée :", e);
   }
 }
 
@@ -1307,6 +1366,11 @@ export async function editerImages(
   if (!images.length) throw new Error("Aucune image à envoyer au modèle");
   // En développement sans clé : aucune vraie image, une simulation filigranée.
   if (simulationDev) return imageDeSimulation(images[0]!.donnees, taille);
+  // Le compte qui sert, puis l'autre s'il est refusé (06/12, « prévoir un
+  // compte de sauvetage ») : openai-comptes.ts.
+  const comptes = await comptesAEssayer();
+  if (!comptes.length) throw new Error("OpenAI : aucune clé posée (BO › Affiches IA › Comptes OpenAI)");
+  let rang = 0;
   // gpt-image-2 lit TOUJOURS la photo en haute fidélité et refuse
   // « input_fidelity » (OpenAI : « For gpt-image-2, omit this parameter ») :
   // envoyé quand même, il faisait échouer le premier essai, et le repli
@@ -1332,7 +1396,7 @@ export async function editerImages(
     if (avecFidelite && fidelite && !fideliteRefusee) form.append("input_fidelity", fidelite);
     return fetch(OPENAI_IMAGES_EDITS, {
       method: "POST",
-      headers: { Authorization: `Bearer ${OPENAI_KEY}` },
+      headers: { Authorization: `Bearer ${comptes[rang]!.cle}` },
       body: form,
       signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
     });
@@ -1385,6 +1449,21 @@ export async function editerImages(
       );
       avecQualite = false;
       avecFidelite = false;
+    } else if (refusDuCompte(res.status, detail)) {
+      // LE SAUVETAGE (06/12) : ce compte n'a plus de crédit, ou sa clé est
+      // refusée — rien n'a été dessiné ni payé. L'autre compte reprend la
+      // même demande, avec les mêmes options ; sans autre compte, l'échec
+      // remonte comme avant (402 « momentanément suspendue », courrier).
+      const refuse = comptes[rang]!.id;
+      noterRefusDuCompte(refuse);
+      const suivant = comptes[rang + 1]?.id;
+      if (!suivant) throw new Error(`OpenAI HTTP ${res.status} ${detail.slice(0, 500)}`);
+      console.warn(
+        `[ia] compte OpenAI n° ${refuse} refusé (HTTP ${res.status}) : nouvel essai avec le compte ` +
+          `n° ${suivant} — ${raison}`,
+      );
+      rang++;
+      void alerterBasculeDeCompte(refuse, suivant);
     } else throw new Error(`OpenAI HTTP ${res.status} ${detail.slice(0, 500)}`);
   }
 
@@ -2152,6 +2231,9 @@ export async function normaliserPhoto(brut: Buffer): Promise<PhotoNormalisee> {
 }
 
 export function mountIaRoutes(app: Hono): void {
+  // Les comptes OpenAI du BO (06/12) : choix, clés collées, « Tester la connexion ».
+  mountComptesOpenAI(app, async () => String((await reglages())["ia.modele"]));
+
   /* ---------------------------------------------------------------------- */
   /*  Boutique                                                              */
   /* ---------------------------------------------------------------------- */
@@ -2216,7 +2298,7 @@ export function mountIaRoutes(app: Hono): void {
    * Ne renvoie QUE l'URL de l'aperçu filigrané.
    */
   app.post("/ia/generer", async (c) => {
-    if (!iaConfiguree && !simulationDev)
+    if (!simulationDev && !(await iaBranchee()))
       return c.json({ error: "Génération IA non configurée" }, 503);
 
     const reg = await reglages();
@@ -2968,7 +3050,7 @@ export function mountIaRoutes(app: Hono): void {
 
     return c.json({
       // La clé elle-même ne sort jamais d'ici — seulement le fait qu'elle existe.
-      configuree: iaConfiguree,
+      configuree: await iaBranchee(),
       probleme,
       modele: reg["ia.modele"],
       taille: reg["ia.taille"],
