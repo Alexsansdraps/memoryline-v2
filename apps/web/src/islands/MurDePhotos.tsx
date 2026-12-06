@@ -1344,7 +1344,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     const i = surLaPhotoChoisie ? caseActive() : caseSous(e.clientX, e.clientY);
     const p = i == null ? undefined : photos()[i];
     if (i == null || !p) return;
-    const libre = surLaPhotoChoisie || e.pointerType === "mouse" || volet() === "photos";
+    const libre = surLaPhotoChoisie || e.pointerType === "mouse" || (volet() === "photos" || volet() === "affiche");
     geste = {
       i,
       id: p.id,
@@ -1732,7 +1732,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     // disparaître une photo. Alt + ← → la met dans le cadre d'avant ou
     // d'après (les anciens boutons ← → du panneau « Photo N »). Alt + ← ne
     // revient jamais à la page d'avant, même au premier cadre.
-    if (e.key === "Delete" || (e.key === "Backspace" && volet() === "photos")) {
+    if (e.key === "Delete" || (e.key === "Backspace" && (volet() === "photos" || volet() === "affiche"))) {
       e.preventDefault();
       retirer(i);
       return;
@@ -2867,7 +2867,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
             <Show when={photos()[i()]}>
               <div
                 class={`absolute z-[4] ${glisse()?.de === i() ? "cursor-grabbing" : "cursor-grab"}`}
-                style={{ ...boiteDe(r, g()), "touch-action": volet() === "photos" ? "none" : "auto" }}
+                style={{ ...boiteDe(r, g()), "touch-action": (volet() === "photos" || volet() === "affiche") ? "none" : "auto" }}
                 onPointerDown={(e) => appuiApercu(e, false)}
                 data-mur-prise={i()}
               />
@@ -3107,7 +3107,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
     actif: () =>
       indicePhotosPermis &&
       ouverte() &&
-      volet() === "photos" &&
+      volet() === "affiche" &&
       photos().length >= 2 &&
       caseActive() === null &&
       !glisse(),
@@ -3306,7 +3306,7 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         de phrase « Glissez les bords du bloc… » (03/12,
                         Alexandra : « supp ça ») : le titre du volet dit
                         qu'on y règle la taille du bloc (ia.plus_options). */}
-                    <Show when={zone() && optionsOuvertes() && volet() === "photos"}>
+                    <Show when={zone() && optionsOuvertes() && volet() === "affiche"}>
                       <button
                         type="button"
                         class="mt-1 inline-flex min-h-8 items-center text-xs text-ink-soft underline underline-offset-2 transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
@@ -3440,83 +3440,6 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                         </div>
                       </Show>
 
-                      {/* « Plus d'options » (03/12) : le sens (02/12, avant le
-                          modèle), le modèle (il suit le nombre de photos tant que
-                          le client n'en a pas choisi un, modeleALaMain), et, tant
-                          que le volet est ouvert, le bloc de photos réglable sur
-                          l'aperçu (blocReglable). Fond blanc seulement (30/11) :
-                          plus de choix du fond. */}
-                      <details
-                        class="group mt-5 border border-ink/15"
-                        open={optionsOuvertes()}
-                        onToggle={(e) => setOptionsOuvertes(e.currentTarget.open)}
-                        data-mur-options
-                      >
-                        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                          {tr("ia.plus_options")}
-                          <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
-                            +
-                          </span>
-                        </summary>
-                        <div class="border-t border-ink/10 px-4 pb-4">
-                          <Show when={paysagePossible(catalogue())}>
-                            <p class="mt-4 text-sm font-medium">{tr("ia.orientation")}</p>
-                            <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
-                              <For each={["portrait", "paysage"] as const}>
-                                {(s) => (
-                                  <button
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={sensDuMontage() === s}
-                                    onClick={() => changerDeSens(s)}
-                                    data-mur-sens={s}
-                                    class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 ${
-                                      sensDuMontage() === s ? "font-semibold" : ""
-                                    }`}
-                                  >
-                                    <span
-                                      aria-hidden="true"
-                                      class={`inline-block border-2 border-current ${s === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"}`}
-                                    />
-                                    {tr(s === "portrait" ? "ia.portrait" : "ia.paysage")}
-                                  </button>
-                                )}
-                              </For>
-                            </div>
-                          </Show>
-                          <p class="mt-5 text-sm font-medium">{tr("mur.modele.titre")}</p>
-                          <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
-                            <For each={catalogue()!.modeles}>
-                              {(m) => {
-                                // Moins de cadres que de photos : il en cacherait, il ne se
-                                // choisit donc pas (01/12) — grisé, vraiment désactivé.
-                                const tropPetit = () => m.nombre < photos().length;
-                                return (
-                                  <button
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={modele()?.id === m.id}
-                                    disabled={tropPetit()}
-                                    onClick={() => {
-                                      if (tropPetit()) return;
-                                      modeleALaMain = true;
-                                      setModeleId(m.id);
-                                    }}
-                                    data-mur-modele={m.id}
-                                    class="ml-choix border border-ink/20 p-2 text-center text-xs enabled:hover:border-ink/45 disabled:cursor-not-allowed disabled:opacity-40"
-                                  >
-                                    {vignetteModele(m)}
-                                    <span class="mt-1.5 block font-semibold">
-                                      {tr("mur.modele.n").replace("{n}", String(m.nombre))}
-                                    </span>
-                                  </button>
-                                );
-                              }}
-                            </For>
-                          </div>
-                        </div>
-                      </details>
-
                       <Show when={etatDuMur()}>
                         <p class="mt-5 text-sm text-ink-soft">{etatDuMur()}</p>
                       </Show>
@@ -3586,6 +3509,82 @@ export default function MurDePhotos(props: MurDePhotosProps): JSX.Element {
                           <span aria-hidden="true">→</span>
                         </button>
                       </div>
+                      {/* « Plus d'options » (03/12), à l'étape 2 depuis le 06/12 (Alexandra : « le plus d'option doit est à l'étape 2 ») : le sens (02/12, avant le
+                          modèle), le modèle (il suit le nombre de photos tant que
+                          le client n'en a pas choisi un, modeleALaMain), et, tant
+                          que le volet est ouvert, le bloc de photos réglable sur
+                          l'aperçu (blocReglable). Fond blanc seulement (30/11) :
+                          plus de choix du fond. */}
+                      <details
+                        class="group mt-4 border border-ink/15"
+                        open={optionsOuvertes()}
+                        onToggle={(e) => setOptionsOuvertes(e.currentTarget.open)}
+                        data-mur-options
+                      >
+                        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                          {tr("ia.plus_options")}
+                          <span aria-hidden="true" class="text-lg leading-none transition-transform group-open:rotate-45">
+                            +
+                          </span>
+                        </summary>
+                        <div class="border-t border-ink/10 px-4 pb-4">
+                          <Show when={paysagePossible(catalogue())}>
+                            <p class="mt-4 text-sm font-medium">{tr("ia.orientation")}</p>
+                            <div class="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label={tr("ia.orientation")}>
+                              <For each={["portrait", "paysage"] as const}>
+                                {(s) => (
+                                  <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={sensDuMontage() === s}
+                                    onClick={() => changerDeSens(s)}
+                                    data-mur-sens={s}
+                                    class={`ml-choix flex items-center justify-center gap-2 border border-ink/15 px-3 py-2.5 text-sm hover:border-ink/45 ${
+                                      sensDuMontage() === s ? "font-semibold" : ""
+                                    }`}
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      class={`inline-block border-2 border-current ${s === "portrait" ? "h-5 w-3.5" : "h-3.5 w-5"}`}
+                                    />
+                                    {tr(s === "portrait" ? "ia.portrait" : "ia.paysage")}
+                                  </button>
+                                )}
+                              </For>
+                            </div>
+                          </Show>
+                          <p class="mt-5 text-sm font-medium">{tr("mur.modele.titre")}</p>
+                          <div class="mt-3 grid grid-cols-3 gap-3" role="radiogroup" aria-label={tr("mur.modele.titre")}>
+                            <For each={catalogue()!.modeles}>
+                              {(m) => {
+                                // Moins de cadres que de photos : il en cacherait, il ne se
+                                // choisit donc pas (01/12) — grisé, vraiment désactivé.
+                                const tropPetit = () => m.nombre < photos().length;
+                                return (
+                                  <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={modele()?.id === m.id}
+                                    disabled={tropPetit()}
+                                    onClick={() => {
+                                      if (tropPetit()) return;
+                                      modeleALaMain = true;
+                                      setModeleId(m.id);
+                                    }}
+                                    data-mur-modele={m.id}
+                                    class="ml-choix border border-ink/20 p-2 text-center text-xs enabled:hover:border-ink/45 disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    {vignetteModele(m)}
+                                    <span class="mt-1.5 block font-semibold">
+                                      {tr("mur.modele.n").replace("{n}", String(m.nombre))}
+                                    </span>
+                                  </button>
+                                );
+                              }}
+                            </For>
+                          </div>
+                        </div>
+                      </details>
                       {/* Le texte À L'ÉTAPE 2 (06/12, Margaux : « mettre le texte au
                           même niveau que les personnages, donc à l'étape 2 ») ;
                           à l'étape 1 du 03/12 au 06/12. FERMÉ par défaut (03/12,
