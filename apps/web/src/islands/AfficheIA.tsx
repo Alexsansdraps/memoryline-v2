@@ -85,10 +85,16 @@ import {
   ErreurIA,
   TYPES_PHOTO,
   type EchecIA,
+  bornerCadrage,
+  CADRAGE_DEPART,
+  cadrageNeutre,
+  recadrerAffiche,
+  visibleALUn,
+  type CadrageIA,
 } from "../lib/ia.ts";
 import RelaisPhoto, { photoRefusee, type RelaisTransmis } from "./RelaisPhoto.tsx";
 import { lireCatalogueMur } from "../lib/mur-photos.ts";
-import RecadragePhoto, { recadrerAuCentre, type CadrageRendu } from "./RecadragePhoto.tsx";
+import { recadrerAuCentre } from "./RecadragePhoto.tsx";
 import type { ReglagesCielLus } from "./CielEtoile.tsx";
 import CielEtoile, {
   boitesLues,
@@ -840,14 +846,18 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * 03/12 (Alexandra : « simplifier à mort, les gens se perdent », plus de
    * bouton « Utiliser cette photo ») : la photo choisie ne s'ouvre plus dans
    * le cadre. Elle est recadrée d'office, au centre et aux proportions de
-   * l'affiche (`auto`) ; « Ajuster » ouvre le cadre pour qui veut (`aRecadrer`,
-   * découpé au moment de créer : `manuel`) ; « Photo entière » l'envoie telle
-   * quelle (`entiere`). Le découpage et l'envoi se font au bouton « Créer mon
+   * l'affiche (`auto`) ; « Photo entière » l'envoie telle quelle (`entiere`).
+   * (« Ajuster » et son cadre `manuel` : retirés le 06/12, voir plus bas.) Le découpage et l'envoi se font au bouton « Créer mon
    * affiche », avec la création, d'un seul appui.
    */
-  const [aRecadrer, setARecadrer] = createSignal<File | null>(null);
+  /*
+   * 06/12 (Alexandra : « l'ajustement doit se faire à l'étape 2 pour IA ») :
+   * plus de « Ajuster » ni de cadre ici. La photo part toujours recadrée au
+   * centre (`auto`) ou entière (`entiere`) ; le cadrage se fait désormais à
+   * l'étape 2, sur l'affiche déjà créée (ajusterOuvert, POST /ia/recadrer).
+   */
   const [photoOriginale, setPhotoOriginale] = createSignal<File | null>(null);
-  const [modeCadrage, setModeCadrage] = createSignal<"auto" | "entiere" | "manuel">("auto");
+  const [modeCadrage, setModeCadrage] = createSignal<"auto" | "entiere">("auto");
   /** Le numéro de la photo choisie : une nouvelle photo, un nouvel envoi. */
   let numeroPhoto = 0;
   /**
@@ -857,14 +867,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    */
   let cleEnvoyee: string | null = null;
   const cleActuelle = () => `${numeroPhoto}|${orientation()}|${modeCadrage()}`;
-  /** Le découpage du cadre ouvert par « Ajuster » (RecadragePhoto, `relier`). */
-  let decouperAjustement: (() => Promise<File | null>) | undefined;
-  /**
-   * Ce que montre le cadre ouvert par « Ajuster », en direct (RecadragePhoto,
-   * `onCadrageVu`, 03/12, Alexandra : « ça se met pas à jour à gauche si je
-   * déplace l'image à droite ») : l'aperçu de gauche le suit (photoCadree).
-   */
-  const [cadrageVu, setCadrageVu] = createSignal<CadrageRendu | null>(null);
   /** Au stand, « Créer mon affiche » touché sans photo : on montre le QR code. */
   const [rappelPhoto, setRappelPhoto] = createSignal(false);
 
@@ -933,6 +935,18 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     le?: number;
     /** Un ciel étoilé (27/11) : son style et la place de son texte, d'où se posent les lignes. */
     mise?: MiseDuCiel;
+    /**
+     * Le cadrage choisi par les clients à l'étape 2 (06/12, Alexandra :
+     * « l'ajustement doit se faire à l'étape 2 pour IA ») : l'image déjà
+     * créée, déplacée et zoomée dans l'affiche. Absent : comme avant.
+     */
+    cadrage?: CadrageIA;
+    /**
+     * La dernière génération faite par POST /ia/recadrer pour ce cadrage
+     * (`cle` = cleDuCadrage) : le même cadrage redemandé la réutilise, sans
+     * nouvel appel. C'est elle qui part au panier.
+     */
+    recadree?: { cle: string; publicId: string; apercuChemin: string };
   };
   /** Lue dans le navigateur seulement : le panier n'existe pas au rendu serveur. */
   let cleCreations = "";
@@ -1009,6 +1023,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // « Une autre version » repart de la photo de CETTE création.
     cleEnvoyee = "creation";
     setEchec(null);
+    setAjusterOuvert(false);
+    setCadrageVif(null);
     setEtape("pret");
     setDejaCreee(true);
   }
@@ -1707,6 +1723,124 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     );
   }
 
+  /*
+   * Le cadrage de l'affiche créée, à l'étape 2 (06/12, Alexandra :
+   * « l'ajustement doit se faire à l'étape 2 pour IA », option A) : les
+   * clients déplacent et zooment l'image DÉJÀ CRÉÉE dans le format de
+   * l'affiche, sans la recréer ni rien payer. L'aperçu suit en CSS seulement
+   * (imageCadree) ; au passage au format ou au panier, POST /ia/recadrer
+   * découpe l'image pleine côté serveur (versionAImprimer) et la ligne du
+   * panier porte la nouvelle génération, sous la même forme qu'aujourd'hui.
+   * Les textes et les personnages restent où ils sont : ils sont posés sur
+   * l'affiche, pas sur l'image.
+   */
+  const [ajusterOuvert, setAjusterOuvert] = createSignal(false);
+  const [recadrageEnCours, setRecadrageEnCours] = createSignal(false);
+  /** Taille de l'aperçu chargé : mêmes proportions que l'image pleine (fabriquerApercu les garde). */
+  const [tailleImage, setTailleImage] = createSignal<{ l: number; h: number } | null>(null);
+  /** Le cadrage pendant un geste : écrit en mémoire seulement au lâcher. */
+  const [cadrageVif, setCadrageVif] = createSignal<CadrageIA | null>(null);
+  const cleDuCadrage = (c: CadrageIA, sens: "portrait" | "paysage") => `${c.x}|${c.y}|${c.zoom}|${sens}`;
+  const creationMontree = () => creations().find((c) => c.publicId === publicId());
+  const cadrageMontre = (): CadrageIA => cadrageVif() ?? creationMontree()?.cadrage ?? CADRAGE_DEPART;
+  /** Pose (ou retire, s'il ne change rien) le cadrage d'une création. */
+  function poserCadrage(id: string, cadrage: CadrageIA | null) {
+    memoriserCreations(
+      creations().map((c) => {
+        if (c.publicId !== id) return c;
+        const { cadrage: _ancien, ...sansCadrage } = c;
+        return cadrage && !cadrageNeutre(cadrage) ? { ...sansCadrage, cadrage } : sansCadrage;
+      }),
+    );
+  }
+  /** Ramène un cadrage dans ses bornes, d'après l'image montrée. */
+  function borner(c: CadrageIA): CadrageIA {
+    const taille = tailleImage();
+    return taille ? bornerCadrage(c, taille.l, taille.h, orientationApercu()) : CADRAGE_DEPART;
+  }
+  /** Change le cadrage de la création montrée ; `garder` : l'écrire en mémoire tout de suite. */
+  function changerCadrage(c: CadrageIA, garder = true) {
+    const id = publicId();
+    if (!id) return;
+    const borne = borner(c);
+    if (garder) {
+      setCadrageVif(null);
+      poserCadrage(id, borne);
+    } else setCadrageVif(borne);
+  }
+  /**
+   * Ce qui part au panier pour une création : elle-même quand son cadrage ne
+   * change rien (aucun appel), sinon sa version recadrée — réutilisée si le
+   * même cadrage a déjà été appliqué, demandée au serveur sinon (gratuit).
+   * null après un échec, dont la cause est posée.
+   */
+  async function versionAImprimer(
+    id: string,
+  ): Promise<{ publicId: string; apercuChemin: string | null } | null> {
+    const c = creations().find((x) => x.publicId === id);
+    const cad = c?.cadrage;
+    if (!c || !cad || cadrageNeutre(cad))
+      return { publicId: id, apercuChemin: c?.apercuChemin ?? (id === publicId() ? apercuChemin() : null) };
+    const cle = cleDuCadrage(cad, c.sens);
+    if (c.recadree?.cle === cle) return { publicId: c.recadree.publicId, apercuChemin: c.recadree.apercuChemin };
+    // Déjà demandé (fermeture d'« Ajuster » puis « Continuer ») : la même réponse.
+    const enRoute = recadragesEnRoute.get(`${id}|${cle}`);
+    if (enRoute) return enRoute;
+    const demande = recadrerMaintenant(id, c.sens, cad, cle);
+    recadragesEnRoute.set(`${id}|${cle}`, demande);
+    try {
+      return await demande;
+    } finally {
+      recadragesEnRoute.delete(`${id}|${cle}`);
+    }
+  }
+  const recadragesEnRoute = new Map<string, Promise<{ publicId: string; apercuChemin: string | null } | null>>();
+  async function recadrerMaintenant(
+    id: string,
+    sens: "portrait" | "paysage",
+    cad: CadrageIA,
+    cle: string,
+  ): Promise<{ publicId: string; apercuChemin: string | null } | null> {
+    setRecadrageEnCours(true);
+    try {
+      const r = await recadrerAffiche({
+        productId: props.product.id,
+        cartId: getCartId(),
+        publicId: id,
+        cadrage: cad,
+        orientation: sens,
+      });
+      memoriserCreations(
+        creations().map((x) =>
+          x.publicId === id ? { ...x, recadree: { cle, publicId: r.publicId, apercuChemin: r.apercu } } : x,
+        ),
+      );
+      return { publicId: r.publicId, apercuChemin: r.apercu };
+    } catch (e) {
+      setEchec(causeDe(e));
+      return null;
+    } finally {
+      setRecadrageEnCours(false);
+    }
+  }
+  const appliquerRecadrage = () => {
+    const id = publicId();
+    return id ? versionAImprimer(id) : Promise.resolve(null);
+  };
+  /** L'identifiant dont ApercuPersonnages montre l'image : la version recadrée quand elle existe. */
+  const idPourLApercu = (): string | null => {
+    const c = creationMontree();
+    const cad = c?.cadrage;
+    if (c && cad && !cadrageNeutre(cad) && c.recadree?.cle === cleDuCadrage(cad, c.sens)) return c.recadree.publicId;
+    return publicId();
+  };
+  /** Ferme « Ajuster » ; avec des personnages, le recadrage s'applique aussitôt (gratuit). */
+  function fermerAjuster() {
+    setAjusterOuvert(false);
+    setCadrageVif(null);
+    if (compoMontree() && !cadrageNeutre(creationMontree()?.cadrage)) void appliquerRecadrage();
+  }
+
   /** Secondes écoulées : une attente muette laisse croire à un blocage. */
   const [secondes, setSecondes] = createSignal(0);
   let chrono: ReturnType<typeof setInterval> | undefined;
@@ -1766,6 +1900,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
         return tr("ia.err.generation");
       case "attente":
         return tr("ia.err.attente");
+      // Le recadrage de l'étape 2 (06/12, POST /ia/recadrer).
+      case "recadrage":
+        return tr("ia.err.recadrage");
       case "inconnu":
         return tr("ia.err.inconnu");
       // Une affiche avec personnages que le panier refuse (20/11).
@@ -2051,37 +2188,27 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     setApercuChemin(null);
     setChemin(null);
     // 03/12 : elle ne s'ouvre plus dans le cadre ; recadrée d'office au
-    // centre, elle part avec la création (creerMonAffiche). « Ajuster »
-    // ouvre le cadre pour qui veut.
+    // centre, elle part avec la création (creerMonAffiche). 06/12 : le
+    // cadrage se fait à l'étape 2, sur l'affiche créée.
     setPhotoOriginale(fichier);
     numeroPhoto++;
     cleEnvoyee = null;
     setModeCadrage("auto");
-    setARecadrer(null);
+    setAjusterOuvert(false);
     setRappelPhoto(false);
   }
 
   /**
-   * Ce qui part au serveur (03/12) : la partie montrée dans le cadre ouvert
-   * par « Ajuster », la photo entière si on l'a demandé, sinon la partie
-   * centrale aux proportions de l'affiche. Une photo que le navigateur ne
-   * sait pas découper part entière, comme avant.
+   * Ce qui part au serveur (03/12) : la photo entière si on l'a demandé,
+   * sinon la partie centrale aux proportions de l'affiche. Une photo que le
+   * navigateur ne sait pas découper part entière, comme avant. (06/12 : plus
+   * de cadre fait à la main ici, Alexandra : « l'ajustement doit se faire à
+   * l'étape 2 pour IA ».)
    */
   async function photoAEnvoyer(): Promise<{ fichier: File; entiere: boolean } | null> {
     const original = photoOriginale();
     if (!original) return null;
-    if (aRecadrer() && decouperAjustement) {
-      const f = await decouperAjustement();
-      if (f) {
-        setModeCadrage("manuel");
-        return { fichier: f, entiere: false };
-      }
-      setModeCadrage("entiere");
-      return { fichier: original, entiere: true };
-    }
     if (modeCadrage() === "entiere") return { fichier: original, entiere: true };
-    // Un cadre fait à la main pour l'autre sens ne vaut plus : le centre.
-    setModeCadrage("auto");
     const f = await recadrerAuCentre(original, orientation());
     return f ? { fichier: f, entiere: false } : { fichier: original, entiere: true };
   }
@@ -2099,7 +2226,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       const choix = await photoAEnvoyer();
       if (!choix) throw new ErreurIA("inconnu");
       const cle = cleActuelle();
-      setARecadrer(null);
       // Déjà ramenée à 2048 px et en JPEG quand elle est recadrée : pas de
       // seconde compression.
       const distant = await envoyerPhoto(choix.fichier, !choix.entiere);
@@ -2137,7 +2263,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       }
       return;
     }
-    const dejaEnvoyee = !aRecadrer() && !!chemin() && cleEnvoyee === cleActuelle();
+    const dejaEnvoyee = !!chemin() && cleEnvoyee === cleActuelle();
     if (!dejaEnvoyee) setEtape("envoi");
     allerA("affiche", true);
     const source = dejaEnvoyee ? chemin() : await envoyerLaPhoto();
@@ -2155,8 +2281,9 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       rappelerLeStyle();
       return;
     }
+    setAjusterOuvert(false);
     const source = chemin();
-    if (source && !aRecadrer() && (cleEnvoyee === "creation" || !photoOriginale() || cleEnvoyee === cleActuelle()))
+    if (source && (cleEnvoyee === "creation" || !photoOriginale() || cleEnvoyee === cleActuelle()))
       void lancerGeneration(source);
     else void creerMonAffiche();
   }
@@ -2174,6 +2301,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // bouton est éteint, ceci garde la règle si un autre chemin y menait.
     if (!source || styleManquant()) return;
     setEchec(null);
+    setAjusterOuvert(false);
     setEtape("generation");
     demarrerChrono();
     // Le sens demandé À CE MOMENT : s'il change pendant la génération,
@@ -2237,8 +2365,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     setPhotoLocale(null);
     setNomPhoto(null);
     setChemin(null);
-    // Le recadrage en cours, ou à refaire, s'en va avec la photo (30/11).
-    setARecadrer(null);
+    // Le cadrage de l'étape 2 en cours se ferme avec la photo (06/12).
+    setAjusterOuvert(false);
     setPhotoOriginale(null);
     setModeCadrage("auto");
     cleEnvoyee = null;
@@ -2275,7 +2403,15 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       const ligne = ligneModifiee();
       if (ligne != null) {
         const id = publicId();
-        if (id) await ajouterUneAffiche({ publicId: id, apercuChemin: apercuChemin(), sens: orientationApercu() }, ligne);
+        if (id) {
+          // 06/12 : recadrée à l'étape 2, c'est sa version recadrée qui part.
+          const v = await versionAImprimer(id);
+          if (!v) throw new ErreurIA("recadrage");
+          await ajouterUneAffiche(
+            { publicId: v.publicId, apercuChemin: v.apercuChemin, sens: orientationApercu(), creation: id },
+            ligne,
+          );
+        }
         window.location.href = versLePanier(
           lien(props.langue ?? LANGUE_DEFAUT, "/commande"),
           lien(props.langue ?? LANGUE_DEFAUT, "/panier"),
@@ -2289,7 +2425,12 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       // celles qui sont déjà passées.
       for (const a of affiches) {
         if (dejaAuPanier.has(a.publicId)) continue;
-        await ajouterUneAffiche(a);
+        // 06/12 : la version recadrée à l'étape 2, s'il y en a une (gratuite,
+        // réutilisée si le même cadrage a déjà été appliqué). dejaAuPanier
+        // garde l'identifiant de la création d'origine.
+        const v = await versionAImprimer(a.publicId);
+        if (!v) throw new ErreurIA("recadrage");
+        await ajouterUneAffiche({ publicId: v.publicId, apercuChemin: v.apercuChemin, sens: a.sens, creation: a.publicId });
         dejaAuPanier.add(a.publicId);
       }
       window.location.href = versLePanier(
@@ -2299,7 +2440,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     } catch (e) {
       // Une affiche avec personnages refusée par le serveur (20/11) reçoit
       // sa phrase ; toute autre panne, le message d'avant.
-      setEchec(refusDuPanier(e) ?? "inconnu");
+      // Le recadrage refusé, une rafale (06/12) : leur propre phrase.
+      setEchec(refusDuPanier(e) ?? (e instanceof ErreurIA ? e.code : "inconnu"));
       // À l'étape du format, sous « Ajouter au panier » (27/11).
       signalerEchec("format");
       setAjout(false);
@@ -2312,6 +2454,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       publicId: string;
       apercuChemin: string | null;
       sens: "portrait" | "paysage";
+      /** La création d'origine quand `publicId` est sa version recadrée (06/12). */
+      creation?: string;
     },
     /** Rouverte depuis le panier (27/11 au soir) : la ligne à remplacer. */
     ligneAModifier?: number,
@@ -2320,7 +2464,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     // (03/12 ; le serveur y pose alors le muret étiré, decor-paysage.ts).
     // Sans eux, la ligne est exactement celle d'avant, au caractère près :
     // vue de face, aucun personnage, aucun décor.
-    const compo = compoDe(a.publicId) ?? null;
+    const compo = compoDe(a.creation ?? a.publicId) ?? null;
     const config: PosterConfig = {
       schemaVersion: 1,
       productId: props.product.id,
@@ -2637,7 +2781,148 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       src={apercu()!}
       alt={tr("ia.apercu_alt")}
       class="absolute inset-0 h-full w-full object-contain"
+      onLoad={(e) => setTailleImage({ l: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
     />
+  );
+
+  /**
+   * L'image cadrée dans l'affiche (06/12, Alexandra : « l'ajustement doit se
+   * faire à l'étape 2 pour IA ») : posée en pourcentages de l'aperçu d'après
+   * le cadrage (CSS seulement, aucun appel), sans bord vide — c'est ce que
+   * l'impression gardera. « Ajuster » ouvert, on la fait glisser au doigt ou
+   * à la souris, on la zoome en pinçant, à la molette ou au clavier. Les
+   * calques de texte restent au-dessus : glisser une ligne la déplace, elle.
+   */
+  const imageCadree = () => {
+    let boite: HTMLDivElement | undefined;
+    const pointeurs = new Map<number, { x: number; y: number }>();
+    let depart: { cadrage: CadrageIA; ecart: number } | null = null;
+    const visible = () => {
+      const taille = tailleImage();
+      return taille ? visibleALUn(taille.l, taille.h, orientationApercu()) : { fw: 1, fh: 1 };
+    };
+    const style = (): JSX.CSSProperties => {
+      const c = cadrageMontre();
+      const { fw, fh } = visible();
+      const largeur = (100 * c.zoom) / fw;
+      const hauteur = (100 * c.zoom) / fh;
+      return {
+        position: "absolute",
+        width: `${largeur}%`,
+        height: `${hauteur}%`,
+        left: `${50 - c.x * largeur}%`,
+        top: `${50 - c.y * hauteur}%`,
+        "max-width": "none",
+        "user-select": "none",
+        "-webkit-user-drag": "none",
+      };
+    };
+    const ecartDesDoigts = () => {
+      const [a, b] = [...pointeurs.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    const zoomer = (facteur: number, garder = true) => {
+      const c = cadrageMontre();
+      changerCadrage({ ...c, zoom: c.zoom * facteur }, garder);
+    };
+    const deplacer = (dx: number, dy: number) => {
+      const c = cadrageMontre();
+      changerCadrage({ ...c, x: c.x + dx, y: c.y + dy });
+    };
+    return (
+      <div
+        ref={(el) => {
+          boite = el;
+          el.addEventListener(
+            "wheel",
+            (e) => {
+              if (!ajusterOuvert()) return;
+              e.preventDefault();
+              zoomer(Math.exp(-e.deltaY * 0.0015));
+            },
+            { passive: false },
+          );
+        }}
+        class="absolute inset-0 overflow-hidden"
+        data-image-cadree
+        tabIndex={ajusterOuvert() ? 0 : -1}
+        role={ajusterOuvert() ? "group" : undefined}
+        aria-label={ajusterOuvert() ? tr("ia.ajuster.cadre") : undefined}
+        style={{
+          "touch-action": ajusterOuvert() ? "none" : undefined,
+          cursor: ajusterOuvert() ? "grab" : undefined,
+        }}
+        onPointerDown={(e) => {
+          if (!ajusterOuvert()) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          depart = pointeurs.size === 2 ? { cadrage: cadrageMontre(), ecart: ecartDesDoigts() } : null;
+        }}
+        onPointerMove={(e) => {
+          const avant = pointeurs.get(e.pointerId);
+          if (!ajusterOuvert() || !avant || !boite) return;
+          pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const c = cadrageMontre();
+          if (pointeurs.size >= 2) {
+            // Deux doigts : le pincement zoome, autour du centre gardé.
+            if (depart && depart.ecart > 0)
+              changerCadrage({ ...c, zoom: depart.cadrage.zoom * (ecartDesDoigts() / depart.ecart) }, false);
+            return;
+          }
+          const r = boite.getBoundingClientRect();
+          const { fw, fh } = visible();
+          const dx = e.clientX - avant.x;
+          const dy = e.clientY - avant.y;
+          // L'image suit le doigt : le centre gardé part dans l'autre sens.
+          changerCadrage(
+            {
+              ...c,
+              x: c.x - dx / ((r.width * c.zoom) / fw || 1),
+              y: c.y - dy / ((r.height * c.zoom) / fh || 1),
+            },
+            false,
+          );
+        }}
+        onPointerUp={(e) => {
+          if (!pointeurs.delete(e.pointerId)) return;
+          depart = null;
+          // Écrit en mémoire au lâcher seulement.
+          if (!pointeurs.size) changerCadrage(cadrageMontre());
+        }}
+        onPointerCancel={(e) => {
+          if (!pointeurs.delete(e.pointerId)) return;
+          depart = null;
+          if (!pointeurs.size) changerCadrage(cadrageMontre());
+        }}
+        onKeyDown={(e) => {
+          if (!ajusterOuvert()) return;
+          const c = cadrageMontre();
+          const pas = 0.02 / c.zoom;
+          if (e.key === "ArrowLeft") deplacer(pas, 0);
+          else if (e.key === "ArrowRight") deplacer(-pas, 0);
+          else if (e.key === "ArrowUp") deplacer(0, pas);
+          else if (e.key === "ArrowDown") deplacer(0, -pas);
+          else if (e.key === "+" || e.key === "=") zoomer(1.1);
+          else if (e.key === "-" || e.key === "_") zoomer(1 / 1.1);
+          else return;
+          e.preventDefault();
+        }}
+      >
+        <img
+          src={apercu()!}
+          alt={tr("ia.apercu_alt")}
+          draggable={false}
+          style={style()}
+          onLoad={(e) => setTailleImage({ l: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+        />
+      </div>
+    );
+  };
+  /** L'image cadrée remplace l'image entière : « Ajuster » ouvert, ou un cadrage posé. */
+  // Un mémo : il ne prévient que si la réponse change, et l'image ne se
+  // recrée donc pas à chaque mouvement du doigt.
+  const montrerImageCadree = createMemo(
+    () => !modeCiel() && (ajusterOuvert() || !cadrageNeutre(cadrageMontre())),
   );
 
   /* ------------------------------------------------------------------------
@@ -2872,6 +3157,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    */
   function allerA(o: Onglet, auDoigt = false) {
     if (o === volet()) return;
+    // « Ajuster » (06/12) se referme quand on quitte « Votre affiche ».
+    if (volet() === "affiche" && ajusterOuvert()) fermerAjuster();
     const quittee = document.getElementById(idEtape(volet()));
     const focusDedans = !!quittee && quittee.contains(document.activeElement);
     setVolet(o);
@@ -3563,58 +3850,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     </details>
   );
 
-  /**
-   * La photo telle que le cadre d'« Ajuster » la montre (03/12) : la partie
-   * gardée remplit l'aperçu, quart de tour compris. La photo tournée est
-   * posée à sa taille et à sa place, en pourcentages de l'aperçu ; dedans,
-   * l'image d'origine tourne autour de son centre. Mêmes fractions que la
-   * découpe (RecadragePhoto, partieGardee) : ce qu'on voit est ce qui part.
-   */
-  const photoCadree = (c: () => CadrageRendu) => {
-    /** Largeur / hauteur de la photo TOURNÉE à l'écran (le cadre a celles de l'affiche). */
-    const largeurSurHauteur = () =>
-      ((sensAffiche() === "paysage" ? Math.SQRT2 : 1 / Math.SQRT2) * c().h) / c().l;
-    const styleImage = (): JSX.CSSProperties => {
-      const tour = c().tour;
-      if (tour % 2 === 0)
-        return {
-          position: "absolute",
-          inset: "0",
-          width: "100%",
-          height: "100%",
-          "max-width": "none",
-          ...(tour === 2 ? { transform: "rotate(180deg)" } : {}),
-        };
-      // Un quart de tour : l'image d'origine a la hauteur de la photo tournée
-      // pour largeur, et sa largeur pour hauteur.
-      const r = largeurSurHauteur();
-      return {
-        position: "absolute",
-        left: "50%",
-        top: "50%",
-        width: `${100 / r}%`,
-        height: `${100 * r}%`,
-        "max-width": "none",
-        transform: `translate(-50%, -50%) rotate(${tour * 90}deg)`,
-      };
-    };
-    return (
-      <div class="absolute inset-0 overflow-hidden opacity-40" data-photo-cadree>
-        <div
-          style={{
-            position: "absolute",
-            left: `${(-c().x / c().l) * 100}%`,
-            top: `${(-c().y / c().h) * 100}%`,
-            width: `${100 / c().l}%`,
-            height: `${100 / c().h}%`,
-          }}
-        >
-          <img src={photoLocale()!} alt="" draggable={false} style={styleImage()} />
-        </div>
-      </div>
-    );
-  };
-
   return (
     <>
       <button
@@ -3768,23 +4003,16 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 >
                   {/* La photo du client, en attendant l'affiche : il voit tout
                       de suite que c'est bien la bonne qui part. Telle qu'elle
-                      partira (03/12) : la partie que montre le cadre ouvert
-                      par « Ajuster », en direct ; sinon le centre, aux
-                      proportions de l'affiche ; entière si on l'a demandé. */}
-                  <Show
-                    when={aRecadrer() && cadrageVu()}
-                    fallback={
-                      <img
-                        src={photoLocale()!}
-                        alt=""
-                        class={`absolute inset-0 h-full w-full opacity-40 ${
-                          modeCadrage() === "entiere" ? "object-contain" : "object-cover"
-                        }`}
-                      />
-                    }
-                  >
-                    {(c) => photoCadree(c)}
-                  </Show>
+                      partira (03/12) : le centre, aux proportions de
+                      l'affiche ; entière si on l'a demandé. (06/12 : le cadre
+                      d'« Ajuster » est passé à l'étape 2, sur l'affiche créée.) */}
+                  <img
+                    src={photoLocale()!}
+                    alt=""
+                    class={`absolute inset-0 h-full w-full opacity-40 ${
+                      modeCadrage() === "entiere" ? "object-contain" : "object-cover"
+                    }`}
+                  />
                 </Show>
               }
             >
@@ -3797,7 +4025,18 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   filigrane ni son texte. Les calques de texte ci-dessous
                   restent par-dessus, déplaçables comme avant. En attendant
                   le module, ou s'il ne vient pas, l'image seule. */}
-              <Show when={compoMontree()} fallback={imageApercu()}>
+              {/* 06/12 : l'image cadrée à l'étape 2 (imageCadree). Avec des
+                  personnages, seule pendant « Ajuster » (leur aperçu dessine
+                  son propre fond, qui ne se décale pas) ; « Ajuster » fermé,
+                  ils reviennent sur la version recadrée (idPourLApercu). */}
+              <Show
+                when={!compoMontree() || !ajusterOuvert() || modeCiel()}
+                fallback={imageCadree()}
+              >
+              <Show
+                when={compoMontree()}
+                fallback={montrerImageCadree() ? imageCadree() : imageApercu()}
+              >
                 {(compo) => {
                   // Le module, s'il n'est pas là, est redemandé (21/11) : les
                   // personnages paraissent dès qu'il arrive, par ce chemin ou
@@ -3812,7 +4051,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                             return (
                               <ApercuPersonnages
                                 langue={props.langue}
-                                publicId={publicId()!}
+                                publicId={idPourLApercu()!}
                                 format={format() === "A3" ? "A3" : "A4"}
                                 compo={compo()}
                                 orientation={orientationApercu()}
@@ -3826,6 +4065,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     </ErrorBoundary>
                   );
                 }}
+              </Show>
               </Show>
             </Show>
 
@@ -4366,8 +4606,10 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                 </p>
               </Show>
 
-              {/* La photo choisie, en vignette : son nom, « Ajuster » (le
-                  cadre, pour qui veut), et la croix qui la retire — l'étape
+              {/* La photo choisie, en vignette : son nom, son sens, et la
+                  croix qui la retire (06/12 : « Ajuster » est passé à l'étape
+                  2, sur l'affiche créée — Alexandra : « l'ajustement doit se
+                  faire à l'étape 2 pour IA ») — l'étape
                   revient à vide (reprendreDepart), les affiches déjà créées
                   restent dans « Vos créations ». La croix ronde et noire du
                   montage (MurDePhotos.tsx) : un rond de 32 px dans un bouton
@@ -4384,19 +4626,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     <span class="block truncate text-sm text-ink-soft" title={nomPhoto() ?? undefined}>
                       {nomPhoto()}
                     </span>
-                    {/* « Ajuster » (03/12) : ouvre le cadre, ou le referme. */}
-                    <Show when={photoOriginale()}>
-                      <button
-                        type="button"
-                        disabled={occupe() || !!composer()}
-                        aria-expanded={!!aRecadrer()}
-                        onClick={() => setARecadrer(aRecadrer() ? null : photoOriginale())}
-                        class="mt-0.5 inline-flex min-h-8 items-center text-sm underline underline-offset-4 transition-colors hover:text-terracotta disabled:opacity-60"
-                        data-ajuster
-                      >
-                        {tr("ia.ajuster")}
-                      </button>
-                    </Show>
                     {/* Le sens de l'affiche, ICI, avec la photo dont il dit le
                         cadrage (03/12, Alexandra : « je trouve pas ça logique
                         où c'est actuellement ») : il suit la photo tout seul
@@ -4452,33 +4681,6 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   </button>
                 </div>
               </Show>
-
-              {/* Le cadre, ouvert par « Ajuster » (03/12) : plus de « Utiliser
-                  cette photo », « Créer mon affiche » découpe ce qu'il montre
-                  (decouperAjustement). « Photo entière » reste : la photo
-                  partira telle quelle ; « Annuler » le referme, la photo
-                  repart alors recadrée au centre. */}
-              <Show when={aRecadrer()} keyed>
-                {(f) => (
-                  <RecadragePhoto
-                    fichier={f}
-                    sens={orientation()}
-                    langue={props.langue}
-                    sansValider
-                    relier={(decouper) => (decouperAjustement = decouper)}
-                    onCadrageVu={(c) => {
-                      if (aRecadrer() === f || !c) setCadrageVu(c);
-                    }}
-                    onValider={(_fichier, entiere) => {
-                      if (aRecadrer() !== f) return;
-                      setModeCadrage(entiere ? "entiere" : "auto");
-                      setARecadrer(null);
-                    }}
-                    onAnnuler={() => setARecadrer(null)}
-                  />
-                )}
-              </Show>
-
 
               {/* Les styles, en vignettes, « Mur de photos » en 2e (02/12).
                   Une carte par style — sa première image, son nom —, assez
@@ -4650,16 +4852,90 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   >
                     {libelleAutreVersion()}
                   </button>
+                  {/* « Ajuster » (06/12, Alexandra : « l'ajustement doit se
+                      faire à l'étape 2 pour IA ») : cadrer l'affiche déjà
+                      créée dans l'aperçu, sans la recréer ni rien payer. */}
                   <button
                     type="button"
-                    onClick={() => allerA("format", true)}
-                    class="inline-flex items-center gap-2 rounded-full bg-ink px-8 py-3 font-medium text-paper transition-colors hover:bg-ink/85"
+                    disabled={occupe() || ajout() || recadrageEnCours()}
+                    aria-expanded={ajusterOuvert()}
+                    onClick={() => (ajusterOuvert() ? fermerAjuster() : setAjusterOuvert(true))}
+                    class="rounded-full border border-ink px-6 py-3 text-sm font-medium transition-colors hover:bg-ink hover:text-paper disabled:opacity-60"
+                    data-ajuster-affiche
+                  >
+                    {tr("ia.ajuster")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={recadrageEnCours()}
+                    aria-busy={recadrageEnCours()}
+                    onClick={async () => {
+                      // Le cadrage s'applique ici (gratuit, réutilisé s'il l'a
+                      // déjà été) : la suite voit l'affiche telle qu'imprimée.
+                      setAjusterOuvert(false);
+                      setCadrageVif(null);
+                      if (await appliquerRecadrage()) allerA("format", true);
+                      else signalerEchec("affiche");
+                    }}
+                    class="inline-flex items-center gap-2 rounded-full bg-ink px-8 py-3 font-medium text-paper transition-colors hover:bg-ink/85 disabled:opacity-60"
                     data-continuer
                   >
+                    <Show when={recadrageEnCours()}>
+                      <span class="ml-spinner" aria-hidden="true" />
+                    </Show>
                     {tr("cfg.continuer")}
                     <span aria-hidden="true">→</span>
                   </button>
                 </div>
+                <Show when={ajusterOuvert()}>
+                  <div class="mt-4 border border-ink/15 p-3" data-ajuster-panneau>
+                    <p class="text-sm text-ink-soft">{tr("ia.ajuster.aide")}</p>
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={tr("mur.case.moins")}
+                        title={tr("mur.case.moins")}
+                        disabled={cadrageMontre().zoom <= 1}
+                        onClick={() => changerCadrage({ ...cadrageMontre(), zoom: cadrageMontre().zoom / 1.1 })}
+                        class="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-ink/30 text-lg hover:border-ink disabled:opacity-40"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="range"
+                        min="1"
+                        max="4"
+                        step="0.01"
+                        value={cadrageMontre().zoom}
+                        aria-label={tr("ia.recadrage.zoom")}
+                        title={tr("ia.recadrage.zoom")}
+                        onInput={(e) =>
+                          changerCadrage({ ...cadrageMontre(), zoom: Number(e.currentTarget.value) }, false)
+                        }
+                        onChange={(e) => changerCadrage({ ...cadrageMontre(), zoom: Number(e.currentTarget.value) })}
+                        class="min-h-11 w-36 flex-1 accent-ink"
+                      />
+                      <button
+                        type="button"
+                        aria-label={tr("mur.case.plus")}
+                        title={tr("mur.case.plus")}
+                        disabled={cadrageMontre().zoom >= 4}
+                        onClick={() => changerCadrage({ ...cadrageMontre(), zoom: cadrageMontre().zoom * 1.1 })}
+                        class="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-ink/30 text-lg hover:border-ink disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cadrageNeutre(cadrageMontre())}
+                        onClick={() => changerCadrage(CADRAGE_DEPART)}
+                        class="min-h-11 px-2 text-sm underline underline-offset-4 hover:text-terracotta disabled:opacity-40"
+                      >
+                        {tr("ia.ajuster.remettre")}
+                      </button>
+                    </div>
+                  </div>
+                </Show>
                 <div class="mt-4">
                   {/* 06/12 : le texte revient ici, juste avant les personnages
                       (mt-3 de chaque volet), fermé par défaut. */}

@@ -332,6 +332,11 @@ export const ui = {
     "ia.depot_ou": "ou glissez-la ici",
     "ia.choisir_photo_dabord": "Choisissez d'abord votre photo.",
     "ia.ajuster": "Ajuster",
+    // 06/12, Alexandra : « l'ajustement doit se faire à l'étape 2 pour IA » : on recadre l'affiche déjà créée (AfficheIA.tsx, POST /ia/recadrer), sans la recréer.
+    "ia.ajuster.aide":
+      "Faites glisser l'image dans l'affiche pour la cadrer ; pincez, utilisez la molette ou les boutons + et − pour zoomer. Gratuit : l'affiche n'est pas recréée.",
+    "ia.ajuster.cadre": "Affiche : faites glisser l'image pour la cadrer",
+    "ia.ajuster.remettre": "Remettre comme au départ",
     "ia.plus_options": "Plus d'options : sens, modèle, taille du bloc de photos",
     "ia.attente_titre": "Votre affiche est en cours de création",
     "ia.autre_version": "Une autre version",
@@ -374,6 +379,8 @@ export const ui = {
     "ia.err.credit_stand":
       "La création d'affiches est momentanément indisponible. Rapprochez-vous du vendeur.",
     "ia.err.generation": "La création n'a pas abouti. Relancez, ou essayez une autre photo.",
+    "ia.err.recadrage":
+      "Le recadrage n'a pas pu être appliqué. Réessayez, ou remettez l'affiche comme au départ.",
     "ia.err.attente":
       "L'affiche met plus longtemps que prévu. Relancez la génération.",
     "ia.err.inconnu": "Quelque chose s'est mal passé. Relancez la génération.",
@@ -1537,6 +1544,10 @@ export const ui = {
     "ia.depot_ou": "or drop it here",
     "ia.choisir_photo_dabord": "First choose your photo.",
     "ia.ajuster": "Adjust",
+    "ia.ajuster.aide":
+      "Drag the image inside the poster to frame it; pinch, use the mouse wheel or the + and − buttons to zoom. Free: the poster is not recreated.",
+    "ia.ajuster.cadre": "Poster: drag the image to frame it",
+    "ia.ajuster.remettre": "Reset to original",
     "ia.plus_options": "More options: orientation, layout, size of the photo block",
     "ia.attente_titre": "Your poster is being created",
     "ia.autre_version": "Another version",
@@ -1572,6 +1583,8 @@ export const ui = {
     "ia.err.credit_stand":
       "Poster creation is temporarily unavailable. Please ask the seller.",
     "ia.err.generation": "The poster couldn't be created. Try again, or use another photo.",
+    "ia.err.recadrage":
+      "The new framing couldn't be applied. Try again, or reset the poster to its original framing.",
     "ia.err.attente":
       "The poster is taking longer than expected. Start the creation again.",
     "ia.err.inconnu": "Something went wrong. Start the creation again.",
@@ -2656,6 +2669,10 @@ export const ui = {
     "ia.depot_ou": "oder hierher ziehen",
     "ia.choisir_photo_dabord": "Wählen Sie zuerst Ihr Foto.",
     "ia.ajuster": "Anpassen",
+    "ia.ajuster.aide":
+      "Ziehen Sie das Bild im Poster, um den Ausschnitt zu wählen; zum Zoomen zwei Finger, das Mausrad oder die Tasten + und − nutzen. Kostenlos: Das Poster wird nicht neu erstellt.",
+    "ia.ajuster.cadre": "Poster: Bild verschieben, um den Ausschnitt zu wählen",
+    "ia.ajuster.remettre": "Wie am Anfang",
     "ia.plus_options": "Weitere Optionen: Ausrichtung, Vorlage, Größe des Fotoblocks",
     "ia.attente_titre": "Ihr Poster wird erstellt",
     "ia.autre_version": "Eine andere Version",
@@ -2693,6 +2710,8 @@ export const ui = {
       "Die Postererstellung ist vorübergehend nicht verfügbar. Bitte wenden Sie sich an den Verkäufer.",
     "ia.err.generation":
       "Das Poster konnte nicht erstellt werden. Versuchen Sie es erneut oder mit einem anderen Foto.",
+    "ia.err.recadrage":
+      "Der neue Ausschnitt konnte nicht übernommen werden. Versuchen Sie es erneut oder setzen Sie das Poster auf den Anfang zurück.",
     "ia.err.attente":
       "Das Poster dauert länger als erwartet. Starten Sie die Erstellung erneut.",
     "ia.err.inconnu":
@@ -3790,6 +3809,10 @@ export const ui = {
     "ia.depot_ou": "o trascinala qui",
     "ia.choisir_photo_dabord": "Scegli prima la tua foto.",
     "ia.ajuster": "Regola",
+    "ia.ajuster.aide":
+      "Trascina l'immagine nel poster per inquadrarla; pizzica, usa la rotellina o i pulsanti + e − per lo zoom. Gratis: il poster non viene ricreato.",
+    "ia.ajuster.cadre": "Poster: trascina l'immagine per inquadrarla",
+    "ia.ajuster.remettre": "Ripristina com'era",
     "ia.plus_options": "Altre opzioni: orientamento, modello, dimensione del blocco di foto",
     "ia.attente_titre": "Il tuo poster è in preparazione",
     "ia.autre_version": "Un'altra versione",
@@ -3826,6 +3849,8 @@ export const ui = {
     "ia.err.credit_stand":
       "La creazione dei poster è momentaneamente non disponibile. Rivolgiti al venditore.",
     "ia.err.generation": "La creazione non è riuscita. Riprova, oppure usa un'altra foto.",
+    "ia.err.recadrage":
+      "Non è stato possibile applicare la nuova inquadratura. Riprova, oppure ripristina il poster com'era.",
     "ia.err.attente":
       "Il poster sta impiegando più tempo del previsto. Rilancia la creazione.",
     "ia.err.inconnu": "Qualcosa è andato storto. Rilancia la creazione.",
@@ -4905,6 +4930,10 @@ export const ui = {
     "ia.depot_ou": "o suéltala aquí",
     "ia.choisir_photo_dabord": "Elige primero tu foto.",
     "ia.ajuster": "Ajustar",
+    "ia.ajuster.aide":
+      "Arrastra la imagen dentro del póster para encuadrarla; pellizca, usa la rueda del ratón o los botones + y − para hacer zoom. Gratis: el póster no se vuelve a crear.",
+    "ia.ajuster.cadre": "Póster: arrastra la imagen para encuadrarla",
+    "ia.ajuster.remettre": "Dejar como al principio",
     "ia.plus_options": "Más opciones: orientación, modelo, tamaño del bloque de fotos",
     "ia.attente_titre": "Tu lámina se está creando",
     "ia.autre_version": "Otra versión",
@@ -4941,6 +4970,8 @@ export const ui = {
     "ia.err.credit_stand":
       "La creación de láminas no está disponible por el momento. Dirígete al vendedor.",
     "ia.err.generation": "La creación no ha salido. Vuelve a intentarlo o prueba con otra foto.",
+    "ia.err.recadrage":
+      "No se ha podido aplicar el nuevo encuadre. Vuelve a intentarlo o deja el póster como al principio.",
     "ia.err.attente":
       "La lámina tarda más de lo previsto. Vuelve a lanzar la creación.",
     "ia.err.inconnu": "Algo ha salido mal. Vuelve a lanzar la creación.",
@@ -6007,6 +6038,10 @@ export const ui = {
     "ia.depot_ou": "またはここにドロップ",
     "ia.choisir_photo_dabord": "先に写真を選んでください。",
     "ia.ajuster": "調整",
+    "ia.ajuster.aide":
+      "ポスターの中で画像をドラッグして位置を決めます。ピンチ、マウスホイール、または + と − のボタンで拡大・縮小できます。無料：ポスターは作り直されません。",
+    "ia.ajuster.cadre": "ポスター：画像をドラッグして位置を調整",
+    "ia.ajuster.remettre": "最初の状態に戻す",
     "ia.plus_options": "その他のオプション：向き、レイアウト、写真ブロックのサイズ",
     "ia.attente_titre": "ポスターを作成しています",
     "ia.autre_version": "別のバージョン",
@@ -6036,6 +6071,7 @@ export const ui = {
     "ia.err.credit_stand":
       "現在、ポスターを作成できません。販売スタッフにお声がけください。",
     "ia.err.generation": "作成できませんでした。もう一度お試しいただくか、別の写真をお使いください。",
+    "ia.err.recadrage": "新しい位置調整を反映できませんでした。もう一度お試しいただくか、最初の状態に戻してください。",
     "ia.err.attente": "ポスターの作成に予想より時間がかかっています。もう一度作成してください。",
     "ia.err.inconnu": "問題が発生しました。もう一度作成してください。",
     "ia.perso.titre": "キャラクター（任意）",
@@ -7012,6 +7048,10 @@ export const ui = {
     "ia.depot_ou": "或拖放到这里",
     "ia.choisir_photo_dabord": "请先选择您的照片。",
     "ia.ajuster": "调整",
+    "ia.ajuster.aide":
+      "在海报中拖动图片来调整构图；双指缩放、使用鼠标滚轮或 + 和 − 按钮进行缩放。免费：不会重新制作海报。",
+    "ia.ajuster.cadre": "海报：拖动图片调整构图",
+    "ia.ajuster.remettre": "恢复原样",
     "ia.plus_options": "更多选项：方向、版式、照片区域大小",
     "ia.attente_titre": "正在创建您的海报",
     "ia.autre_version": "另一个版本",
@@ -7041,6 +7081,7 @@ export const ui = {
     "ia.err.credit_stand":
       "海报制作暂时无法使用。请联系店员。",
     "ia.err.generation": "制作未能完成。请重试，或换一张照片。",
+    "ia.err.recadrage": "无法应用新的构图。请重试，或将海报恢复原样。",
     "ia.err.attente": "海报制作时间比预期更长。请重新生成。",
     "ia.err.inconnu": "出了点问题。请重新生成。",
     "ia.perso.titre": "人物（可选）",

@@ -138,6 +138,7 @@ import { mountIaReutiliser } from "./ia-reutiliser.js";
 import { demarrerMenageRelais, mountRelaisPhotoRoutes } from "./ia-relais.js";
 import { mountCielRoutes } from "./ciel.js";
 import { mountMurPhotosRoutes } from "./mur-photos.js";
+import { mountIaRecadrageRoutes } from "./ia-recadrage.js";
 import { demarrerPreparationDesImpressions } from "./fichiers-impression.js";
 import { demarrerMesureDesPieces } from "./couleur-principale.js";
 import { mountContact } from "./contact.js";
@@ -2712,6 +2713,9 @@ mountCielRoutes(app);
 // Le mur de photos (30/11), composé sans IA et rangé comme une affiche IA
 // (apps/api/src/mur-photos.ts). Routes publiques /ia/mur*, aucune /admin.
 mountMurPhotosRoutes(app);
+// 06/12, Alexandra : « l'ajustement doit se faire à l'étape 2 pour IA » :
+// le client recadre l'affiche déjà créée, sans la recréer (ia-recadrage.ts).
+mountIaRecadrageRoutes(app);
 mountAnalytiqueRoutes(app);
 mountOrdreAffichageRoutes(app);
 

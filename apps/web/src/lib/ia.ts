@@ -36,6 +36,8 @@ export type EchecIA =
   | "credit"
   | "generation"
   | "attente"
+  /** Le recadrage de l'étape 2 n'a pas pu se faire (06/12, POST /ia/recadrer). */
+  | "recadrage"
   | "inconnu";
 
 export class ErreurIA extends Error {
@@ -352,6 +354,110 @@ export async function genererAffiche(entree: {
     apercuUrl: data.apercuUrl || data.apercu || urlApercu(data.publicId),
     status: data.status ?? "prete",
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Recadrage de l'affiche déjà créée (étape 2)                                 */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * 06/12, Alexandra : « l'ajustement doit se faire à l'étape 2 pour IA ». Les
+ * clients ne cadrent plus la photo avant la création : ils déplacent et
+ * zooment l'affiche DÉJÀ CRÉÉE dans le format de l'affiche, sans rien recréer
+ * ni payer. L'aperçu suit en CSS seulement ; au passage au format (ou au
+ * panier), POST /ia/recadrer découpe l'image pleine côté serveur et rend une
+ * nouvelle génération, que la ligne du panier porte comme aujourd'hui.
+ *
+ * x, y : le centre de la zone gardée, en fractions de l'IMAGE (0..1) ;
+ * zoom : 1..4, 1 = la plus grande zone aux proportions de l'affiche qui tient
+ * dans l'image (ce que l'impression fait déjà, « cover » centré).
+ */
+export type CadrageIA = { x: number; y: number; zoom: number };
+
+/** Le cadrage d'origine : centré, sans zoom (= l'affiche telle qu'imprimée aujourd'hui). */
+export const CADRAGE_DEPART: CadrageIA = { x: 0.5, y: 0.5, zoom: 1 };
+
+/** Vrai quand le cadrage ne change rien : aucun appel au serveur. */
+export function cadrageNeutre(c?: CadrageIA | null): boolean {
+  if (!c) return true;
+  return c.zoom === 1 && Math.abs(c.x - 0.5) < 0.0005 && Math.abs(c.y - 0.5) < 0.0005;
+}
+
+/**
+ * La part de l'image visible dans l'affiche au zoom 1, en fractions de sa
+ * largeur (fw) et de sa hauteur (fh). Mêmes formules que zoneDuRecadrage
+ * (apps/api/src/ia-recadrage.ts).
+ */
+export function visibleALUn(
+  largeur: number,
+  hauteur: number,
+  sens: "portrait" | "paysage",
+): { fw: number; fh: number } {
+  const r = sens === "paysage" ? Math.SQRT2 : 1 / Math.SQRT2;
+  const a = largeur > 0 && hauteur > 0 ? largeur / hauteur : r;
+  return a > r ? { fw: r / a, fh: 1 } : { fw: 1, fh: a / r };
+}
+
+const arrondi4 = (v: number) => Math.round(v * 10_000) / 10_000;
+
+/** Ramène un cadrage dans ses bornes : zoom 1..4, jamais de bord vide. */
+export function bornerCadrage(
+  c: CadrageIA,
+  largeurImage: number,
+  hauteurImage: number,
+  sens: "portrait" | "paysage",
+): CadrageIA {
+  const { fw, fh } = visibleALUn(largeurImage, hauteurImage, sens);
+  const zoom = Math.min(4, Math.max(1, Number.isFinite(c.zoom) ? c.zoom : 1));
+  const borne = (v: number, demi: number) =>
+    Math.min(1 - demi, Math.max(demi, Number.isFinite(v) ? v : 0.5));
+  return {
+    x: arrondi4(borne(c.x, fw / (2 * zoom))),
+    y: arrondi4(borne(c.y, fh / (2 * zoom))),
+    zoom: arrondi4(zoom),
+  };
+}
+
+/**
+ * Applique le cadrage côté serveur : une nouvelle génération, gratuite, sans
+ * OpenAI. Rend son publicId et l'adresse brute de son aperçu.
+ */
+export async function recadrerAffiche(e: {
+  productId: number | string;
+  cartId: string;
+  publicId: string;
+  cadrage: CadrageIA;
+  orientation: "portrait" | "paysage";
+}): Promise<{ publicId: string; apercu: string }> {
+  let reponse: Response;
+  try {
+    reponse = await fetch(`${PUBLIC_API_URL}/ia/recadrer`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...enteteStand(),
+        ...enteteNumeroStand(),
+      },
+      body: JSON.stringify({
+        productId: Number(e.productId),
+        cartId: e.cartId,
+        publicId: e.publicId,
+        cadrage: e.cadrage,
+        orientation: e.orientation,
+      }),
+    });
+  } catch {
+    throw new ErreurIA("indisponible");
+  }
+  if (!reponse.ok) {
+    if (reponse.status === 429) throw new ErreurIA("rafale");
+    if (reponse.status === 502 || reponse.status === 503 || reponse.status === 504)
+      throw new ErreurIA("indisponible");
+    throw new ErreurIA("recadrage");
+  }
+  const d = (await reponse.json().catch(() => null)) as { publicId?: string; apercu?: string } | null;
+  if (!d?.publicId || !d.apercu) throw new ErreurIA("recadrage");
+  return { publicId: d.publicId, apercu: d.apercu };
 }
 
 /** Adresse de l'aperçu filigrané d'une génération. */

@@ -774,6 +774,19 @@ export const MODELE_CIEL = "ciel";
  */
 export const MODELE_MUR = "mur";
 
+/**
+ * Le modèle des affiches recadrées (06/12, ia-recadrage.ts). Alexandra :
+ * « l'ajustement doit se faire à l'étape 2 pour IA », option A : à l'étape 2,
+ * le client recadre l'affiche DÉJÀ créée (il déplace et zoome l'image dans
+ * le format de l'affiche), sans rien recréer ni payer. POST /ia/recadrer
+ * découpe la pleine définition de la génération et écrit une nouvelle ligne
+ * de ce modèle, gratuite et sans OpenAI, rangée avec les affiches IA pour la
+ * suite (panier, commande, impression). Hors de la galerie et des chiffres
+ * de BO › Affiches IA, du plafond et des 3 essais du jour : un recadrage ne
+ * mange jamais un essai.
+ */
+export const MODELE_RECADRAGE = "recadrage";
+
 function filtreDuPerimetre(perimetre: PerimetreDepense): SQL | undefined {
   // Les affiches des clients, sans leurs ciels étoilés (27/11) ni leurs murs
   // de photos (30/11). « is distinct from » : une ligne sans modèle reste une
@@ -783,6 +796,8 @@ function filtreDuPerimetre(perimetre: PerimetreDepense): SQL | undefined {
       isNull(schema.aiGenerations.fondId),
       raw`${schema.aiGenerations.model} is distinct from ${MODELE_CIEL}`,
       raw`${schema.aiGenerations.model} is distinct from ${MODELE_MUR}`,
+      // 06/12 : ni leurs affiches recadrées à l'étape 2 (MODELE_RECADRAGE).
+      raw`${schema.aiGenerations.model} is distinct from ${MODELE_RECADRAGE}`,
     );
   if (perimetre === "fonds") return isNotNull(schema.aiGenerations.fondId);
   return undefined;
@@ -3095,6 +3110,21 @@ export function mountIaRoutes(app: Hono): void {
         ),
       );
 
+    // 06/12, « l'ajustement doit se faire à l'étape 2 pour IA » : une
+    // affiche recadrée à l'étape 2 est une ligne à part (MODELE_RECADRAGE,
+    // hors du périmètre) ; c'est elle qui est payée, la ligne IA d'origine
+    // reste non payée. Comptées à part dans les payées, comme les murs.
+    const [recadragesPayes] = await db
+      .select({ n: raw<number>`count(*)::int` })
+      .from(schema.aiGenerations)
+      .where(
+        and(
+          gte(schema.aiGenerations.createdAt, debut),
+          eq(schema.aiGenerations.model, MODELE_RECADRAGE),
+          isNotNull(schema.aiGenerations.paidAt),
+        ),
+      );
+
     const [tout] = await db
       .select({
         essais: raw<number>`count(*)::int`,
@@ -3227,7 +3257,7 @@ export function mountIaRoutes(app: Hono): void {
         essais,
         pretes: Number(mois?.pretes ?? 0),
         echecs,
-        payees: Number(mois?.payees ?? 0) + Number(mursPayes?.n ?? 0),
+        payees: Number(mois?.payees ?? 0) + Number(mursPayes?.n ?? 0) + Number(recadragesPayes?.n ?? 0),
         tauxEchec: essais ? Number((echecs / essais).toFixed(3)) : 0,
         depenseCents,
       },
