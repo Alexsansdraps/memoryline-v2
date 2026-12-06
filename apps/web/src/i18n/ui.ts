@@ -332,6 +332,8 @@ export const ui = {
     "ia.depot_ou": "ou glissez-la ici",
     "ia.choisir_photo_dabord": "Choisissez d'abord votre photo.",
     "ia.ajuster": "Ajuster",
+    "ia.ajuster_affiche": "Déplacer ou zoomer l'affiche",
+    "ia.ajuster_fini": "Cadrage terminé",
     // 06/12, Alexandra : « l'ajustement doit se faire à l'étape 2 pour IA » : on recadre l'affiche déjà créée (AfficheIA.tsx, POST /ia/recadrer), sans la recréer.
     "ia.ajuster.aide":
       "Faites glisser l'image dans l'affiche pour la cadrer ; pincez, utilisez la molette ou les boutons + et − pour zoomer. Gratuit : l'affiche n'est pas recréée.",
@@ -1545,6 +1547,8 @@ export const ui = {
     "ia.depot_ou": "or drop it here",
     "ia.choisir_photo_dabord": "First choose your photo.",
     "ia.ajuster": "Adjust",
+    "ia.ajuster_affiche": "Move or zoom the poster",
+    "ia.ajuster_fini": "Done framing",
     "ia.ajuster.aide":
       "Drag the image inside the poster to frame it; pinch, use the mouse wheel or the + and − buttons to zoom. Free: the poster is not recreated.",
     "ia.ajuster.cadre": "Poster: drag the image to frame it",
@@ -2671,6 +2675,8 @@ export const ui = {
     "ia.depot_ou": "oder hierher ziehen",
     "ia.choisir_photo_dabord": "Wählen Sie zuerst Ihr Foto.",
     "ia.ajuster": "Anpassen",
+    "ia.ajuster_affiche": "Poster verschieben oder zoomen",
+    "ia.ajuster_fini": "Ausschnitt fertig",
     "ia.ajuster.aide":
       "Ziehen Sie das Bild im Poster, um den Ausschnitt zu wählen; zum Zoomen zwei Finger, das Mausrad oder die Tasten + und − nutzen. Kostenlos: Das Poster wird nicht neu erstellt.",
     "ia.ajuster.cadre": "Poster: Bild verschieben, um den Ausschnitt zu wählen",
@@ -3812,6 +3818,8 @@ export const ui = {
     "ia.depot_ou": "o trascinala qui",
     "ia.choisir_photo_dabord": "Scegli prima la tua foto.",
     "ia.ajuster": "Regola",
+    "ia.ajuster_affiche": "Sposta o ingrandisci il poster",
+    "ia.ajuster_fini": "Inquadratura fatta",
     "ia.ajuster.aide":
       "Trascina l'immagine nel poster per inquadrarla; pizzica, usa la rotellina o i pulsanti + e − per lo zoom. Gratis: il poster non viene ricreato.",
     "ia.ajuster.cadre": "Poster: trascina l'immagine per inquadrarla",
@@ -4934,6 +4942,8 @@ export const ui = {
     "ia.depot_ou": "o suéltala aquí",
     "ia.choisir_photo_dabord": "Elige primero tu foto.",
     "ia.ajuster": "Ajustar",
+    "ia.ajuster_affiche": "Mover o ampliar la lámina",
+    "ia.ajuster_fini": "Encuadre listo",
     "ia.ajuster.aide":
       "Arrastra la imagen dentro del póster para encuadrarla; pellizca, usa la rueda del ratón o los botones + y − para hacer zoom. Gratis: el póster no se vuelve a crear.",
     "ia.ajuster.cadre": "Póster: arrastra la imagen para encuadrarla",
@@ -6043,6 +6053,8 @@ export const ui = {
     "ia.depot_ou": "またはここにドロップ",
     "ia.choisir_photo_dabord": "先に写真を選んでください。",
     "ia.ajuster": "調整",
+    "ia.ajuster_affiche": "ポスターを移動・拡大する",
+    "ia.ajuster_fini": "トリミング完了",
     "ia.ajuster.aide":
       "ポスターの中で画像をドラッグして位置を決めます。ピンチ、マウスホイール、または + と − のボタンで拡大・縮小できます。無料：ポスターは作り直されません。",
     "ia.ajuster.cadre": "ポスター：画像をドラッグして位置を調整",
@@ -7054,6 +7066,8 @@ export const ui = {
     "ia.depot_ou": "或拖放到这里",
     "ia.choisir_photo_dabord": "请先选择您的照片。",
     "ia.ajuster": "调整",
+    "ia.ajuster_affiche": "移动或缩放海报",
+    "ia.ajuster_fini": "完成取景",
     "ia.ajuster.aide":
       "在海报中拖动图片来调整构图；双指缩放、使用鼠标滚轮或 + 和 − 按钮进行缩放。免费：不会重新制作海报。",
     "ia.ajuster.cadre": "海报：拖动图片调整构图",

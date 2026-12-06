@@ -1735,6 +1735,22 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
    * l'affiche, pas sur l'image.
    */
   const [ajusterOuvert, setAjusterOuvert] = createSignal(false);
+  /*
+   * 07/12, Alexandra : « étape 2 on doit comprendre qu'on peut bouger le
+   * canva » : en arrivant à « Votre affiche », le cadrage est OUVERT d'office
+   * (l'image se glisse et se zoome tout de suite, la phrase d'aide et les
+   * boutons + et − sont là) — sauf avec des personnages, que le cadrage
+   * cache le temps du geste : là, le bouton l'ouvre. Une seule fois par
+   * arrivée à l'étape : refermé à la main, il le reste.
+   */
+  let etapePrecedente: string | null = null;
+  createEffect(() => {
+    const v = volet();
+    const arrivee = v === "affiche" && etapePrecedente !== "affiche";
+    etapePrecedente = v;
+    if (arrivee && untrack(apercu) && !untrack(occupe) && !untrack(modeCiel) && !untrack(compoMontree))
+      setAjusterOuvert(true);
+  });
   const [recadrageEnCours, setRecadrageEnCours] = createSignal(false);
   /** Taille de l'aperçu chargé : mêmes proportions que l'image pleine (fabriquerApercu les garde). */
   const [tailleImage, setTailleImage] = createSignal<{ l: number; h: number } | null>(null);
@@ -4863,7 +4879,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                     class="rounded-full border border-ink px-6 py-3 text-sm font-medium transition-colors hover:bg-ink hover:text-paper disabled:opacity-60"
                     data-ajuster-affiche
                   >
-                    {tr("ia.ajuster")}
+                    {ajusterOuvert() ? tr("ia.ajuster_fini") : tr("ia.ajuster_affiche")}
                   </button>
                   <button
                     type="button"
