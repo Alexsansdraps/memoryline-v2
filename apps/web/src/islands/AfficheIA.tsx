@@ -879,6 +879,25 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
   const [apercuChemin, setApercuChemin] = createSignal<string | null>(null);
 
   /**
+   * Le bouton de l'étape 1 une fois l'affiche créée (06/12, Alexandra : « si
+   * l'affiche est déjà générée et qu'on veut modifier le texte (affiche par
+   * IA) il faut que le bouton générer l'affiche soit en "continuer" et qu'on
+   * regénère pas », puis « il faut aussi un bouton pour regénérer l'affiche
+   * si jamais on change de photo […] mettre un avertissement que ça va
+   * regénérer […] on voit le btn uniquement si l'image de base change ») :
+   *  - l'affiche est là : « Continuer », vers « Votre affiche », sans nouvelle
+   *    création, qui se paie — le texte se pose par-dessus l'image, et le
+   *    style, le sens ou la précision changés passent par « Une autre
+   *    version », à l'étape 2 ;
+   *  - la photo a changé depuis (une nouvelle photo retire l'affiche montrée,
+   *    choisirPhoto) : « Recréer mon affiche », avec son avertissement ;
+   *  - aucune affiche encore : « Créer mon affiche », comme avant.
+   */
+  const [dejaCreee, setDejaCreee] = createSignal(false);
+  const affichePrete = (): boolean => !!apercu() && !!publicId() && !occupe() && !modeCiel();
+  const aRecreer = (): boolean => dejaCreee() && !affichePrete() && !!photoOriginale() && !occupe() && !modeCiel();
+
+  /**
    * Toutes les affiches obtenues pendant la séance, dans l'ordre.
    *
    * Une nouvelle création REMPLAÇAIT la précédente : au stand, une famille
@@ -991,6 +1010,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
     cleEnvoyee = "creation";
     setEchec(null);
     setEtape("pret");
+    setDejaCreee(true);
   }
   /**
    * Le ciel étoilé (26/11, Alexandra : « fais moi en fiche produit
@@ -2182,6 +2202,7 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       setOrientationApercu(sens);
       setApercu(prete);
       setEtape("pret");
+      setDejaCreee(true);
       // Elle rejoint les précédentes au lieu de les effacer.
       memoriserCreations([
         ...creations().filter((c) => c.publicId !== gen.publicId),
@@ -2806,6 +2827,8 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
       setOrientationApercu(sens);
       setApercu(apercuVu);
       setEtape("pret");
+      // Rouverte pour changer son texte : « Continuer », sans nouvelle création (06/12).
+      setDejaCreee(true);
       setLigneModifiee(item.id);
       /*
        * 30/11, Alexandra : « faut que ça soit le cas partout, toutes les
@@ -4561,16 +4584,30 @@ export default function AfficheIA(props: AfficheIAProps): JSX.Element {
                   (creerMonAffiche). Sans style, il amène au choix ; sans
                   photo, il ouvre le choix du fichier (au stand, montre le QR
                   code). */}
-              <div class="mt-6">
+              {/* 06/12 : l'affiche est là, « Continuer », sans nouvelle
+                  création ; la photo a changé depuis, « Recréer mon affiche »
+                  avec son avertissement, et lui seulement dans ce cas ; sinon
+                  « Créer mon affiche » (voir affichePrete, aRecreer). */}
+              <Show when={aRecreer()}>
+                <p class="mt-5 border-l-4 border-terracotta bg-terracotta/5 px-4 py-3 text-sm text-ink" role="note">
+                  {tr("ia.recreer_avis")}
+                </p>
+              </Show>
+              <div class={aRecreer() ? "mt-4" : "mt-6"}>
                 <button
                   type="button"
                   disabled={occupe()}
                   aria-busy={occupe()}
-                  onClick={() => void creerMonAffiche()}
+                  onClick={() => (affichePrete() ? allerA("affiche", true) : void creerMonAffiche())}
                   class="w-full rounded-full bg-ink px-8 py-3.5 font-medium text-paper transition-colors hover:bg-ink/85 disabled:opacity-60 sm:w-auto"
                   data-creer-affiche
                 >
-                  {tr("ia.generer")}
+                  <Show when={affichePrete()} fallback={aRecreer() ? tr("ia.recreer") : tr("ia.generer")}>
+                    <span class="inline-flex items-center gap-2">
+                      {tr("cfg.continuer")}
+                      <span aria-hidden="true">→</span>
+                    </span>
+                  </Show>
                 </button>
               </div>
             </Show>
