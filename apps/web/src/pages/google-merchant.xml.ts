@@ -27,8 +27,8 @@ import {
  *
  * Ne figurent que les affiches EN VENTE sur le site : celles que liste le
  * plan du site (statut « active » : ni brouillon, ni cachée, ni archivée),
- * moins celles réservées à un stand. Les cartes cadeaux et les affiches de
- * démonstration ne sont pas des affiches du catalogue : elles n'y sont pas.
+ * moins celles réservées à un stand. Les cartes cadeaux ne sont pas des
+ * affiches du catalogue : elles n'y sont pas.
  * Un format sans prix n'est pas proposé.
  *
  * Lecture seule, rien de personnel : ce sont les fiches que tout le monde

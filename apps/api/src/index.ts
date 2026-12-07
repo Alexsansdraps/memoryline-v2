@@ -21,7 +21,7 @@ import { HORS_VENTES } from "./statuts-vente.js";
 import type { Column, SQL } from "drizzle-orm";
 import { resolve, basename, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 // Une vidéo se sert en TRANCHES, pas d'un bloc : cf. GET /assets/:file.
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
@@ -99,7 +99,6 @@ import { mountFinances } from "./finances.js";
 import { invaliderCorpusRecherche, mountRecherche } from "./recherche.js";
 import { mountDecors } from "./decors.js";
 import { mountApercus } from "./apercus.js";
-import { demarrerAffichesDemo, mountAffichesDemo } from "./affiches-demo.js";
 import { mountFondsIa } from "./fonds-ia.js";
 import { mountCouleursDessins } from "./couleurs-dessins.js";
 import { mountCourriers } from "./courriers.js";
@@ -2628,9 +2627,6 @@ mountRecherche(app);
 // propose, et ce qu'il devine quand une affiche n'a rien à elle.
 mountDecors(app);
 mountApercus(app);
-// Les affiches de démonstration (BO › Atelier) : tirées au hasard, rendues
-// une à une par le même moteur que les fichiers d'impression, après eux.
-mountAffichesDemo(app);
 // « Créer un fond » (BO › Atelier, 20/11) : des photos de lieux, et le modèle
 // d'images dessine les décors ; chaque fond a sa discussion (fonds-ia.ts).
 mountFondsIa(app);
@@ -3901,10 +3897,12 @@ serve({ fetch: app.fetch, port }, (info) => {
   // quand une mise en ligne a changé le rendu (apps/api/src/fichiers-impression.ts) :
   // sans cela, chacun se refaisait au premier clic de la boutique.
   demarrerPreparationDesImpressions();
-  // Les affiches de démonstration qu'un redémarrage a interrompues reprennent
-  // deux minutes après, une à une, après les fichiers des commandes
-  // (apps/api/src/affiches-demo.ts).
-  demarrerAffichesDemo();
+  // Les PDF des anciennes affiches de démonstration (écran retiré le 07/12,
+  // Alexandra : « supprime tout ce qui concerne Affiches de démonstration ») :
+  // leur dossier part au démarrage ; une fois effacé, rien ne se passe plus.
+  void rm(resolve(ASSETS_DIR, "cache", "affiches-demo"), { recursive: true, force: true }).catch(
+    (e) => console.error("[démarrage] dossier cache/affiches-demo non effacé :", e),
+  );
   // La couleur principale des pièces (apps/api/src/couleur-principale.ts) :
   // celles jamais mesurées, ou dont le dessin a changé, le sont en
   // arrière-plan — quelques secondes pour toute la bibliothèque.

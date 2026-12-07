@@ -981,6 +981,13 @@
       "when": 1795510000000,
       "tag": "0140_comptes_openai",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1795520000000,
+      "tag": "0141_sans_affiches_demo",
+      "breakpoints": true
     }
   ]
 }

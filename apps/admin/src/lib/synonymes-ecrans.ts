@@ -129,8 +129,4 @@ export const SYNONYMES: Readonly<Record<string, readonly string[]>> = {
     "générer un fond", "nouveau décor", "fond de ville", "décor depuis une photo",
     "dessiner un décor", "photo de ville", "créer un décor",
   ],
-  "/affiches-demo": [
-    "affiches de test", "affiches d'exemple", "échantillons", "imprimer d'avance",
-    "marché", "démo", "au hasard", "aléatoire", "vitrine",
-  ],
 };

@@ -532,8 +532,7 @@ export function requeteDuBackOffice(secFetchSite: string | null | undefined): bo
 /**
  * Un nom de fichier en ASCII imprimable : accents retirés, tout autre
  * caractère remplacé par « _ », barres comprises (dans un ZIP, « / » rangerait
- * le fichier dans un dossier). Même règle que les noms des affiches de
- * démonstration (archive-zip.ts).
+ * le fichier dans un dossier).
  */
 export function nomEnAscii(nom: string): string {
   return (
