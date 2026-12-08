@@ -155,6 +155,48 @@ export async function recadrerAuCentre(fichier: File, sens: "portrait" | "paysag
 }
 
 /**
+ * Le cadrage choisi à l'étape 1 de l'affiche IA (08/12, Alexandra : « il faut
+ * permettre le cadrage avant la génération quand on a une image IA seule »,
+ * « déplacer ou zoomer l'affiche doit être étape 1 en fait ») : la partie de
+ * la photo que montre l'aperçu, aux proportions de l'affiche. x, y : son
+ * centre, en fractions de la photo ; zoom 1 : la plus grande partie qui tient
+ * dans la photo (celle de recadrerAuCentre), 2 : deux fois moins large. Mêmes
+ * formules que visibleALUn (lib/ia.ts). Null si la photo ne se décode pas :
+ * elle part alors entière, comme avant.
+ */
+export async function recadrerSelonLeCadrage(
+  fichier: File,
+  sens: "portrait" | "paysage",
+  cadrage: { x: number; y: number; zoom: number },
+): Promise<File | null> {
+  let b: Decodee;
+  try {
+    b = await decoder(fichier);
+  } catch {
+    return null;
+  }
+  try {
+    const r = sens === "paysage" ? 1 / RAPPORT_PORTRAIT : RAPPORT_PORTRAIT;
+    let lc = b.width;
+    let hc = lc / r;
+    if (hc > b.height) {
+      hc = b.height;
+      lc = hc * r;
+    }
+    const zoom = Number.isFinite(cadrage.zoom) ? Math.max(1, cadrage.zoom) : 1;
+    lc /= zoom;
+    hc /= zoom;
+    const x0 = Math.min(b.width - lc, Math.max(0, cadrage.x * b.width - lc / 2));
+    const y0 = Math.min(b.height - hc, Math.max(0, cadrage.y * b.height - hc / 2));
+    return await partieEnJpeg(b, 0, x0, y0, lc, hc, r);
+  } catch {
+    return null;
+  } finally {
+    b.fermer();
+  }
+}
+
+/**
  * Le cadrage d'une case du mur de photos (30/11, Alexandra : « vas y mur de
  * photos c bien fais ») : la partie gardée en fractions de la photo déjà
  * tournée de `tour` quarts de tour (sens horaire) — ce que POST /ia/mur attend.

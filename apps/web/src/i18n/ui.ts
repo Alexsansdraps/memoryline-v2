@@ -324,6 +324,7 @@ export const ui = {
     "ia.regenerer": "Générer une autre version",
     "ia.recreer": "Recréer mon affiche",
     "ia.recreer_avis": "Votre photo a changé : une nouvelle affiche sera créée à partir de cette photo.",
+    "ia.recreer_avis_cadrage": "Le cadrage a changé : une nouvelle affiche sera créée avec ce cadrage.",
     // 03/12 : le parcours simplifié de l'affiche photo (trois étapes).
     "ia.etape.votre_photo": "Votre photo",
     "ia.etape.votre_affiche": "Votre affiche",
@@ -334,9 +335,9 @@ export const ui = {
     "ia.ajuster": "Ajuster",
     "ia.ajuster_affiche": "Déplacer ou zoomer l'affiche",
     "ia.ajuster_fini": "Cadrage terminé",
-    // 06/12, Alexandra : « l'ajustement doit se faire à l'étape 2 pour IA » : on recadre l'affiche déjà créée (AfficheIA.tsx, POST /ia/recadrer), sans la recréer.
+    // 08/12, Alexandra : « déplacer ou zoomer l'affiche doit être étape 1 en fait » : on cadre la photo dans l'aperçu avant la création (AfficheIA.tsx, photoCadree) ; l'affiche est créée avec ce cadrage.
     "ia.ajuster.aide":
-      "Faites glisser l'image dans l'affiche pour la cadrer ; pincez, utilisez la molette ou les boutons + et − pour zoomer. Gratuit : l'affiche n'est pas recréée.",
+      "Faites glisser la photo dans l'affiche pour la cadrer ; pincez, utilisez la molette ou les boutons + et − pour zoomer. L'affiche sera créée avec ce cadrage.",
     "ia.ajuster.cadre": "Affiche : faites glisser l'image pour la cadrer",
     "ia.ajuster.remettre": "Remettre comme au départ",
     "ia.plus_options": "Plus d'options : sens, modèle",
@@ -1540,6 +1541,7 @@ export const ui = {
     "ia.regenerer": "Create another version",
     "ia.recreer": "Create my poster again",
     "ia.recreer_avis": "Your photo has changed: a new poster will be created from this photo.",
+    "ia.recreer_avis_cadrage": "The framing has changed: a new poster will be created with this framing.",
     "ia.etape.votre_photo": "Your photo",
     "ia.etape.votre_affiche": "Your poster",
     "ia.etape.format_panier": "Size and basket",
@@ -1550,7 +1552,7 @@ export const ui = {
     "ia.ajuster_affiche": "Move or zoom the poster",
     "ia.ajuster_fini": "Done framing",
     "ia.ajuster.aide":
-      "Drag the image inside the poster to frame it; pinch, use the mouse wheel or the + and − buttons to zoom. Free: the poster is not recreated.",
+      "Drag the photo inside the poster to frame it; pinch, use the mouse wheel or the + and − buttons to zoom. Your poster will be created with this framing.",
     "ia.ajuster.cadre": "Poster: drag the image to frame it",
     "ia.ajuster.remettre": "Reset to original",
     "ia.plus_options": "More options: orientation, layout",
@@ -2668,6 +2670,7 @@ export const ui = {
     "ia.regenerer": "Andere Version erstellen",
     "ia.recreer": "Mein Poster neu erstellen",
     "ia.recreer_avis": "Ihr Foto wurde geändert: Aus diesem Foto wird ein neues Poster erstellt.",
+    "ia.recreer_avis_cadrage": "Der Ausschnitt wurde geändert: Mit diesem Ausschnitt wird ein neues Poster erstellt.",
     "ia.etape.votre_photo": "Ihr Foto",
     "ia.etape.votre_affiche": "Ihr Poster",
     "ia.etape.format_panier": "Format und Warenkorb",
@@ -2678,7 +2681,7 @@ export const ui = {
     "ia.ajuster_affiche": "Poster verschieben oder zoomen",
     "ia.ajuster_fini": "Ausschnitt fertig",
     "ia.ajuster.aide":
-      "Ziehen Sie das Bild im Poster, um den Ausschnitt zu wählen; zum Zoomen zwei Finger, das Mausrad oder die Tasten + und − nutzen. Kostenlos: Das Poster wird nicht neu erstellt.",
+      "Ziehen Sie das Foto im Poster, um den Ausschnitt zu wählen; zum Zoomen zwei Finger, das Mausrad oder die Tasten + und − nutzen. Das Poster wird mit diesem Ausschnitt erstellt.",
     "ia.ajuster.cadre": "Poster: Bild verschieben, um den Ausschnitt zu wählen",
     "ia.ajuster.remettre": "Wie am Anfang",
     "ia.plus_options": "Weitere Optionen: Ausrichtung, Vorlage",
@@ -3811,6 +3814,7 @@ export const ui = {
     "ia.regenerer": "Crea un'altra versione",
     "ia.recreer": "Ricrea il mio poster",
     "ia.recreer_avis": "La tua foto è cambiata: verrà creato un nuovo poster a partire da questa foto.",
+    "ia.recreer_avis_cadrage": "L'inquadratura è cambiata: verrà creato un nuovo poster con questa inquadratura.",
     "ia.etape.votre_photo": "La tua foto",
     "ia.etape.votre_affiche": "Il tuo poster",
     "ia.etape.format_panier": "Formato e carrello",
@@ -3821,7 +3825,7 @@ export const ui = {
     "ia.ajuster_affiche": "Sposta o ingrandisci il poster",
     "ia.ajuster_fini": "Inquadratura fatta",
     "ia.ajuster.aide":
-      "Trascina l'immagine nel poster per inquadrarla; pizzica, usa la rotellina o i pulsanti + e − per lo zoom. Gratis: il poster non viene ricreato.",
+      "Trascina la foto nel poster per inquadrarla; pizzica, usa la rotellina o i pulsanti + e − per lo zoom. Il poster verrà creato con questa inquadratura.",
     "ia.ajuster.cadre": "Poster: trascina l'immagine per inquadrarla",
     "ia.ajuster.remettre": "Ripristina com'era",
     "ia.plus_options": "Altre opzioni: orientamento, modello",
@@ -4935,6 +4939,7 @@ export const ui = {
     "ia.regenerer": "Crear otra versión",
     "ia.recreer": "Volver a crear mi lámina",
     "ia.recreer_avis": "Tu foto ha cambiado: se creará una nueva lámina a partir de esta foto.",
+    "ia.recreer_avis_cadrage": "El encuadre ha cambiado: se creará una nueva lámina con este encuadre.",
     "ia.etape.votre_photo": "Tu foto",
     "ia.etape.votre_affiche": "Tu lámina",
     "ia.etape.format_panier": "Formato y cesta",
@@ -4945,7 +4950,7 @@ export const ui = {
     "ia.ajuster_affiche": "Mover o ampliar la lámina",
     "ia.ajuster_fini": "Encuadre listo",
     "ia.ajuster.aide":
-      "Arrastra la imagen dentro del póster para encuadrarla; pellizca, usa la rueda del ratón o los botones + y − para hacer zoom. Gratis: el póster no se vuelve a crear.",
+      "Arrastra la foto dentro del póster para encuadrarla; pellizca, usa la rueda del ratón o los botones + y − para hacer zoom. El póster se creará con este encuadre.",
     "ia.ajuster.cadre": "Póster: arrastra la imagen para encuadrarla",
     "ia.ajuster.remettre": "Dejar como al principio",
     "ia.plus_options": "Más opciones: orientación, modelo",
@@ -6046,6 +6051,7 @@ export const ui = {
     "ia.regenerer": "別のバージョンを作る",
     "ia.recreer": "ポスターを作り直す",
     "ia.recreer_avis": "写真が変わりました。この写真から新しいポスターを作成します。",
+    "ia.recreer_avis_cadrage": "構図が変わりました。この構図で新しいポスターを作成します。",
     "ia.etape.votre_photo": "あなたの写真",
     "ia.etape.votre_affiche": "ポスター",
     "ia.etape.format_panier": "サイズとカート",
@@ -6056,7 +6062,7 @@ export const ui = {
     "ia.ajuster_affiche": "ポスターを移動・拡大する",
     "ia.ajuster_fini": "トリミング完了",
     "ia.ajuster.aide":
-      "ポスターの中で画像をドラッグして位置を決めます。ピンチ、マウスホイール、または + と − のボタンで拡大・縮小できます。無料：ポスターは作り直されません。",
+      "ポスターの中で写真をドラッグして位置を決めます。ピンチ、マウスホイール、または + と − のボタンで拡大・縮小できます。この構図でポスターを作成します。",
     "ia.ajuster.cadre": "ポスター：画像をドラッグして位置を調整",
     "ia.ajuster.remettre": "最初の状態に戻す",
     "ia.plus_options": "その他のオプション：向き、レイアウト",
@@ -7059,6 +7065,7 @@ export const ui = {
     "ia.regenerer": "生成另一个版本",
     "ia.recreer": "重新制作海报",
     "ia.recreer_avis": "您的照片已更换：将用这张照片制作新的海报。",
+    "ia.recreer_avis_cadrage": "构图已更改：将按此构图制作新的海报。",
     "ia.etape.votre_photo": "您的照片",
     "ia.etape.votre_affiche": "您的海报",
     "ia.etape.format_panier": "尺寸与购物车",
@@ -7069,7 +7076,7 @@ export const ui = {
     "ia.ajuster_affiche": "移动或缩放海报",
     "ia.ajuster_fini": "完成取景",
     "ia.ajuster.aide":
-      "在海报中拖动图片来调整构图；双指缩放、使用鼠标滚轮或 + 和 − 按钮进行缩放。免费：不会重新制作海报。",
+      "在海报中拖动照片来调整构图；双指缩放、使用鼠标滚轮或 + 和 − 按钮进行缩放。海报将按此构图制作。",
     "ia.ajuster.cadre": "海报：拖动图片调整构图",
     "ia.ajuster.remettre": "恢复原样",
     "ia.plus_options": "更多选项：方向、版式",
