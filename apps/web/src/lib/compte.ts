@@ -60,6 +60,8 @@ export interface Client {
    * version antérieure.
    */
   langue?: Langue | null;
+  /** Relié à Google (08/12) : il a pu ne jamais choisir de mot de passe ici. */
+  google?: boolean;
   createdAt?: string | null;
 }
 
@@ -356,6 +358,15 @@ export const inscription = (
 
 export const deconnexion = (astro: ContexteAstro) =>
   appel<{ ok: boolean }>(astro, "/compte/deconnexion", { methode: "POST" });
+
+/**
+ * « Continuer avec Google » est-il branché (08/12) ? Seulement si le serveur
+ * a ses réglages Google : sinon, pas de bouton. API muette : pas de bouton.
+ */
+export async function connexionGoogleActive(astro: ContexteAstro): Promise<boolean> {
+  const r = await appel<{ actif?: boolean }>(astro, "/compte/google");
+  return r.ok && r.donnees?.actif === true;
+}
 
 export const majInfos = (
   astro: ContexteAstro,

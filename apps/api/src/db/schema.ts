@@ -1211,10 +1211,19 @@ export const customers = pgTable(
     langue: text("langue"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     legacyId: bigint("legacy_id", { mode: "number" }), // Shopify Customer ID
+    /**
+     * L'identifiant Google du compte (le « sub » d'OpenID Connect), posé à la
+     * première connexion avec Google (08/12, connexion-google.ts). Il ne
+     * change jamais, même si la cliente change d'adresse ici ou chez Google :
+     * c'est lui qui retrouve le compte. Null : jamais connecté avec Google.
+     */
+    googleSub: text("google_sub"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
     index("customer_email_idx").on(t.email),
+    // Un compte Google ne mène qu'à un seul compte de la boutique (08/12).
+    uniqueIndex("customer_google_sub_uniq").on(t.googleSub),
     // Unicité RÉSERVÉE aux comptes : deux visiteurs peuvent partager une
     // adresse dans l'historique importé, mais on ne veut jamais deux comptes
     // qui se disputent la même boîte mail.

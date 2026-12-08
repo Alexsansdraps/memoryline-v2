@@ -758,6 +758,8 @@ export const ui = {
     "compte.connexion.oubli": "Mot de passe oublié ?",
     "compte.connexion.pas_de_compte": "Vous n'avez pas encore de compte ?",
     "compte.connexion.creer": "Créer un compte",
+    "compte.google.bouton": "Continuer avec Google",
+    "compte.google.ou": "ou",
 
     "compte.inscription.titre": "Créer un compte",
     "compte.inscription.bouton": "Créer mon compte",
@@ -837,6 +839,7 @@ export const ui = {
     "compte.infos.email_nouvelle": "Nouvelle adresse e-mail",
     "compte.infos.email_bouton": "Changer mon adresse e-mail",
     "compte.infos.email_change": "Votre adresse e-mail a été changée. Un avis est parti à l'ancienne.",
+    "compte.infos.google": "Votre compte est relié à Google. Si vous n'avez jamais choisi de mot de passe ici, demandez-en un avec « Mot de passe oublié » : il sert à changer d'adresse e-mail ou de mot de passe.",
 
     "compte.oubli.titre": "Mot de passe oublié",
     "compte.oubli.intro": "Nous vous enverrons un lien par e-mail.",
@@ -867,6 +870,7 @@ export const ui = {
     "compte.err.jeton":
       "Ce lien de réinitialisation n'est plus valable. Demandez-en un nouveau.",
     "compte.err.champs": "Remplissez les champs obligatoires.",
+    "compte.err.google": "La connexion avec Google n'a pas abouti. Réessayez, ou connectez-vous avec votre adresse e-mail et votre mot de passe.",
     "compte.err.generique": "Une erreur est survenue. Réessayez.",
     // Textes sortis du code en dur (octobre 2026).
     "cfg.precedent": "Précédent",
@@ -1917,6 +1921,8 @@ export const ui = {
     "compte.connexion.oubli": "Forgotten your password?",
     "compte.connexion.pas_de_compte": "Don't have an account yet?",
     "compte.connexion.creer": "Create an account",
+    "compte.google.bouton": "Continue with Google",
+    "compte.google.ou": "or",
 
     "compte.inscription.titre": "Create an account",
     "compte.inscription.bouton": "Create my account",
@@ -1989,6 +1995,7 @@ export const ui = {
     "compte.infos.email_nouvelle": "New email address",
     "compte.infos.email_bouton": "Change my email address",
     "compte.infos.email_change": "Your email address has been changed. A notice has been sent to the old one.",
+    "compte.infos.google": "Your account is linked to Google. If you have never chosen a password here, request one with \"Forgotten your password?\": you need it to change your email address or password.",
 
     "compte.oubli.titre": "Forgotten password",
     "compte.oubli.intro": "We'll send you a link by e-mail.",
@@ -2016,6 +2023,7 @@ export const ui = {
     "compte.err.jeton":
       "This reset link is no longer valid. Please request a new one.",
     "compte.err.champs": "Please fill in the required fields.",
+    "compte.err.google": "Signing in with Google didn't work. Please try again, or log in with your email address and password.",
     "compte.err.generique": "Something went wrong. Please try again.",
     // Textes sortis du code en dur (octobre 2026).
     "cfg.precedent": "Previous",
@@ -3062,6 +3070,8 @@ export const ui = {
     "compte.connexion.oubli": "Passwort vergessen?",
     "compte.connexion.pas_de_compte": "Sie haben noch kein Konto?",
     "compte.connexion.creer": "Konto erstellen",
+    "compte.google.bouton": "Weiter mit Google",
+    "compte.google.ou": "oder",
 
     "compte.inscription.titre": "Konto erstellen",
     "compte.inscription.bouton": "Mein Konto erstellen",
@@ -3135,6 +3145,7 @@ export const ui = {
     "compte.infos.email_nouvelle": "Neue E-Mail-Adresse",
     "compte.infos.email_bouton": "Meine E-Mail-Adresse ändern",
     "compte.infos.email_change": "Ihre E-Mail-Adresse wurde geändert. Ein Hinweis wurde an die alte Adresse gesendet.",
+    "compte.infos.google": "Ihr Konto ist mit Google verknüpft. Wenn Sie hier noch nie ein Passwort gewählt haben, fordern Sie eines über „Passwort vergessen?“ an: Sie brauchen es, um Ihre E-Mail-Adresse oder Ihr Passwort zu ändern.",
 
     "compte.oubli.titre": "Passwort vergessen",
     "compte.oubli.intro": "Wir senden Ihnen einen Link per E-Mail.",
@@ -3163,6 +3174,7 @@ export const ui = {
     "compte.err.jeton":
       "Dieser Link ist nicht mehr gültig. Bitte fordern Sie einen neuen an.",
     "compte.err.champs": "Füllen Sie die Pflichtfelder aus.",
+    "compte.err.google": "Die Anmeldung mit Google hat nicht geklappt. Versuchen Sie es erneut oder melden Sie sich mit Ihrer E-Mail-Adresse und Ihrem Passwort an.",
     "compte.err.generique":
       "Es ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
     // Textes sortis du code en dur (octobre 2026).
@@ -4202,6 +4214,8 @@ export const ui = {
     "compte.connexion.oubli": "Password dimenticata?",
     "compte.connexion.pas_de_compte": "Non hai ancora un account?",
     "compte.connexion.creer": "Crea un account",
+    "compte.google.bouton": "Continua con Google",
+    "compte.google.ou": "oppure",
 
     "compte.inscription.titre": "Crea un account",
     "compte.inscription.bouton": "Crea il mio account",
@@ -4276,6 +4290,7 @@ export const ui = {
     "compte.infos.email_nouvelle": "Nuovo indirizzo e-mail",
     "compte.infos.email_bouton": "Cambia il mio indirizzo e-mail",
     "compte.infos.email_change": "Il tuo indirizzo e-mail è stato cambiato. Un avviso è stato inviato a quello vecchio.",
+    "compte.infos.google": "Il tuo account è collegato a Google. Se non hai mai scelto una password qui, richiedine una con «Password dimenticata?»: serve per cambiare indirizzo e-mail o password.",
 
     "compte.oubli.titre": "Password dimenticata",
     "compte.oubli.intro": "Ti invieremo un link per e-mail.",
@@ -4302,6 +4317,7 @@ export const ui = {
     "compte.err.email_identique": "È già l'indirizzo del tuo account.",
     "compte.err.jeton": "Questo link non è più valido. Richiedine uno nuovo.",
     "compte.err.champs": "Compila i campi obbligatori.",
+    "compte.err.google": "L'accesso con Google non è riuscito. Riprova, oppure accedi con il tuo indirizzo e-mail e la tua password.",
     "compte.err.generique": "Si è verificato un errore. Riprova.",
     // Textes sortis du code en dur (octobre 2026).
     "cfg.precedent": "Precedente",
@@ -5332,6 +5348,8 @@ export const ui = {
     "compte.connexion.oubli": "¿Has olvidado tu contraseña?",
     "compte.connexion.pas_de_compte": "¿Todavía no tienes cuenta?",
     "compte.connexion.creer": "Crear una cuenta",
+    "compte.google.bouton": "Continuar con Google",
+    "compte.google.ou": "o",
 
     "compte.inscription.titre": "Crear una cuenta",
     "compte.inscription.bouton": "Crear mi cuenta",
@@ -5406,6 +5424,7 @@ export const ui = {
     "compte.infos.email_nouvelle": "Nueva dirección de correo",
     "compte.infos.email_bouton": "Cambiar mi dirección de correo",
     "compte.infos.email_change": "Tu dirección de correo se ha cambiado. Se ha enviado un aviso a la anterior.",
+    "compte.infos.google": "Tu cuenta está vinculada a Google. Si nunca has elegido una contraseña aquí, solicita una con «¿Has olvidado tu contraseña?»: la necesitas para cambiar tu correo electrónico o tu contraseña.",
 
     "compte.oubli.titre": "Contraseña olvidada",
     "compte.oubli.intro": "Te enviaremos un enlace por correo.",
@@ -5433,6 +5452,7 @@ export const ui = {
     "compte.err.email_identique": "Ya es la dirección de tu cuenta.",
     "compte.err.jeton": "Este enlace ya no es válido. Pide uno nuevo.",
     "compte.err.champs": "Rellena los campos obligatorios.",
+    "compte.err.google": "No se ha podido iniciar sesión con Google. Inténtalo de nuevo o inicia sesión con tu correo electrónico y tu contraseña.",
     "compte.err.generique": "Se ha producido un error. Inténtalo de nuevo.",
     // Textes sortis du code en dur (octobre 2026).
     "cfg.precedent": "Anterior",
@@ -6408,6 +6428,8 @@ export const ui = {
     "compte.connexion.oubli": "パスワードをお忘れですか？",
     "compte.connexion.pas_de_compte": "まだアカウントをお持ちでないですか？",
     "compte.connexion.creer": "アカウントを作成",
+    "compte.google.bouton": "Google で続ける",
+    "compte.google.ou": "または",
     "compte.inscription.titre": "アカウントを作成",
     "compte.inscription.bouton": "アカウントを作成する",
     "compte.inscription.deja": "すでにアカウントをお持ちですか？",
@@ -6473,6 +6495,7 @@ export const ui = {
     "compte.infos.email_nouvelle": "新しいメールアドレス",
     "compte.infos.email_bouton": "メールアドレスを変更する",
     "compte.infos.email_change": "メールアドレスを変更しました。以前のアドレスにお知らせを送信しました。",
+    "compte.infos.google": "このアカウントは Google と連携しています。ここでパスワードを設定したことがない場合は、「パスワードをお忘れですか？」から設定してください。メールアドレスやパスワードの変更に必要です。",
     "compte.oubli.titre": "パスワードをお忘れの場合",
     "compte.oubli.intro": "メールでリンクをお送りします。",
     "compte.oubli.bouton": "リンクを送信",
@@ -6492,6 +6515,7 @@ export const ui = {
     "compte.err.email_identique": "すでにアカウントのメールアドレスです。",
     "compte.err.jeton": "この再設定リンクは無効になりました。新しいリンクを請求してください。",
     "compte.err.champs": "必須項目を入力してください。",
+    "compte.err.google": "Google でのログインに失敗しました。もう一度お試しいただくか、メールアドレスとパスワードでログインしてください。",
     "compte.err.generique": "エラーが発生しました。もう一度お試しください。",
     "cfg.precedent": "前へ",
     "cfg.suivant": "次へ",
@@ -7428,6 +7452,8 @@ export const ui = {
     "compte.connexion.oubli": "忘记密码？",
     "compte.connexion.pas_de_compte": "还没有账户？",
     "compte.connexion.creer": "注册账户",
+    "compte.google.bouton": "使用 Google 继续",
+    "compte.google.ou": "或",
     "compte.inscription.titre": "注册账户",
     "compte.inscription.bouton": "创建我的账户",
     "compte.inscription.deja": "已有账户？",
@@ -7493,6 +7519,7 @@ export const ui = {
     "compte.infos.email_nouvelle": "新的电子邮箱",
     "compte.infos.email_bouton": "更改我的电子邮箱",
     "compte.infos.email_change": "您的电子邮箱已更改。我们已向原邮箱发送通知。",
+    "compte.infos.google": "您的账户已关联 Google。如果您从未在此设置过密码，请通过“忘记密码？”设置一个：更改电子邮箱或密码时需要用到。",
     "compte.oubli.titre": "忘记密码",
     "compte.oubli.intro": "我们将通过电子邮件发送链接给您。",
     "compte.oubli.bouton": "发送链接",
@@ -7512,6 +7539,7 @@ export const ui = {
     "compte.err.email_identique": "这已经是您账户的电子邮箱。",
     "compte.err.jeton": "此重置链接已失效。请重新获取。",
     "compte.err.champs": "请填写必填项。",
+    "compte.err.google": "使用 Google 登录未成功。请重试，或使用您的电子邮箱和密码登录。",
     "compte.err.generique": "出错了。请重试。",
     "cfg.precedent": "上一步",
     "cfg.suivant": "下一步",

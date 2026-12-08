@@ -988,6 +988,13 @@
       "when": 1795520000000,
       "tag": "0141_sans_affiches_demo",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1795530000000,
+      "tag": "0142_connexion_google",
+      "breakpoints": true
     }
   ]
 }

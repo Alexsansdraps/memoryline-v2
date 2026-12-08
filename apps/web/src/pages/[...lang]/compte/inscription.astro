@@ -1,5 +1,6 @@
 ---
 import CompteCadre from "../../../components/CompteCadre.astro";
+import BoutonGoogle from "../../../components/BoutonGoogle.astro";
 import {
   LANGUES,
   NOM_LANGUE,
@@ -120,6 +121,9 @@ const champ =
       </p>
     )
   }
+
+  {/* Créer son compte avec Google, sans mot de passe à inventer (08/12). */}
+  <BoutonGoogle langue={langue} retour={retour} />
 
   <form method="post" class="mt-6 space-y-4">
     {retour && <input type="hidden" name="retour" value={retour} />}

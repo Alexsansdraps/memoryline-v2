@@ -126,6 +126,7 @@ import { mountPaiementsReglages } from "./paiements-reglages.js";
 import { mountRedirections } from "./redirections-ecran.js";
 import { redirectionsPeutEtreChangees, versionDesRedirections } from "./redirections.js";
 import { mountCompteRoutes } from "./comptes.js";
+import { mountConnexionGoogle } from "./connexion-google.js";
 import { mountAnalytiqueRoutes } from "./analytique.js";
 import {
   mountOrdreAffichageRoutes,
@@ -2740,6 +2741,8 @@ mountPaiementsReglages(app);
 // Aucune route paramétrée déjà déclarée ne les avale (les /admin/* posées
 // avant portent sur /admin/orders et /admin/fulfillments).
 mountCompteRoutes(app);
+// Se connecter avec Google (08/12) : /compte/google, /debut et /retour.
+mountConnexionGoogle(app);
 
 mountConfiguratorRoutes(app);
 

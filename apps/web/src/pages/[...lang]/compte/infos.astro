@@ -272,6 +272,19 @@ const champ =
             adresse. */}
         <section class="border-t border-ink/10 pt-8">
           <h2 class="mb-4 text-2xl">{tr("compte.infos.email_titre")}</h2>
+          {/* Un compte créé avec Google (08/12) n'a jamais eu de mot de passe
+              connu : sans lui, ni l'adresse ni le mot de passe ne se changent. */}
+          {client?.google && (
+            <p class="mb-4 text-sm text-ink-soft">
+              {tr("compte.infos.google")}{" "}
+              <a
+                href={lien(langue, "/compte/mot-de-passe-oublie")}
+                class="text-ink underline underline-offset-4 hover:text-terracotta"
+              >
+                {tr("compte.connexion.oubli")}
+              </a>
+            </p>
+          )}
           <form method="post" class="space-y-4">
             <input type="hidden" name="action" value="email" />
             <label class="block">

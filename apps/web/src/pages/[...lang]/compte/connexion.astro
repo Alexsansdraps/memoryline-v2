@@ -1,5 +1,6 @@
 ---
 import CompteCadre from "../../../components/CompteCadre.astro";
+import BoutonGoogle from "../../../components/BoutonGoogle.astro";
 import {
   estLangue,
   langueDepuisParam,
@@ -43,6 +44,9 @@ if (Astro.request.method === "POST") {
   // Déjà connecté : la page de connexion n'a plus rien à proposer.
   const session = await moi(Astro);
   if (session.ok) return rediriger(Astro, apresConnexion(), 302);
+  // Revenue de chez Google sans avoir pu se connecter (08/12,
+  // apps/api/src/connexion-google.ts).
+  if (Astro.url.searchParams.get("erreur") === "google") erreur = "compte.err.google";
 }
 
 const champ =
@@ -65,6 +69,9 @@ const champ =
       </p>
     )
   }
+
+  {/* Se connecter avec Google (08/12). */}
+  <BoutonGoogle langue={langue} retour={retour} />
 
   <form method="post" class="mt-6 space-y-4">
     {retour && <input type="hidden" name="retour" value={retour} />}

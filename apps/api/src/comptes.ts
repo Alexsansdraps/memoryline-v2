@@ -96,7 +96,7 @@ const ORIGINE = (process.env.PUBLIC_ORIGIN ?? "").replace(/\/$/, "");
  * commande : l'échec part donc au journal du serveur, seul endroit où on
  * pourra le retrouver.
  */
-async function previenirLeClient(
+export async function previenirLeClient(
   destinataire: string | null,
   courrier: Courrier,
 ): Promise<void> {
@@ -113,7 +113,7 @@ async function previenirLeClient(
 }
 
 /** Le prénom tel que les courriers l'emploient, ou de quoi s'en passer. */
-function prenomDe(
+export function prenomDe(
   client: { firstName?: string | null; name?: string | null } | null | undefined,
   langue: Langue = "fr",
 ): string {
@@ -125,7 +125,7 @@ function prenomDe(
  * null sans adresse publique, pour que le courrier se passe de bouton plutôt
  * que d'en montrer un mort (voir ORIGINE).
  */
-function lienDuCompte(langue: Langue, chemin: string): string | null {
+export function lienDuCompte(langue: Langue, chemin: string): string | null {
   return ORIGINE ? `${ORIGINE}${cheminSite(langue, chemin)}` : null;
 }
 
@@ -170,6 +170,8 @@ export interface ClientConnecte {
   acceptsMarketing: boolean;
   /** La langue choisie pour ses courriels ; null = jamais choisie. */
   langue?: string | null;
+  /** Relié à Google (08/12) : son identifiant Google, sinon null. */
+  googleSub?: string | null;
   createdAt: Date;
 }
 
@@ -196,6 +198,7 @@ export async function clientDeLaRequete(
       phone: schema.customers.phone,
       acceptsMarketing: schema.customers.acceptsMarketing,
       langue: schema.customers.langue,
+      googleSub: schema.customers.googleSub,
       createdAt: schema.customers.createdAt,
     })
     .from(schema.customerSessions)
@@ -253,7 +256,7 @@ function requeteHttps(c: Context): boolean {
   return proto === "https" || c.req.url.startsWith("https://");
 }
 
-function poserCookie(c: Context, jeton: string): void {
+export function poserCookie(c: Context, jeton: string): void {
   const https = requeteHttps(c);
   setCookie(c, COOKIE_CLIENT, jeton, {
     httpOnly: true,
@@ -282,6 +285,7 @@ interface FicheClient {
   phone: string | null;
   acceptsMarketing: boolean;
   langue?: string | null;
+  googleSub?: string | null;
   createdAt: Date;
 }
 
@@ -318,6 +322,9 @@ function publique(cl: FicheClient) {
     // La langue CHOISIE, telle quelle : null dit « jamais choisie », et c'est
     // à la page de compte de décider quoi proposer dans ce cas.
     langue: langueLue(cl.langue),
+    // Relié à Google (08/12) : « Mes informations » le dit, sans jamais
+    // montrer l'identifiant lui-même.
+    google: Boolean(cl.googleSub),
     createdAt: cl.createdAt,
   };
 }
