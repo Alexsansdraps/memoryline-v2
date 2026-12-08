@@ -42,9 +42,16 @@ test("une commande payée ne se supprime jamais, vente du stand comprise", () =>
   assert.ok(motifCommandeAGarder({ ...panier, status: "authorized" }));
 });
 
-test("une facture l'emporte sur tout, et la réponse la nomme", () => {
-  const motif = motifCommandeAGarder({ ...panier, status: "cancelled", invoiceNumber: "2026-0042" });
-  assert.match(motif ?? "", /facture \(n° 2026-0042\)/);
+// 08/12 (Alexandra : « autoriser de pouvoir supp une facture, on précise
+// juste la loi en confirmation et c'est tout, on bloque pas ») : la facture
+// seule ne retient plus rien ; la confirmation du BO rappelle la loi.
+test("une facture seule ne retient plus la commande (08/12)", () => {
+  assert.equal(motifCommandeAGarder({ ...panier, status: "cancelled", invoiceNumber: "2026-0042" }), null);
+  // Payée, elle reste gardée — pour son paiement, pas pour sa facture.
+  assert.match(
+    motifCommandeAGarder({ ...panier, status: "paid", mouvements: 1, invoiceNumber: "2026-0042" }) ?? "",
+    /payée/,
+  );
 });
 
 test("une commande remboursée reste, même annulée depuis", () => {
@@ -75,8 +82,8 @@ test("la dernière de sa série attend : son numéro resservirait", () => {
 /*
  * 19/11 : une vente du STAND se supprime, même payée (Alexandra : « on va
  * faire plein de tests, donc faut qu'on puisse supprimer malgré la loi les
- * commandes, et ceux qui paient pas »). Seules une facture numérotée et une
- * étiquette SendCloud la retiennent encore.
+ * commandes, et ceux qui paient pas »). Seule une étiquette SendCloud la
+ * retient encore (plus la facture depuis le 08/12).
  */
 const venteDuStand: EtatCommandeASupprimer = {
   ...panier,
@@ -93,8 +100,9 @@ test("une vente du stand part, payée, remise, annulée ou la dernière de sa s�
   assert.equal(motifCommandeAGarder({ ...venteDuStand, status: "pending", mouvements: 0 }), null);
 });
 
-test("une vente du stand facturée ou étiquetée chez SendCloud est gardée", () => {
-  assert.match(motifCommandeAGarder({ ...venteDuStand, invoiceNumber: "F2026-0003" }) ?? "", /facture/);
+test("une vente du stand facturée part (08/12), même de test ; étiquetée chez SendCloud, elle est gardée", () => {
+  assert.equal(motifCommandeAGarder({ ...venteDuStand, invoiceNumber: "F2026-0003" }), null);
+  assert.equal(motifCommandeAGarder({ ...venteDuStand, status: "cancelled", invoiceNumber: "F2026-0003" }), null);
   assert.match(motifCommandeAGarder({ ...venteDuStand, bordereaux: 1 }) ?? "", /SendCloud/);
 });
 

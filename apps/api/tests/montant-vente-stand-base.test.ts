@@ -12,8 +12,8 @@
  * partout, le grand livre reçoit une écriture de correction sans que
  * l'encaissement d'origine bouge, la page Finances ne signale aucune
  * anomalie, « Mon compte » explique la hausse (« Ajustement du prix »), la
- * tablette ne rouvre plus la vente corrigée, et une vente facturée est
- * refusée.
+ * tablette ne rouvre plus la vente corrigée ; depuis le 08/12, une vente
+ * facturée ou annulée se corrige aussi.
  *
  * Touche la BASE LOCALE, et elle seule (`@db:5432`, hors production) : il
  * crée son stand du jour, piloté à la main, sa cliente et sa vente fictives
@@ -284,15 +284,35 @@ test(
       assert.match(((await res.json()) as { error: string }).error, /corrigé au back-office/);
       assert.equal((await relire()).total, 2500, "toujours payée, au montant corrigé");
 
-      // 6. Facturée (numéro fictif : aucun numéro réel n'est pris) : refusée.
+      // 6. Facturée (numéro fictif : aucun numéro réel n'est pris) : elle se
+      // corrige aussi depuis le 08/12 (Alexandra : « possibilité de modifier
+      // le prix à la volée sans refus possible, margaux gère de son côté ! ») ;
+      // une écriture de correction de plus au grand livre.
       await db
         .update(schema.orders)
         .set({ invoiceNumber: `TEST-F-${suffixe}` })
         .where(eq(schema.orders.id, id));
+      const ecrituresAvant = (await relire()).livre.length;
       res = await corriger(3000, "cadre ajouté");
-      assert.equal(res.status, 409);
-      assert.match(((await res.json()) as { error: string }).error, /une facture émise ne se modifie pas/);
-      assert.equal((await relire()).total, 2500);
+      assert.equal(res.status, 200);
+      assert.equal((await relire()).total, 3000);
+      assert.equal((await relire()).livre.length, ecrituresAvant + 1);
+
+      // 7. Sans encaissement réussi au grand livre (une vente annulée, ses
+      // encaissements passés en « annule ») : le total change, et rien ne
+      // s'écrit au grand livre — une écriture sans origine passerait pour un
+      // encaissement. Zéro passe (une vente offerte).
+      await db
+        .update(schema.orderTransactions)
+        .set({ status: "annule" })
+        .where(eq(schema.orderTransactions.orderId, id));
+      await db.update(schema.orders).set({ status: "cancelled" }).where(eq(schema.orders.id, id));
+      res = await corriger(0, "");
+      assert.equal(res.status, 200);
+      const apres = await relire();
+      assert.equal(apres.total, 0);
+      assert.equal(apres.livre.length, ecrituresAvant + 1, "rien de neuf au grand livre");
+      assert.match(apres.journal.at(-1)!.message ?? "", /30,00 € → 0,00 €/);
     } finally {
       await db.delete(schema.orders).where(eq(schema.orders.id, id));
       await db.delete(schema.pickupPoints).where(eq(schema.pickupPoints.standId, stand!.id));

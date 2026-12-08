@@ -114,6 +114,15 @@ const autresTotaux = autresTotauxDeLEnvoi(lignesCorrigees, ligneDeLEntree);
 const totalEnLigne = (o: OrderRow) =>
   estProprietaire && channel === "salon" && o.refusMontant === null;
 
+/**
+ * Une commande facturée se supprime depuis le 08/12 (Alexandra : « autoriser
+ * de pouvoir supp une facture, on précise juste la loi en confirmation et
+ * c'est tout, on bloque pas ») : la confirmation rappelle la loi, sans rien
+ * bloquer (motifCommandeAGarder, apps/api/src/commandes.ts).
+ */
+const RAPPEL_LOI_FACTURE =
+  "La loi demande de garder une facture dix ans (art. L123-22 du Code de commerce) et une numérotation des factures sans trou (art. 242 nonies A de l'annexe II au CGI).";
+
 /* --- Onglets ------------------------------------------------------------- */
 
 /**
@@ -471,6 +480,10 @@ const filtreActif =
       </label>
     )}
 
+    {/* Pas de filtre des statuts au stand (08/12, « enlève les statuts dans
+        les commandes salons ») : ses onglets « Commandes » et « Annulées »
+        suffisent. */}
+    {channel !== "salon" && (
     <details class="bo-menu relative">
       <summary class="rounded border border-bo-border px-3 py-2 text-sm">
         Statuts
@@ -508,6 +521,7 @@ const filtreActif =
         ))}
       </div>
     </details>
+    )}
 
     <button class="rounded bg-bo-nav px-4 py-2 text-sm text-white">
       Filtrer
@@ -580,33 +594,11 @@ const filtreActif =
               Étape suivante
             </button>
           )}
-          {/* Au stand, une vente naît « À imprimer » et se marque terminée
-              d'ici (26/11, Alexandra : « qu'on doive le faire soit dans la
-              commande soit sur la liste avec case à cocher ») ; « Remettre à
-              imprimer » rattrape une erreur. Ni l'un ni l'autre n'écrit au
-              client, et les deux se refont dans l'autre sens : pas de
-              confirmation. L'API ignore, en les comptant, les ventes qui ne
-              s'y prêtent pas (annulées, de test, déjà à l'étape…). */}
-          {channel === "salon" && onglet.cle !== "annulees" && !vueArchivees && (
-            <>
-              <button
-                type="button"
-                data-bulk="terminer-stand"
-                title="Les ventes cochées passent « Terminée » : leurs affiches sont imprimées et remises. Aucun courriel."
-                class="rounded border border-bo-border bg-bo-surface px-3 py-1.5 hover:bg-bo-bg"
-              >
-                Marquer terminées
-              </button>
-              <button
-                type="button"
-                data-bulk="remettre-a-imprimer"
-                title="Les ventes cochées reviennent « À imprimer » : leur remise est annulée. Aucun courriel."
-                class="rounded border border-bo-border bg-bo-surface px-3 py-1.5 hover:bg-bo-bg"
-              >
-                Remettre à imprimer
-              </button>
-            </>
-          )}
+          {/* Plus de « Marquer terminées » ni de « Remettre à imprimer » au
+              stand (08/12, Alexandra : « enlève les statuts dans les
+              commandes salons », « y'a juste possibilité d'annuler en statut
+              stand c'est tout ») : « Annuler ces ventes », plus bas, reste
+              la seule action de statut. */}
           <button type="button" data-bulk="tag" class="rounded border border-bo-border bg-bo-surface px-3 py-1.5 hover:bg-bo-bg">
             Ajouter une étiquette
           </button>
@@ -673,7 +665,7 @@ const filtreActif =
           <button
             type="button"
             data-bulk="supprimer"
-            data-confirme="Supprimer DÉFINITIVEMENT les commandes cochées ? C'est sans retour : elles partent avec leurs lignes et leur journal. Seuls les paniers et les commandes jamais encaissées partent : une commande payée, facturée, remboursée ou expédiée reste archivée (elle doit être gardée), et le message vous le dira."
+            data-confirme={`Supprimer DÉFINITIVEMENT les commandes cochées ? C'est sans retour : elles partent avec leurs lignes et leur journal. Seuls les paniers et les commandes jamais encaissées partent : une commande payée, remboursée ou expédiée reste archivée (elle doit être gardée), et le message vous le dira. Une commande facturée part avec sa facture : ${RAPPEL_LOI_FACTURE}`}
             class="rounded border border-red-300 bg-bo-surface px-3 py-1.5 text-red-700 hover:bg-red-50"
           >
             Supprimer définitivement
@@ -682,14 +674,15 @@ const filtreActif =
       ) : (
         <>
         {/* Supprimer sans archiver d'abord (19/11). L'API garde ce qui doit
-            l'être (commandes du site payées, facturées, remboursées…) et le
-            message dit pourquoi ; une vente du stand part, même payée. */}
+            l'être (commandes du site payées, remboursées…) et le message dit
+            pourquoi ; une vente du stand part, même payée, même facturée
+            (08/12 : la confirmation rappelle la loi, sans bloquer). */}
         <button
           type="button"
           data-bulk="supprimer"
           data-confirme={channel === "salon"
-            ? "Supprimer DÉFINITIVEMENT les ventes cochées ? C'est sans retour : elles partent avec leurs lignes, leur journal et leurs fichiers d'impression."
-            : "Supprimer DÉFINITIVEMENT les commandes cochées ? C'est sans retour. Seuls les paniers et les commandes jamais payées partent : une commande payée en ligne, facturée, remboursée ou expédiée est gardée, et le message vous le dira."}
+            ? `Supprimer DÉFINITIVEMENT les ventes cochées ? C'est sans retour : elles partent avec leurs lignes, leur journal, leurs fichiers d'impression et leur facture s'il y en a une. ${RAPPEL_LOI_FACTURE}`
+            : `Supprimer DÉFINITIVEMENT les commandes cochées ? C'est sans retour. Seuls les paniers et les commandes jamais payées partent : une commande payée en ligne, remboursée ou expédiée est gardée, et le message vous le dira. Une commande facturée part avec sa facture : ${RAPPEL_LOI_FACTURE}`}
           class="ml-auto rounded border border-red-300 bg-bo-surface px-3 py-1.5 text-red-700 hover:bg-red-50"
         >
           Supprimer définitivement
@@ -738,7 +731,10 @@ const filtreActif =
           <th class="px-4 py-2 font-medium">Commande</th>
           <th class="px-4 py-2 font-medium">Date</th>
           <th class="px-4 py-2 font-medium">Client</th>
-          <th class="px-4 py-2 font-medium">Statut</th>
+          {/* Au stand, plus de statut (08/12) : les boutons de la vente. */}
+          <th class="px-4 py-2 font-medium" data-sans-tri={channel === "salon" ? true : undefined}>
+            {channel === "salon" ? "Actions" : "Statut"}
+          </th>
           <th class="px-4 py-2 font-medium">Articles</th>
           {/* Des boutons, pas une valeur : rien à trier dans cette colonne. */}
           <th class="px-2 py-2 font-medium" data-sans-tri>Impression</th>
@@ -811,8 +807,11 @@ const filtreActif =
               </td>
               <td class="px-4 py-2 align-top">
                 {/* UN statut (17/11) : l'étape de traitement, comme sur la
-                    fiche. Une reprise de Shopify garde son ancien libellé. */}
-                {statut ? (
+                    fiche. Une reprise de Shopify garde son ancien libellé.
+                    Plus de statut au stand (08/12, Alexandra : « enlève les
+                    statuts dans les commandes salons ») : la colonne n'y
+                    garde que ses boutons. */}
+                {channel === "salon" ? null : statut ? (
                   <span
                     class={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ${statut.classe}`}
                   >
@@ -827,27 +826,17 @@ const filtreActif =
                     {p.texte} · {t.texte}
                   </span>
                 )}
-                {remb && (
+                {remb && channel !== "salon" && (
                   <span class={`mt-1 block w-fit rounded-full px-2 py-0.5 text-xs ${remb.classe}`}>
                     {remb.texte}
                   </span>
                 )}
-                {/* Une vente du stand pas encore réglée (17/11) : Margaux la
-                    marque payée d'ici, sans ouvrir la fiche. */}
-                {estProprietaire && channel === "salon" && o.etapeTraitement === "a_encaisser" && (
-                  <form method="POST" action={url(`/commandes/${o.id}`)} class="mt-1">
-                    <input type="hidden" name="_action" value="encaisser" />
-                    <input type="hidden" name="moyen" value="sur_place" />
-                    <button class="rounded border border-bo-border px-2 py-0.5 text-xs hover:bg-bo-bg">
-                      Marquer payée
-                    </button>
-                  </form>
-                )}
+                {/* Plus de « Marquer payée » au stand (08/12, Alexandra : « y'a
+                    juste possibilité d'annuler en statut stand c'est tout ») :
+                    « Annuler… », plus bas, est la seule action de statut de
+                    la ligne. */}
                 {/* L'étape d'après, d'un clic : l'action du matin. Pas au
-                    stand (26/11) : une vente s'y marque terminée en cochant
-                    des cases (« Marquer terminées ») ou sur sa fiche, comme
-                    l'a demandé Alexandra — un bouton de plus par ligne
-                    côtoierait le total qu'on y corrige. */}
+                    stand (26/11, puis 08/12 : seule l'annulation y reste). */}
                 {estProprietaire && channel !== "salon" && statut?.suivante && (
                   <form
                     method="POST"
@@ -901,7 +890,11 @@ const filtreActif =
                   <form
                     method="POST"
                     class="mt-1"
-                    data-confirmer={`Supprimer DÉFINITIVEMENT la vente ${o.number} ? C'est sans retour : elle part avec ses lignes, son journal et son fichier d'impression.`}
+                    data-confirmer={
+                      o.invoiceNumber
+                        ? `Supprimer DÉFINITIVEMENT la vente ${o.number} et sa facture ${o.invoiceNumber} ? C'est sans retour : elle part avec ses lignes, son journal et son fichier d'impression. ${RAPPEL_LOI_FACTURE}`
+                        : `Supprimer DÉFINITIVEMENT la vente ${o.number} ? C'est sans retour : elle part avec ses lignes, son journal et son fichier d'impression.`
+                    }
                   >
                     <input type="hidden" name="_action" value="supprimer-vente" />
                     <input type="hidden" name="id" value={o.id} />

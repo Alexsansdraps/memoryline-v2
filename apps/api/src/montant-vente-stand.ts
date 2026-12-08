@@ -43,7 +43,6 @@
  * Rien ici ne lit ni n'écrit la base : les règles s'essaient sans elle
  * (tests/montant-vente-stand.test.ts).
  */
-import { estVenteDeTest, STATUTS_ANNULES } from "./ventes-de-test.js";
 import type { LigneFacture } from "./pdf.js";
 
 /** Le moyen des ventes du stand au grand livre : « Réglé sur place » (finances.ts). */
@@ -90,31 +89,27 @@ export interface VenteACorriger {
  * Pourquoi le montant de cette vente ne se corrige PAS, ou null s'il se
  * corrige. Une phrase que la propriétaire lit telle quelle au BO.
  *
- * Une vente FACTURÉE est refusée : la facture se refabrique à chaque
- * téléchargement à partir de la commande (composerLaFacture), et changer son
- * total changerait une facture déjà émise — ce qu'une facture ne fait jamais.
+ * Depuis le 08/12 (Alexandra : « possibilité de modifier le prix à la volée
+ * sans refus possible, margaux gère de son côté ! », « car si c'est un test
+ * ça doit marcher quand même ») : le total de TOUTE vente du stand se
+ * corrige — de test, annulée, pas encore réglée, facturée (sa facture, qui se
+ * refabrique à chaque téléchargement, prend le nouveau total), en partie
+ * réglée par carte cadeau, déjà remboursée en partie. Sans encaissement au
+ * grand livre (pas encore réglée, annulée), seul le total change : la route
+ * n'écrit alors rien au grand livre (POST /admin/orders/:id/montant).
+ *
+ * Restent refusées : ce qui n'est pas une vente du stand (une commande du
+ * site, une reprise de Shopify), et une vente ROUVERTE sur la tablette et pas
+ * revalidée — la revalidation recalcule son total, la correction serait
+ * perdue sans le dire.
  */
 export function refusDeCorrection(v: VenteACorriger): string | null {
   if (v.legacyId != null || v.number.startsWith("SHOP-"))
     return "Commande reprise de l'ancienne boutique Shopify : elle y a été réglée et facturée. Son montant ne se corrige pas ici.";
   if (v.channel !== "salon")
     return "Seul le montant d'une vente du stand se corrige ici. Une commande du site a été payée en ligne pour son montant : pour rendre de l'argent, passez par « Rembourser ».";
-  if (estVenteDeTest(v))
-    return "Cette vente est une vente de test : elle est hors des chiffres, son montant n'y compte pas.";
-  if (STATUTS_ANNULES.includes(v.status))
-    return "Cette vente est annulée : elle ne compte plus dans vos chiffres, son montant ne se corrige pas.";
   if (v.status === "draft")
     return "Cette vente a été rouverte sur la tablette et n'est pas revalidée : son montant se fera à la revalidation.";
-  if (v.status !== "paid")
-    return "Cette vente n'est pas encore réglée : marquez-la payée d'abord, puis corrigez son montant si besoin.";
-  if (v.invoiceNumber)
-    return `Cette vente est déjà facturée (${v.invoiceNumber}) : une facture émise ne se modifie pas, son montant ne peut donc plus changer.`;
-  if (v.giftCardCents > 0)
-    return "Une carte cadeau a payé une part de cette vente : son montant ne se corrige pas ici.";
-  if (v.remboursements > 0)
-    return "Cette vente a déjà un remboursement enregistré : son montant ne se corrige plus ici.";
-  if (!v.encaissementDOrigine)
-    return "Cette vente n'a aucun encaissement au grand livre : la correction n'aurait rien à quoi se rattacher. Elle figure dans les commandes à vérifier de la page Finances.";
   return null;
 }
 
@@ -133,12 +128,15 @@ export function lireMontantCents(brut: unknown): number | null {
   return Number.isInteger(n) ? n : null;
 }
 
-/** Pourquoi ce nouveau montant est refusé, ou null s'il convient. */
+/**
+ * Pourquoi ce nouveau montant est refusé, ou null s'il convient. Zéro passe
+ * depuis le 08/12 (« sans refus possible ») : une vente offerte.
+ */
 export function refusDuMontant(apresCents: number | null): string | null {
   if (apresCents === null)
     return "Saisissez le nouveau montant total de la vente, en euros (par exemple 39 ou 39,50).";
-  if (apresCents <= 0)
-    return "Le montant d'une vente est plus grand que zéro. Pour une vente que le client n'a pas payée, annulez-la plutôt.";
+  if (apresCents < 0)
+    return "Le montant d'une vente ne peut pas être négatif.";
   if (apresCents > MONTANT_MAX_CENTS)
     return `Ce montant dépasse ${euros(MONTANT_MAX_CENTS)} : vérifiez la saisie.`;
   return null;

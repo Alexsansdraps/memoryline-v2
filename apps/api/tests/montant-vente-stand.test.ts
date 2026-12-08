@@ -48,32 +48,29 @@ test("une vente du stand payée, sans facture, se corrige", () => {
   assert.equal(refusDeCorrection(vente), null);
 });
 
-test("refus clairs : site, reprise Shopify, annulée, test, panier, à encaisser", () => {
+test("refus restants : site, reprise Shopify, vente rouverte sur la tablette", () => {
   assert.match(refusDeCorrection({ ...vente, channel: "web", number: "WEB-1042" })!, /Seul le montant d'une vente du stand/);
   assert.match(refusDeCorrection({ ...vente, legacyId: 5512, number: "SHOP-1042" })!, /Shopify/);
   // Une reprise rangée au stand reste une reprise.
   assert.match(refusDeCorrection({ ...vente, legacyId: 5512 })!, /Shopify/);
-  assert.match(refusDeCorrection({ ...vente, status: "cancelled" })!, /annulée/);
-  assert.match(refusDeCorrection({ ...vente, status: "voided" })!, /annulée/);
-  // Une vente de test (annulée ET étiquetée) se dit comme telle.
-  assert.match(refusDeCorrection({ ...vente, status: "cancelled", tags: ["Test"] })!, /vente de test/);
   assert.match(refusDeCorrection({ ...vente, status: "draft" })!, /rouverte sur la tablette/);
-  assert.match(refusDeCorrection({ ...vente, status: "pending" })!, /pas encore réglée/);
 });
 
-test("une vente déjà facturée ne change plus : la facture émise ne se modifie pas", () => {
-  const r = refusDeCorrection({ ...vente, invoiceNumber: "F2026-0012" });
-  assert.match(r!, /déjà facturée \(F2026-0012\)/);
-  assert.match(r!, /une facture émise ne se modifie pas/);
+// 08/12 (Alexandra : « possibilité de modifier le prix à la volée sans refus
+// possible, margaux gère de son côté ! », « car si c'est un test ça doit
+// marcher quand même ») : plus aucun autre refus.
+test("toute autre vente du stand se corrige : annulée, de test, à encaisser, facturée, carte cadeau, remboursée, sans encaissement", () => {
+  assert.equal(refusDeCorrection({ ...vente, status: "cancelled" }), null);
+  assert.equal(refusDeCorrection({ ...vente, status: "voided" }), null);
+  assert.equal(refusDeCorrection({ ...vente, status: "cancelled", tags: ["Test"] }), null);
+  assert.equal(refusDeCorrection({ ...vente, status: "pending" }), null);
+  assert.equal(refusDeCorrection({ ...vente, invoiceNumber: "F2026-0012" }), null);
+  assert.equal(refusDeCorrection({ ...vente, giftCardCents: 500 }), null);
+  assert.equal(refusDeCorrection({ ...vente, remboursements: 1 }), null);
+  assert.equal(refusDeCorrection({ ...vente, encaissementDOrigine: false }), null);
 });
 
-test("carte cadeau, remboursement, ou rien au grand livre : refusé, en le disant", () => {
-  assert.match(refusDeCorrection({ ...vente, giftCardCents: 500 })!, /carte cadeau/);
-  assert.match(refusDeCorrection({ ...vente, remboursements: 1 })!, /remboursement/);
-  assert.match(refusDeCorrection({ ...vente, encaissementDOrigine: false })!, /aucun encaissement au grand livre/);
-});
-
-test("le montant : des centimes entiers, plus grands que zéro, sous le plafond", () => {
+test("le montant : des centimes entiers, zéro compris (08/12), jamais négatifs, sous le plafond", () => {
   assert.equal(lireMontantCents(3900), 3900);
   assert.equal(lireMontantCents("3950"), 3950);
   assert.equal(lireMontantCents(39.5), null);
@@ -81,8 +78,8 @@ test("le montant : des centimes entiers, plus grands que zéro, sous le plafond"
   assert.equal(lireMontantCents(null), null);
   assert.equal(lireMontantCents("39,50"), null);
   assert.match(refusDuMontant(null)!, /Saisissez le nouveau montant/);
-  assert.match(refusDuMontant(0)!, /plus grand que zéro/);
-  assert.match(refusDuMontant(-500)!, /plus grand que zéro/);
+  assert.equal(refusDuMontant(0), null);
+  assert.match(refusDuMontant(-500)!, /négatif/);
   assert.match(refusDuMontant(MONTANT_MAX_CENTS + 1)!, /vérifiez la saisie/);
   assert.equal(refusDuMontant(MONTANT_MAX_CENTS), null);
   assert.equal(refusDuMontant(1), null);

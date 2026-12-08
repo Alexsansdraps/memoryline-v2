@@ -88,13 +88,21 @@ const cartes = stats
               evo: evolution(stats.periode.portCents, stats.precedent.portCents),
             },
           ]),
-      {
-        // Le seul chiffre qui dit quoi FAIRE, là où les autres disent ce qui
-        // s'est passé : les commandes payées qui restent à préparer.
-        titre: "À traiter",
-        valeur: String(stats.periode.aTraiter),
-        evo: { texte: "sur la période", sens: 0 },
-      },
+      // Pas aux ventes du stand (08/12, Alexandra : « enlève les statuts dans
+      // les commandes salons », « y'a juste possibilité d'annuler en statut
+      // stand c'est tout ») : une vente ne s'y marque plus terminée, le
+      // chiffre ne ferait que monter.
+      ...(channel === "salon"
+        ? []
+        : [
+            {
+              // Le seul chiffre qui dit quoi FAIRE, là où les autres disent ce
+              // qui s'est passé : les commandes payées qui restent à préparer.
+              titre: "À traiter",
+              valeur: String(stats.periode.aTraiter),
+              evo: { texte: "sur la période", sens: 0 },
+            },
+          ]),
     ]
   : [];
 
@@ -165,8 +173,14 @@ function lienPeriode(jours: number): string {
     </div>
 
     <div
-      class={`grid gap-px overflow-hidden rounded-lg border border-bo-border bg-bo-border sm:grid-cols-2 lg:grid-cols-3 ${
-        cartes.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-6"
+      class={`grid gap-px overflow-hidden rounded-lg border border-bo-border bg-bo-border sm:grid-cols-2 ${
+        // Quatre au stand depuis le 08/12 (ni port ni « À traiter ») : une
+        // rangée de quatre, sans case vide.
+        cartes.length === 4
+          ? "lg:grid-cols-4"
+          : cartes.length === 5
+            ? "lg:grid-cols-3 xl:grid-cols-5"
+            : "lg:grid-cols-3 xl:grid-cols-6"
       }`}
     >
       {cartes.map((c) => (

@@ -350,24 +350,28 @@ export interface EtatCommandeASupprimer {
  * SAUF une vente du STAND (19/11, Alexandra : « on va faire plein de tests,
  * donc faut qu'on puisse supprimer malgré la loi les commandes, et ceux qui
  * paient pas »). Elle naît payée (salon.ts), sans argent passé par un
- * prestataire : elle se supprime, payée, annulée, terminée ou non. Deux
- * choses la retiennent encore, parce qu'elles vivent hors d'ici : une
- * facture numérotée (la suite des numéros de facture), et une étiquette
- * SendCloud (un achat réel chez le transporteur).
+ * prestataire : elle se supprime, payée, annulée, terminée ou non. Une
+ * étiquette SendCloud la retient encore, parce qu'elle vit hors d'ici (un
+ * achat réel chez le transporteur).
+ *
+ * Une FACTURE ne retient plus rien depuis le 08/12 (Alexandra : « de manière
+ * générale autoriser de pouvoir supp une facture, on précise juste la loi en
+ * confirmation et c'est tout, on bloque pas », « car si c'est un test ça
+ * doit marcher quand même ») : la confirmation du BO rappelle la loi quand la
+ * commande en a une. Le compteur des factures (facture_compteur) ne redonne
+ * jamais un numéro : une facture supprimée laisse un trou, pas un doublon.
+ * Une commande du SITE payée, remboursée ou encaissée reste gardée par les
+ * règles qui suivent.
  */
 export function motifCommandeAGarder(e: EtatCommandeASupprimer): string | null {
   const suite = "Elle est gardée.";
   if (e.channel === "salon" && !e.reprise) {
-    if (e.invoiceNumber)
-      return `Cette vente a une facture (n° ${e.invoiceNumber}) : la suite des numéros de facture ne doit pas avoir de trou. ${suite}`;
     if ((e.bordereauxVivants ?? e.bordereaux) > 0)
       return `Une étiquette SendCloud est active pour cette vente : annulez-la d'abord (bloc « Bordereau transporteur »). ${suite}`;
     return null;
   }
   if ((e.paiementsEnCours ?? 0) > 0)
     return `Un paiement Stripe ou PayPal a été ouvert pour cette commande il y a moins de 48 h : la cliente est peut-être en train de payer. Annulez-la plutôt, et supprimez-la plus tard. ${suite}`;
-  if (e.invoiceNumber)
-    return `Cette commande a une facture (n° ${e.invoiceNumber}) : factures et pièces comptables se gardent dix ans, et la suite des numéros de facture ne doit pas avoir de trou. ${suite}`;
   if (e.remboursements > 0)
     return `Cette commande a été remboursée : c'est une pièce comptable, à garder dix ans. ${suite}`;
   if (e.status === "paid" || e.status === "authorized")
@@ -3977,17 +3981,22 @@ export function mountOrderRoutes(app: Hono): void {
         .update(schema.orders)
         .set({ totalCents: apresCents })
         .where(eq(schema.orders.id, id));
-      await tx.insert(schema.orderTransactions).values({
-        orderId: id,
-        kind: ecriture.kind,
-        status: "success",
-        amountCents: ecriture.amountCents,
-        gateway: PASSERELLE_DU_STAND,
-        parentId: origine,
-        // Le motif seul : la fiche et la facture le relisent tel quel. Sans
-        // motif (26/11), rien : la facture n'imprime alors aucune précision.
-        message: motif || null,
-      });
+      // Rien d'encaissé au grand livre (08/12 : une vente pas encore réglée,
+      // annulée…, se corrige aussi) : seul le total change. Une écriture
+      // sans encaissement d'origine passerait pour un encaissement ; le
+      // « Marquer payée » d'après encaissera le nouveau total.
+      if (origine !== null)
+        await tx.insert(schema.orderTransactions).values({
+          orderId: id,
+          kind: ecriture.kind,
+          status: "success",
+          amountCents: ecriture.amountCents,
+          gateway: PASSERELLE_DU_STAND,
+          parentId: origine,
+          // Le motif seul : la fiche et la facture le relisent tel quel. Sans
+          // motif (26/11), rien : la facture n'imprime alors aucune précision.
+          message: motif || null,
+        });
       await tx.insert(schema.orderEvents).values({
         orderId: id,
         kind: "event",
