@@ -92,6 +92,11 @@ export const SYNONYMES: Readonly<Record<string, readonly string[]>> = {
     "mode essai", "mise en production", "webhook", "étiquettes payantes",
     "vraies étiquettes", "carte bancaire",
   ],
+  // 08/12 : les clés de « Continuer avec Google ».
+  "/connexion-google": [
+    "google", "connexion google", "se connecter avec google", "continuer avec google",
+    "id client", "client id", "code secret google", "oauth",
+  ],
   "/livraison/lieux": [
     "chalet", "lieu de retrait", "lieux de retrait", "point de retrait",
     "click and collect", "retrait au chalet", "marché de Noël",

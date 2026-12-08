@@ -678,6 +678,31 @@ export interface ColonnePaiement {
   } | null;
 }
 
+/**
+ * BO › Réglages › Connexion avec Google (08/12, apps/api/src/connexion-google.ts) :
+ * l'état, jamais le code secret, seulement ses 4 derniers caractères.
+ */
+export interface EtatConnexionGoogle {
+  /** Le bouton « Continuer avec Google » est-il sur le site ? */
+  actif: boolean;
+  /** D'où viennent les clés en service : le BO, les réglages du serveur, ou rien. */
+  source: "bo" | "env" | null;
+  bo: {
+    clientId: string;
+    secretFin: string;
+    le: string;
+    par: string | null;
+    /** Faux : la clé du serveur a changé depuis l'enregistrement, à ressaisir. */
+    lisible: boolean;
+  } | null;
+  /** Les réglages du serveur ont-ils des clés ? Aucune valeur n'en sort. */
+  env: boolean;
+  /** L'adresse à déclarer chez Google, dans « URI de redirection autorisés ». */
+  adresseDeRetour: string;
+  /** Faux : le serveur n'a pas de quoi chiffrer, rien ne s'enregistre. */
+  chiffrement: boolean;
+}
+
 /** L'écran BO › Réglages › Paiements (apps/api/src/paiements-reglages.ts). */
 /** 01/12 : le suivi des colis chez SendCloud (apps/api/src/sendcloud-integration.ts). */
 export interface EtatSuiviSendcloud {
@@ -3157,6 +3182,16 @@ export function adminApi(request?: Request) {
      * message vient de l'API, en français, et ne contient jamais la valeur.
      */
     paiements: () => req<EtatPaiements>("GET", "/admin/paiements", undefined, cookie),
+    /**
+     * 08/12 : les clés de « Continuer avec Google ». L'enregistrement les fait
+     * vérifier par Google ; un refus lève une erreur au message en français.
+     */
+    connexionGoogle: () =>
+      req<EtatConnexionGoogle>("GET", "/admin/connexion-google", undefined, cookie),
+    enregistrerConnexionGoogle: (data: { clientId: string; secret: string }) =>
+      req<{ message: string }>("POST", "/admin/connexion-google", data, cookie),
+    retirerConnexionGoogle: () =>
+      req<{ message: string }>("POST", "/admin/connexion-google/retirer", {}, cookie),
     enregistrerClePaiement: (data: { prestataire: string; mode: string; champ: string; valeur: string }) =>
       req<ReponsePaiements>("POST", "/admin/paiements/cle", data, cookie),
     archiverClePaiement: (data: { prestataire: string; mode: string; champ: string; confirme?: boolean }) =>

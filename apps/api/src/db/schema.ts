@@ -2455,6 +2455,30 @@ export const relanceRefus = pgTable(
 // --- Configuration éditable depuis le BO ---------------------------------
 
 /**
+ * Les clés de « Continuer avec Google » (08/12, Alexandra : « les clés
+ * doivent être renseignées quelque part sur le bo ») : BO › Réglages ›
+ * Connexion avec Google, réservé à la propriétaire. Une seule ligne (id 1).
+ *
+ * Une table à part et non `setting` : GET /admin/settings rend cette table
+ * entière, et POST /admin/settings y écrit n'importe quelle clé. Ici, le
+ * code secret est chiffré avec les clés du serveur (comme les clés de
+ * paiement, paiements-cles.ts) et aucune route ne le rend, pas même chiffré.
+ * L'ID client n'est pas un secret : Google l'affiche dans l'adresse de sa
+ * page de connexion.
+ */
+export const connexionGoogle = pgTable("connexion_google", {
+  id: integer("id").primaryKey().default(1),
+  clientId: text("client_id").notNull(),
+  /** « v1.<marque>.<iv>.<tag>.<texte> », voir connexion-google.ts. */
+  secretChiffre: text("secret_chiffre").notNull(),
+  /** Les 4 derniers caractères du code secret, pour le reconnaître à l'écran. */
+  secretFin: text("secret_fin").notNull(),
+  modifieLe: timestamp("modifie_le", { withTimezone: true }).defaultNow().notNull(),
+  /** L'adresse du compte du BO qui a enregistré les clés. */
+  modifiePar: text("modifie_par"),
+});
+
+/**
  * Réglages clé/valeur : contenu et paramètres éditables par la cliente sans
  * toucher au code (textes de la home, promo "2 min", liens, etc.).
  * `value` en JSONB pour accepter texte, nombre, objet…

@@ -231,6 +231,9 @@ export const MENU: GroupeNav[] = [
       // des vraies étiquettes : juste après Livraison, dont il règle les
       // bordereaux payants.
       { href: "/paiements", label: "Paiements", icon: "💳", owner: true },
+      // Les clés du bouton « Continuer avec Google » du site (08/12) : des
+      // clés, comme celles des paiements, d'où leur place juste après.
+      { href: "/connexion-google", label: "Connexion Google", icon: "🔐", owner: true },
       // Ni « d'essai » — le mot ne décrivait qu'un bouton et faisait passer
       // l'écran pour un bac à sable — ni « automatiques », qui serait faux :
       // la facture et l'avis d'expédition ne partent que sur son geste.

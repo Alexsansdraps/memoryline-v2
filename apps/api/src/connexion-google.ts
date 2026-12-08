@@ -27,16 +27,24 @@
  * Les fiches de visiteur à la même adresse ne sont pas fondues : comme pour
  * l'inscription, le rattachement des commandes passe par le BO.
  *
- * Réglages : GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET, dans le .env du
- * serveur. Sans eux, le site n'affiche pas le bouton (GET /compte/google).
- * L'adresse de retour à déclarer chez Google : PUBLIC_ORIGIN suivi de
- * /api/compte/google/retour (https://memoryline.fr/api/compte/google/retour).
+ * Les clés (l'ID client et le code secret) se saisissent au BO (08/12,
+ * Alexandra : « les clés doivent être renseignées quelque part sur le bo ») :
+ * BO › Réglages › Connexion avec Google, réservé à la propriétaire, routes
+ * /admin/connexion-google ci-dessous. Le code secret est chiffré en base avec
+ * les clés du serveur, comme les clés de paiement, et aucune route ne le
+ * rend. GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET, dans le .env du serveur,
+ * restent un repli. Sans clés, le site n'affiche pas le bouton
+ * (GET /compte/google). L'adresse de retour à déclarer chez Google :
+ * PUBLIC_ORIGIN suivi de /api/compte/google/retour
+ * (https://memoryline.fr/api/compte/google/retour).
  */
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { and, eq, isNotNull, sql as raw } from "drizzle-orm";
 import { db, schema } from "./db/client.js";
+import { clesDuServeur } from "./paiements-reglages.js";
+import type { ClesDerivees } from "./paiements-cles.js";
 import { hashPassword } from "./auth.js";
 import { courrierBienvenue } from "./mail.js";
 import { cheminSite, langueLue, type Langue } from "./courriels/index.js";
@@ -78,10 +86,115 @@ export interface ProfilGoogle {
   nom: string | null;
 }
 
-function reglages(): { id: string; secret: string } | null {
-  const id = (process.env.GOOGLE_CLIENT_ID ?? "").trim();
-  const secret = (process.env.GOOGLE_CLIENT_SECRET ?? "").trim();
-  return id && secret ? { id, secret } : null;
+/* -------------------------------------------------------------------------- */
+/*  Les clés : au BO, chiffrées ; le .env en repli                             */
+/* -------------------------------------------------------------------------- */
+
+/** Les données associées du chiffrement : un texte recopié ailleurs ne se lit plus. */
+const AAD = Buffer.from("google:connexion:secret", "utf8");
+
+/** « v1.<marque>.<iv>.<tag>.<texte> », la forme des clés de paiement. */
+export function chiffrerSecretGoogle(cles: ClesDerivees, valeur: string): string {
+  const iv = randomBytes(12);
+  const chiffreur = createCipheriv("aes-256-gcm", cles.chiffrement, iv, { authTagLength: 16 });
+  chiffreur.setAAD(AAD);
+  const texte = Buffer.concat([chiffreur.update(valeur, "utf8"), chiffreur.final()]);
+  return ["v1", cles.marque, iv.toString("base64url"), chiffreur.getAuthTag().toString("base64url"), texte.toString("base64url")].join(".");
+}
+
+/** Le code secret en clair, ou null : clé du serveur changée, texte abîmé. Ne lève jamais. */
+export function dechiffrerSecretGoogle(cles: ClesDerivees | null, stocke: string): string | null {
+  try {
+    const parts = String(stocke).split(".");
+    if (!cles || parts.length !== 5 || parts[0] !== "v1" || parts[1] !== cles.marque) return null;
+    const dechiffreur = createDecipheriv(
+      "aes-256-gcm",
+      cles.chiffrement,
+      Buffer.from(parts[2]!, "base64url"),
+      { authTagLength: 16 },
+    );
+    dechiffreur.setAAD(AAD);
+    dechiffreur.setAuthTag(Buffer.from(parts[3]!, "base64url"));
+    return Buffer.concat([dechiffreur.update(Buffer.from(parts[4]!, "base64url")), dechiffreur.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+type Reglages = { id: string; secret: string; source: "bo" | "env" };
+
+/**
+ * Relu au plus toutes les 30 secondes (la page de connexion le demande à
+ * chaque affichage) ; chaque enregistrement au BO vide le cache, et le bouton
+ * apparaît ou disparaît dès la requête suivante, sans redémarrage.
+ */
+let cache: { le: number; valeur: Reglages | null } | null = null;
+const CACHE_MS = 30_000;
+
+function oublierReglages(): void {
+  cache = null;
+}
+
+/** Les clés en service : celles du BO, sinon celles du .env, sinon null. */
+async function reglages(): Promise<Reglages | null> {
+  if (cache && Date.now() - cache.le < CACHE_MS) return cache.valeur;
+  let valeur: Reglages | null = null;
+  try {
+    const [ligne] = await db.select().from(schema.connexionGoogle).where(eq(schema.connexionGoogle.id, 1));
+    const secret = ligne ? dechiffrerSecretGoogle(clesDuServeur(), ligne.secretChiffre) : null;
+    if (ligne && secret) valeur = { id: ligne.clientId, secret, source: "bo" };
+  } catch (e) {
+    console.error("[google] clés illisibles en base :", e instanceof Error ? e.message : e);
+  }
+  if (!valeur) {
+    const id = (process.env.GOOGLE_CLIENT_ID ?? "").trim();
+    const secret = (process.env.GOOGLE_CLIENT_SECRET ?? "").trim();
+    if (id && secret) valeur = { id, secret, source: "env" };
+  }
+  cache = { le: Date.now(), valeur };
+  return valeur;
+}
+
+/**
+ * Google reconnaît-il cette paire ? On lui présente un faux code : avec de
+ * bonnes clés, il répond « invalid_grant » (le code est faux) ; avec un
+ * mauvais ID client ou un mauvais code secret, « invalid_client » (RFC 6749,
+ * 5.2 : le client est authentifié avant le code). Rien n'est créé chez
+ * Google, et personne n'est connecté.
+ */
+export async function verifierClesGoogle(
+  id: string,
+  secret: string,
+): Promise<{ ok: boolean | null; message: string }> {
+  try {
+    const rep = await fetch(JETON, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: "verification-des-cles-memoryline",
+        client_id: id,
+        client_secret: secret,
+        redirect_uri: adresseDeRetourGoogle(),
+        grant_type: "authorization_code",
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const corps = (await rep.json().catch(() => null)) as { error?: unknown } | null;
+    const erreur = String(corps?.error ?? "");
+    if (erreur === "invalid_grant") return { ok: true, message: "Google reconnaît ces clés." };
+    if (erreur === "invalid_client" || erreur === "unauthorized_client")
+      return {
+        ok: false,
+        message:
+          "Google ne reconnaît pas ces clés : l'ID client ou le code secret n'est pas le bon. Recopiez-les depuis la console Google (le code secret ne s'y affiche qu'à sa création : au besoin, ajoutez-en un nouveau).",
+      };
+    return { ok: null, message: `Google n'a pas pu confirmer ces clés (réponse « ${erreur || rep.status} »).` };
+  } catch (e) {
+    return {
+      ok: null,
+      message: `Google n'a pas répondu (${e instanceof Error ? e.message : String(e)}) : les clés n'ont pas pu être vérifiées.`,
+    };
+  }
 }
 
 /**
@@ -232,12 +345,12 @@ export async function compteGoogle(
 
 export function mountConnexionGoogle(app: Hono): void {
   /** Le site demande s'il doit montrer le bouton. */
-  app.get("/compte/google", (c) => c.json({ actif: reglages() !== null }));
+  app.get("/compte/google", async (c) => c.json({ actif: (await reglages()) !== null }));
 
-  app.get("/compte/google/debut", (c: Context) => {
+  app.get("/compte/google/debut", async (c: Context) => {
     const langue = langueLue(c.req.query("langue")) ?? "fr";
     const retour = retourSur(c.req.query("retour"));
-    const r = reglages();
+    const r = await reglages();
     purger();
     if (!r || demandes.size >= DEMANDES_MAX)
       return c.redirect(versLaConnexion(langue, retour, true), 303);
@@ -278,7 +391,7 @@ export function mountConnexionGoogle(app: Hono): void {
     deleteCookie(c, COOKIE_ETAT, { path: "/" });
     const langue = demande?.langue ?? "fr";
     const retour = demande?.retour ?? null;
-    const r = reglages();
+    const r = await reglages();
     if (!r || !demande || demande.expire < Date.now() || !cookie || cookie !== etat) {
       console.warn("[google] retour refusé : état inconnu, périmé ou d'un autre navigateur");
       return c.redirect(versLaConnexion(langue, retour, true), 303);
@@ -322,5 +435,111 @@ export function mountConnexionGoogle(app: Hono): void {
     }
     poserCookie(c, await creerSessionClient(issue.id));
     return c.redirect(retour ?? cheminSite(langue, "/compte"), 303);
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /*  BO › Réglages › Connexion avec Google                                    */
+  /* ------------------------------------------------------------------------ */
+
+  /*
+   * Sous /admin/* : la garde exige une session et réserve les écritures à la
+   * propriétaire. Chaque route revérifie le rôle, lecture comprise, comme
+   * l'écran Paiements : un vendeur n'a rien à faire ici.
+   */
+  const proprietaire = (c: Context) => c.get("utilisateur")?.role === "owner";
+  const interdit = (c: Context) =>
+    c.json({ error: "La connexion avec Google se règle depuis le compte de la propriétaire." }, 403);
+
+  /** L'état de l'écran : jamais le code secret, seulement ses 4 derniers caractères. */
+  app.get("/admin/connexion-google", async (c) => {
+    if (!proprietaire(c)) return interdit(c);
+    const [ligne] = await db.select().from(schema.connexionGoogle).where(eq(schema.connexionGoogle.id, 1));
+    const cles = clesDuServeur();
+    const lisible = ligne ? dechiffrerSecretGoogle(cles, ligne.secretChiffre) !== null : false;
+    const enService = await reglages();
+    return c.json({
+      actif: enService !== null,
+      source: enService?.source ?? null,
+      bo: ligne
+        ? {
+            clientId: ligne.clientId,
+            secretFin: ligne.secretFin,
+            le: ligne.modifieLe.toISOString(),
+            par: ligne.modifiePar,
+            // Enregistré mais illisible : la clé du serveur a changé depuis.
+            lisible,
+          }
+        : null,
+      // Le .env ne dit que s'il a des clés : aucune valeur n'en sort.
+      env: Boolean((process.env.GOOGLE_CLIENT_ID ?? "").trim() && (process.env.GOOGLE_CLIENT_SECRET ?? "").trim()),
+      adresseDeRetour: adresseDeRetourGoogle(),
+      chiffrement: cles !== null,
+    });
+  });
+
+  /**
+   * Enregistre l'ID client et le code secret, après les avoir fait vérifier
+   * par Google. Code secret laissé vide : on garde celui qui est enregistré.
+   */
+  app.post("/admin/connexion-google", async (c) => {
+    if (!proprietaire(c)) return interdit(c);
+    const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const clientId = String(b.clientId ?? "").trim();
+    const saisi = String(b.secret ?? "").trim();
+    if (!/^[^\s]{10,200}\.apps\.googleusercontent\.com$/.test(clientId))
+      return c.json(
+        { error: "L'ID client n'a pas la bonne forme : il se termine par « .apps.googleusercontent.com »." },
+        400,
+      );
+    if (saisi && !/^[^\s]{10,200}$/.test(saisi))
+      return c.json({ error: "Le code secret n'a pas la bonne forme (sans espace, en un seul morceau)." }, 400);
+    const cles = clesDuServeur();
+    if (!cles)
+      return c.json(
+        { error: "Impossible d'enregistrer : le serveur n'a pas de quoi chiffrer le code secret (APP_SECRET manquant)." },
+        500,
+      );
+    const [ligne] = await db.select().from(schema.connexionGoogle).where(eq(schema.connexionGoogle.id, 1));
+    const secret = saisi || (ligne ? dechiffrerSecretGoogle(cles, ligne.secretChiffre) : null);
+    if (!secret) return c.json({ error: "Collez le code secret du client." }, 400);
+
+    const verdict = await verifierClesGoogle(clientId, secret);
+    // Refusées par Google : on n'enregistre pas, sinon le bouton
+    // apparaîtrait sur le site et échouerait à chaque clic.
+    if (verdict.ok === false) return c.json({ error: verdict.message }, 400);
+
+    const valeurs = {
+      clientId,
+      secretChiffre: chiffrerSecretGoogle(cles, secret),
+      secretFin: secret.slice(-4),
+      modifieLe: new Date(),
+      modifiePar: c.get("utilisateur")?.email ?? null,
+    };
+    await db
+      .insert(schema.connexionGoogle)
+      .values({ id: 1, ...valeurs })
+      .onConflictDoUpdate({ target: schema.connexionGoogle.id, set: valeurs });
+    oublierReglages();
+    console.log(`[google] clés enregistrées au BO par ${valeurs.modifiePar ?? "?"}`);
+    return c.json({
+      message:
+        verdict.ok === true
+          ? "Clés enregistrées et reconnues par Google : le bouton « Continuer avec Google » est visible sur le site."
+          : `Clés enregistrées. ${verdict.message} Essayez le bouton sur le site pour vous en assurer.`,
+    });
+  });
+
+  /** Retire les clés du BO : le bouton disparaît du site (sauf clés dans le .env). */
+  app.post("/admin/connexion-google/retirer", async (c) => {
+    if (!proprietaire(c)) return interdit(c);
+    await db.delete(schema.connexionGoogle).where(eq(schema.connexionGoogle.id, 1));
+    oublierReglages();
+    console.log(`[google] clés retirées du BO par ${c.get("utilisateur")?.email ?? "?"}`);
+    const reste = await reglages();
+    return c.json({
+      message: reste
+        ? "Clés retirées du back-office. Les réglages du serveur en ont encore : le bouton reste visible."
+        : "Clés retirées : le bouton « Continuer avec Google » n'est plus sur le site.",
+    });
   });
 }

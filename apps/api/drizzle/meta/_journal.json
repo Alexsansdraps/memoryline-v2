@@ -995,6 +995,13 @@
       "when": 1795530000000,
       "tag": "0142_connexion_google",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1795540000000,
+      "tag": "0143_connexion_google_cles",
+      "breakpoints": true
     }
   ]
 }
