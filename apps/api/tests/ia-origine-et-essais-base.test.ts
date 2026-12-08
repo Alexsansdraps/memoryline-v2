@@ -9,6 +9,9 @@
  *     stand » : la 4e demande du jour d'un visiteur du site est refusée (429,
  *     `limiteDuJour`), sans rien écrire ni appeler OpenAI. Depuis le 03/12
  *     (« il faut pas de garde fou là dessus ») : plus de limite, la 4e passe.
+ *     Depuis le 08/12 (« bloquer à 3 essais par heure en mode site (pas
+ *     stand) ») : la 4e demande de l'HEURE est refusée (429, `limiteDeLHeure`),
+ *     sans rien écrire ; la tablette d'un stand ouvert passe.
  *
  *   MSYS_NO_PATHCONV=1 docker exec -w /app/apps/api memoryline-api npx tsx --test tests/ia-origine-et-essais-base.test.ts
  *
@@ -166,10 +169,19 @@ test("stand ou site : le numéro d'un stand ouvert fait foi ; fermé, archivé, 
   }
 });
 
-test("plus de limite d'essais par jour sur le site (03/12) : la 4e demande du jour passe ; le compte du jour reste juste", { skip: sauf }, async () => {
+test("3 essais par heure sur le site (08/12) : la 4e demande de l'heure est refusée sans rien écrire ; le stand passe ; les comptes restent justes", { skip: sauf }, async () => {
   const { db, schema } = await import("../src/db/client.js");
-  const { and, eq, like, or } = await import("drizzle-orm");
-  const { IA_DIR, MODELE_CIEL, essaisDuJourSurLeSite, mountIaRoutes } = await import("../src/ia.js");
+  const { and, eq, like, or, sql: raw } = await import("drizzle-orm");
+  const { randomBytes } = await import("node:crypto");
+  const {
+    IA_DIR,
+    MODELE_CIEL,
+    REPERE_TUILE_MUR,
+    ESSAIS_PAR_HEURE_SITE,
+    essaisDuJourSurLeSite,
+    essaisDeLHeureSurLeSite,
+    mountIaRoutes,
+  } = await import("../src/ia.js");
   const g = schema.aiGenerations;
   const marque = `essai-quota-${Date.now()}`;
   const panier = `${marque}-panier`;
@@ -180,9 +192,23 @@ test("plus de limite d'essais par jour sur le site (03/12) : la 4e demande du jo
   const [affichePhoto] = await db
     .select({ id: schema.products.id })
     .from(schema.products)
-    .where(and(eq(schema.products.aiEnabled, true), eq(schema.products.skyEnabled, false)))
+    // Pas l'ancien « Mur de photos », archivé, que /ia/generer ne connaît plus.
+    .where(
+      and(
+        eq(schema.products.aiEnabled, true),
+        eq(schema.products.skyEnabled, false),
+        raw`${schema.products.status} <> 'archived'`,
+      ),
+    )
+    .orderBy(schema.products.id)
     .limit(1);
   assert.ok(affichePhoto, "une affiche « à partir de votre photo » dans la base locale");
+  // La tablette d'un stand OUVERT, non archivé (actif: false : jamais
+  // proposé au retrait sur le site).
+  const [stand] = await db
+    .insert(schema.stands)
+    .values({ code: `TEST-${randomBytes(12).toString("hex")}`, nom: "Essai essais de l'heure (à effacer)", ouvert: true, actif: false })
+    .returning({ id: schema.stands.id });
   const app = new Hono();
   mountIaRoutes(app);
   try {
@@ -200,21 +226,50 @@ test("plus de limite d'essais par jour sur le site (03/12) : la 4e demande du jo
     await db.insert(g).values({ publicId: `${marque}-3`, cartId: autrePanier, ip, model: "gpt-image-2", status: "prete", origine: "site" });
     assert.equal(await essaisDuJourSurLeSite({ cartId: `${marque}-neuf`, customerId: null, ip }), 3);
 
-    // 03/12 (Alexandra : « il faut pas de garde fou là dessus ») : la 4e
-    // demande du jour, depuis le site, n'est plus refusée — plus de 429
-    // « revenez demain ». La photo d'essai n'est pas une image : la création
-    // échoue ensuite, sans rien appeler.
+    // L'heure (08/12) : ni une affiche d'il y a 70 minutes, ni la photo d'un
+    // mur redessinée seule (une tuile), ni le reste écarté plus haut.
+    await db.insert(g).values([
+      {
+        publicId: `${marque}-avant`, cartId: panier, ip, model: "gpt-image-2", status: "prete", origine: "site",
+        createdAt: new Date(Date.now() - 70 * 60_000),
+      },
+      { publicId: `${marque}-tuile`, cartId: panier, ip, model: "gpt-image-2", status: "prete", origine: "site", prompt: `… ${REPERE_TUILE_MUR} …` },
+    ]);
+    assert.equal(await essaisDeLHeureSurLeSite({ cartId: panier, customerId: null, ip: null }), 2);
+    assert.equal(await essaisDeLHeureSurLeSite({ cartId: `${marque}-neuf`, customerId: null, ip }), 3);
+    assert.equal(ESSAIS_PAR_HEURE_SITE, 3);
+
+    // La 4e demande de l'heure, depuis le site (même adresse, autre panier :
+    // une fenêtre privée ne remet pas le compteur à zéro) : refusée, sans
+    // rien écrire. La photo d'essai n'est pas une image : si la demande
+    // passait, la création échouerait ensuite, sans rien appeler.
     await writeFile(resolve(IA_DIR, photo), Buffer.from("photo d'essai"));
+    const lignesDe = async (cle: string) =>
+      Number((await db.select({ n: raw<number>`count(*)::int` }).from(g).where(eq(g.cartId, cle)))[0]?.n ?? 0);
+    const nouveau = `${marque}-fenetre-privee`;
     const r = await app.request("/ia/generer", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Forwarded-For": ip },
-      body: JSON.stringify({ productId: affichePhoto!.id, photo, cartId: panier }),
+      body: JSON.stringify({ productId: affichePhoto!.id, photo, cartId: nouveau }),
     });
-    assert.notEqual(r.status, 429);
-    const corps = (await r.json().catch(() => ({}))) as { limiteDuJour?: boolean };
-    assert.equal(corps.limiteDuJour, undefined);
+    assert.equal(r.status, 429);
+    const corps = (await r.json().catch(() => ({}))) as { limiteDeLHeure?: boolean; limite?: number };
+    assert.equal(corps.limiteDeLHeure, true);
+    assert.equal(corps.limite, 3);
+    assert.equal(await lignesDe(nouveau), 0, "un refus n'écrit rien");
+
+    // La tablette d'un stand ouvert, même adresse, même panier : pas de limite.
+    const s = await app.request("/ia/generer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": ip, "X-Stand": String(stand!.id) },
+      body: JSON.stringify({ productId: affichePhoto!.id, photo, cartId: nouveau }),
+    });
+    assert.notEqual(s.status, 429);
+    const [duStand] = await db.select({ origine: g.origine }).from(g).where(eq(g.cartId, nouveau));
+    assert.equal(duStand?.origine, "stand");
   } finally {
     await db.delete(g).where(or(like(g.publicId, `${marque}-%`), like(g.cartId, `${marque}-%`)));
+    await db.delete(schema.stands).where(eq(schema.stands.id, stand!.id));
     await rm(resolve(IA_DIR, photo), { force: true });
   }
 });

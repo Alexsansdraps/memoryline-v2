@@ -375,7 +375,7 @@ export const ui = {
     "ia.err.rafale":
       "Un peu trop de demandes coup sur coup. Patientez une minute, puis relancez.",
     "ia.err.quota":
-      "Vous avez fait vos 3 essais du jour. Revenez demain pour créer d'autres affiches.",
+      "Vous avez fait vos 3 essais de l'heure. Revenez un peu plus tard pour créer d'autres affiches.",
     "ia.err.plafond":
       "La création d'affiches est momentanément suspendue. Réessayez plus tard, ou écrivez-nous.",
     "ia.err.credit":
@@ -1584,7 +1584,7 @@ export const ui = {
     "ia.err.rafale":
       "That's a few too many requests in a row. Wait a minute, then try again.",
     "ia.err.quota":
-      "You've used your 3 tries for today. Come back tomorrow to create more posters.",
+      "You've used your 3 tries for this hour. Come back a little later to create more posters.",
     "ia.err.plafond":
       "Poster creation is paused for the moment. Try again later, or write to us.",
     "ia.err.credit": "Poster creation is temporarily unavailable. Please try again later, or contact us.",
@@ -2713,7 +2713,7 @@ export const ui = {
     "ia.err.rafale":
       "Etwas zu viele Anfragen hintereinander. Warten Sie eine Minute und starten Sie dann erneut.",
     "ia.err.quota":
-      "Sie haben Ihre 3 Versuche für heute aufgebraucht. Kommen Sie morgen wieder, um weitere Poster zu gestalten.",
+      "Sie haben Ihre 3 Versuche für diese Stunde aufgebraucht. Kommen Sie etwas später wieder, um weitere Poster zu gestalten.",
     "ia.err.plafond":
       "Die Postererstellung ist vorübergehend ausgesetzt. Versuchen Sie es später erneut oder schreiben Sie uns.",
     "ia.err.credit":
@@ -3857,7 +3857,7 @@ export const ui = {
     "ia.err.rafale":
       "Un po' troppe richieste una dopo l'altra. Aspetta un minuto, poi rilancia.",
     "ia.err.quota":
-      "Hai usato i tuoi 3 tentativi di oggi. Torna domani per creare altri poster.",
+      "Hai usato i tuoi 3 tentativi di quest'ora. Torna un po' più tardi per creare altri poster.",
     "ia.err.plafond":
       "La creazione dei poster è sospesa per il momento. Riprova più tardi, oppure scrivici.",
     "ia.err.credit":
@@ -4982,7 +4982,7 @@ export const ui = {
     "ia.err.rafale":
       "Demasiadas peticiones seguidas. Espera un minuto y vuelve a lanzarlo.",
     "ia.err.quota":
-      "Ya has usado tus 3 intentos de hoy. Vuelve mañana para crear más láminas.",
+      "Ya has usado tus 3 intentos de esta hora. Vuelve un poco más tarde para crear más láminas.",
     "ia.err.plafond":
       "La creación de láminas está suspendida por el momento. Inténtalo más tarde, o escríbenos.",
     "ia.err.credit":
@@ -6089,7 +6089,7 @@ export const ui = {
     "ia.err.format": "このファイルは対応する写真ではありません。JPEG、PNG、またはWebPを選んでください。",
     "ia.err.trop_lourde": "写真のサイズが大きすぎます。小さい写真を選んでください。",
     "ia.err.rafale": "短時間にリクエストが集中しています。1分ほど待ってから、もう一度お試しください。",
-    "ia.err.quota": "本日の3回の作成回数を使い切りました。明日また新しいポスターを作成してください。",
+    "ia.err.quota": "この1時間の3回の作成回数を使い切りました。少し時間をおいてから、また新しいポスターを作成してください。",
     "ia.err.plafond": "ポスターの作成を一時的に停止しています。しばらくしてからもう一度お試しいただくか、お問い合わせください。",
     "ia.err.credit": "現在、ポスターを作成できません。後ほどお試しいただくか、お問い合わせください。",
     "ia.err.credit_stand":
@@ -7103,7 +7103,7 @@ export const ui = {
     "ia.err.format": "无法识别此文件为照片。请选择 JPEG、PNG 或 WebP 格式。",
     "ia.err.trop_lourde": "照片文件过大，请换一张较小的。",
     "ia.err.rafale": "请求过于频繁。请等待一分钟后重试。",
-    "ia.err.quota": "您今天的3次尝试已用完。请明天再来制作更多海报。",
+    "ia.err.quota": "您这一小时的3次尝试已用完。请稍后再来制作更多海报。",
     "ia.err.plafond": "海报制作功能暂时暂停。请稍后重试，或给我们留言。",
     "ia.err.credit": "海报制作暂时无法使用。请稍后再试，或联系我们。",
     "ia.err.credit_stand":

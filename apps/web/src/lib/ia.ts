@@ -333,11 +333,14 @@ export async function genererAffiche(entree: {
       const corps = (await reponse.json().catch(() => null)) as { creditEpuise?: boolean } | null;
       if (corps?.creditEpuise) throw new ErreurIA("credit");
     }
-    // Les essais du jour faits, sur le site (27/11) : pas la même phrase que
-    // l'anti-rafale (« patientez une minute »), qui partage le code 429.
+    // Les essais de l'heure faits, sur le site (08/12 ; du jour jusqu'au
+    // 03/12) : pas la même phrase que l'anti-rafale (« patientez une
+    // minute »), qui partage le code 429.
     if (reponse.status === 429) {
-      const corps = (await reponse.json().catch(() => null)) as { limiteDuJour?: boolean } | null;
-      if (corps?.limiteDuJour) throw new ErreurIA("quota");
+      const corps = (await reponse.json().catch(() => null)) as
+        | { limiteDeLHeure?: boolean; limiteDuJour?: boolean }
+        | null;
+      if (corps?.limiteDeLHeure || corps?.limiteDuJour) throw new ErreurIA("quota");
     }
     throw new ErreurIA(causeDuStatut(reponse.status));
   }

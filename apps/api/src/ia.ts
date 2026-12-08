@@ -856,10 +856,22 @@ export async function depenseDuMoisCents(
  * Les essais d'un visiteur du SITE, par jour de Paris (27/11, Alexandra :
  * « bloquer à 3 essais par jour uniquement en mode site pas en mode stand »,
  * « je parle de vos photos en affiche, le truc ia pour les clients »). La
- * tablette du stand n'a pas de limite. Les textes du site disent « 3 »
- * (ia.err.quota, apps/web/src/i18n/ui.ts) : à changer avec eux.
+ * tablette du stand n'a pas de limite. Plus appliqué depuis le 03/12 ;
+ * depuis le 08/12, c'est la limite de l'heure (ESSAIS_PAR_HEURE_SITE).
  */
 export const ESSAIS_PAR_JOUR_SITE = 3;
+
+/**
+ * Les créations d'un visiteur du SITE sur la dernière heure, glissante (08/12,
+ * Alexandra : « bloquer à 3 essais par heure en mode site (pas stand) »,
+ * « uniquement pour les affiches à partir de vos photos ») : la 4e demande
+ * de l'heure est refusée par POST /ia/generer (429, `limiteDeLHeure`), sans
+ * rien écrire ni appeler OpenAI. La tablette du stand n'a pas de limite ; ni
+ * le ciel étoilé, ni les photos du mur passées une à une, ni le recadrage n'y
+ * passent. Les textes du site disent « 3 » (ia.err.quota,
+ * apps/web/src/i18n/ui.ts) : à changer avec eux.
+ */
+export const ESSAIS_PAR_HEURE_SITE = 3;
 
 /** D'où vient une demande d'affiche, telle que l'API la retient. */
 export interface OrigineDemande {
@@ -918,6 +930,45 @@ export async function essaisDuJourSurLeSite(
         ne(g.status, "echec"),
         raw`${g.origine} is distinct from 'stand'`,
         raw`${g.createdAt} >= (date_trunc('day', now() at time zone 'Europe/Paris') at time zone 'Europe/Paris')`,
+        or(...qui),
+      ),
+    );
+  return Number(r?.n ?? 0);
+}
+
+/**
+ * Les affiches qu'un visiteur du site a lancées dans la dernière heure
+ * (08/12, ESSAIS_PAR_HEURE_SITE) : même panier, même compte, ou même adresse
+ * — une fenêtre privée ne remet pas le compteur à zéro. Ni ses échecs (la
+ * faute n'en est pas à lui), ni les affiches du stand, ni les ciels étoilés,
+ * ni les photos du mur redessinées une à une (POST /ia/mur/photo, ses
+ * tuiles) : seules les créations de POST /ia/generer, montage compris.
+ */
+export async function essaisDeLHeureSurLeSite(
+  v: {
+    cartId: string | null;
+    customerId: number | null;
+    ip: string | null;
+  },
+  lecteur: LecteurDepense = db,
+): Promise<number> {
+  const g = schema.aiGenerations;
+  const qui: SQL[] = [];
+  if (v.cartId) qui.push(eq(g.cartId, v.cartId));
+  if (v.customerId) qui.push(eq(g.customerId, v.customerId));
+  // « local » : aucune adresse transmise (développement) ; elle ne désigne personne.
+  if (v.ip && v.ip !== "local") qui.push(eq(g.ip, v.ip));
+  if (!qui.length) return 0;
+  const [r] = await lecteur
+    .select({ n: raw<number>`count(*)::int` })
+    .from(g)
+    .where(
+      and(
+        filtreDuPerimetre("affiches"),
+        ligneNEstPasUneTuile(),
+        ne(g.status, "echec"),
+        raw`${g.origine} is distinct from 'stand'`,
+        raw`${g.createdAt} > now() - interval '1 hour'`,
         or(...qui),
       ),
     );
@@ -2476,7 +2527,7 @@ export function mountIaRoutes(app: Hono): void {
      * le tout ») : le publicId de sa composition (POST /ia/mur, gratuite) ;
      * l'image ENTIÈRE part ici une seule fois au modèle, à la place d'une
      * photo, avec toutes les protections d'une affiche — plafond, rafale,
-     * essais du jour sur le site — et compte pour UN essai.
+     * essais de l'heure sur le site — et compte pour UN essai.
      */
     const murId = typeof body.mur === "string" ? body.mur.trim().slice(0, 100) : "";
 
@@ -2689,11 +2740,20 @@ export function mountIaRoutes(app: Hono): void {
     // Plus de limite d'essais par jour sur le site (03/12, Alexandra : « Vous
     // avez fait vos 3 essais du jour… ça dégage », « il faut pas de garde fou
     // là dessus ») : ni le site ni le stand ne disent plus « revenez demain ».
-    // Restent l'anti-rafale et le plafond du mois (BO › Affiches IA).
-    // essaisDuJourSurLeSite compte toujours, pour qui voudrait la remettre.
+    //
+    // Depuis le 08/12 (« bloquer à 3 essais par heure en mode site (pas
+    // stand) ») : 3 créations par heure glissante sur le site, la tablette
+    // du stand sans limite. Le compte et l'écriture se font sous un même
+    // verrou : deux demandes lancées ensemble ne passent pas toutes deux la
+    // 3e place. Un refus n'écrit rien et n'appelle pas OpenAI.
     const provenance = await origineDeLaDemande(c);
     const publicId = randomUUID();
     const ligne = await db.transaction(async (tx) => {
+      if (provenance.origine === "site") {
+        await tx.execute(raw`select pg_advisory_xact_lock(hashtext(${"ia-essais-du-site"}))`);
+        const deja = await essaisDeLHeureSurLeSite({ cartId, customerId: client?.id ?? null, ip }, tx);
+        if (deja >= ESSAIS_PAR_HEURE_SITE) return "limite" as const;
+      }
       const [l] = await tx
         .insert(schema.aiGenerations)
         .values({
@@ -2713,10 +2773,19 @@ export function mountIaRoutes(app: Hono): void {
         .returning();
       return l ?? null;
     });
+    if (ligne === "limite")
+      return c.json(
+        {
+          error: `Vous avez fait vos ${ESSAIS_PAR_HEURE_SITE} essais de l'heure. Revenez un peu plus tard pour créer d'autres affiches.`,
+          limiteDeLHeure: true,
+          limite: ESSAIS_PAR_HEURE_SITE,
+        },
+        429,
+      );
     if (!ligne) return c.json({ error: "La création de l'affiche a échoué, réessayez." }, 500);
 
     // L'image du montage, posée comme la photo d'une affiche (sourcePath) une
-    // fois l'essai accordé : un refus du jour ne laisse rien sur le disque.
+    // fois l'essai accordé : un refus de l'heure ne laisse rien sur le disque.
     if (photoDuMur) {
       try {
         await writeFile(resolve(IA_DIR, nomPhoto), photoDuMur);
