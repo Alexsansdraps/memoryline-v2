@@ -2,6 +2,7 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
 import { LOCALE_COMPLETE, t, type Langue } from "../i18n/utils.ts";
 import { PUBLIC_API_URL, getCartId } from "../lib/api.ts";
+import { enteteNumeroStand } from "../lib/api-navigateur.ts";
 import { apercuAbsolu } from "../lib/ia.ts";
 import { saisonDeNoel } from "../lib/saison-noel.ts";
 
@@ -863,7 +864,9 @@ export default function CielEtoile(props: CielEtoileProps): JSX.Element {
       };
       const r = await fetch(`${PUBLIC_API_URL}/ia/ciel`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Le numéro du stand sur la tablette (08/12) : l'API note que le ciel
+        // vient du stand, et « En ce moment » le compte au stand.
+        headers: { "Content-Type": "application/json", ...enteteNumeroStand() },
         body: JSON.stringify(
           s === "nuit" && v
             ? {

@@ -59,7 +59,7 @@ export function svgDeLaSilhouette(id: string, couleur = "#2b2b2b"): string | nul
   const h = -s.haut + 4;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${s.gauche - 2} ${s.haut - 2} ${l + 4} ${h}"><path fill="${couleur}" d="${s.d}"/></svg>`;
 }
-import { IA_DIR, MODELE_CIEL, fabriquerApercu, ipDeLaRequete } from "./ia.js";
+import { IA_DIR, MODELE_CIEL, fabriquerApercu, ipDeLaRequete, origineDeLaDemande } from "./ia.js";
 import { clientDeLaRequete } from "./comptes.js";
 
 /** Hauteur du centre de la carte, en fraction de l'image (le filigrane s'y cale). */
@@ -1400,6 +1400,12 @@ export function mountCielRoutes(app: Hono): void {
     const publicId = randomUUID();
     const lieu = String(b.lieu ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 80);
     const client = await clientDeLaRequete(c);
+    // D'où vient le ciel (08/12) : la tablette d'un stand ouvert (en-tête
+    // X-Stand) ou le site, comme une affiche IA. Le ciel ne le notait pas, et
+    // « En ce moment » comptait au site un ciel fait sur la tablette. Rien
+    // d'autre n'en dépend : le ciel reste hors de la limite d'essais
+    // (filtreDuPerimetre, ia.ts).
+    const provenance = await origineDeLaDemande(c);
     // Le thème choisi parmi ceux proposés ; à défaut, le premier.
     const proposes = (await lireThemesCiel()).filter((t) => t.actif !== false);
     const theme =
@@ -1494,6 +1500,8 @@ export function mountCielRoutes(app: Hono): void {
         fullPath: `ia/${nomPleine}`,
         costCents: 0,
         ip,
+        origine: provenance.origine,
+        standId: provenance.standId,
       });
       console.log(
         nuit

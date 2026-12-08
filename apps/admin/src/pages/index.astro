@@ -530,7 +530,9 @@ const teinte = (sens: string) =>
           const qr = d.qrOuverts.site + d.qrOuverts.stand;
           const textes = [
             `${pl(d.paniers.site, "panier")} en cours sur le site, ${d.paniers.stand} au stand`,
-            `${pl(d.creations.site, "affiche")} en création sur le site, ${d.creations.stand} au stand`,
+            // Des écrans, plus des lignes (08/12, en-ce-moment.ts) : un ciel
+            // retouché douze fois reste un écran.
+            `${pl(d.creations.site, "écran")} en train de créer sur le site, ${d.creations.stand} au stand`,
             `${pl(telephones, "téléphone")} relié${telephones > 1 ? "s" : ""}` +
               (qr > telephones ? ` (${pl(qr, "QR code")} ouvert${qr > 1 ? "s" : ""})` : ""),
             `${pl(d.commandes.site, "commande")} passée${d.commandes.site > 1 ? "s" : ""} sur le site, ${d.commandes.stand} au stand`,

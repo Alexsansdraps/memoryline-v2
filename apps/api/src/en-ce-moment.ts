@@ -32,15 +32,23 @@ export function mountEnCeMoment(app: Hono): void {
           where status = 'draft' and stand_id is not null
             and coalesce(last_activity_at, created_at) >= now() - ${fenetre}::interval
         ) as paniers_stand,
-        -- Affiches IA, murs de photos et ciels lancés depuis 15 minutes. Les
-        -- fonds demandés par la boutique (fond_id) ne sont pas des clients.
-        -- Le stand se reconnaît à son origine ou à son stand ; le reste
-        -- (murs et ciels, qui ne la notent pas) compte pour le site.
-        (select count(*)::int from ai_generation
+        -- Les ÉCRANS qui créent depuis 15 minutes (08/12, Alexandra :
+        -- « faudrait compter le nombre d'écran en fait qui modifie »), plus
+        -- les lignes : chaque retouche d'un ciel étoilé, chaque photo d'un
+        -- mur est une ligne, et une seule cliente en faisait « 12 affiches
+        -- en création ». Un écran, c'est un navigateur : son panier (un par
+        -- navigateur, api-navigateur.ts) ; à défaut son compte, son adresse,
+        -- ou la ligne elle-même. Les fonds demandés par la boutique (fond_id)
+        -- ne sont pas des clients. Le stand se reconnaît à son origine ou à
+        -- son stand (le ciel la note aussi depuis le 08/12) ; le reste
+        -- compte pour le site.
+        (select count(distinct coalesce(cart_id, 'client:' || customer_id, 'ip:' || ip, public_id))::int
+          from ai_generation
           where fond_id is null and created_at >= now() - ${fenetre}::interval
             and coalesce(origine, '') <> 'stand' and stand_id is null
         ) as creations_site,
-        (select count(*)::int from ai_generation
+        (select count(distinct coalesce(cart_id, 'client:' || customer_id, 'ip:' || ip, public_id))::int
+          from ai_generation
           where fond_id is null and created_at >= now() - ${fenetre}::interval
             and (origine = 'stand' or stand_id is not null)
         ) as creations_stand,
