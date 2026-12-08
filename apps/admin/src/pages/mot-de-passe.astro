@@ -1,7 +1,10 @@
 ---
 /**
- * Mon mot de passe : chaque compte du back-office change le sien, quel que
- * soit son rôle — un vendeur aussi (middleware.ts lui ouvre cette page).
+ * Mon compte : chaque compte du back-office change son mot de passe et, depuis
+ * le 08/12, son adresse e-mail (Alexandra : « les clients ET les utilisateurs
+ * du BO doivent pouvoir modifier leur adresse email »), quel que soit son
+ * rôle — un vendeur aussi (middleware.ts lui ouvre cette page). L'adresse se
+ * change avec le mot de passe actuel ; la session reste ouverte.
  *
  * La propriétaire peut en plus changer celui de n'importe quel compte depuis
  * BO › Comptes ; les clientes changent le leur depuis « Mon compte » sur le
@@ -18,31 +21,48 @@ const user = Astro.locals.user;
 let flash: string | null = null;
 let flashErreur = false;
 
+/** L'adresse affichée : la nouvelle, juste après l'avoir changée. */
+let monEmail = user?.email ?? "";
+
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
-  const ancien = String(f.get("ancien") ?? "");
-  const nouveau = String(f.get("nouveau") ?? "");
-  const confirmation = String(f.get("confirmation") ?? "");
-  if (nouveau !== confirmation) {
-    flash = "Les deux nouveaux mots de passe ne sont pas identiques.";
-    flashErreur = true;
-  } else if (nouveau.length < MIN) {
-    flash = `Le nouveau mot de passe doit faire au moins ${MIN} caractères.`;
-    flashErreur = true;
-  } else {
+  if (f.get("_action") === "email") {
+    // L'adresse du compte (08/12), avec le mot de passe actuel.
+    const email = String(f.get("email") ?? "").trim().toLowerCase();
+    const motDePasse = String(f.get("motDePasse") ?? "");
     try {
-      await api.changerMonMotDePasse(ancien, nouveau);
-      flash =
-        "Mot de passe changé. Vos autres appareils connectés ont été déconnectés ; celui-ci reste connecté.";
+      const r = await api.changerMonEmail(email, motDePasse);
+      monEmail = r.email;
+      flash = `Adresse changée : vous vous connectez désormais avec ${r.email}.`;
     } catch (e) {
       flash = e instanceof Error ? e.message : String(e);
       flashErreur = true;
+    }
+  } else {
+    const ancien = String(f.get("ancien") ?? "");
+    const nouveau = String(f.get("nouveau") ?? "");
+    const confirmation = String(f.get("confirmation") ?? "");
+    if (nouveau !== confirmation) {
+      flash = "Les deux nouveaux mots de passe ne sont pas identiques.";
+      flashErreur = true;
+    } else if (nouveau.length < MIN) {
+      flash = `Le nouveau mot de passe doit faire au moins ${MIN} caractères.`;
+      flashErreur = true;
+    } else {
+      try {
+        await api.changerMonMotDePasse(ancien, nouveau);
+        flash =
+          "Mot de passe changé. Vos autres appareils connectés ont été déconnectés ; celui-ci reste connecté.";
+      } catch (e) {
+        flash = e instanceof Error ? e.message : String(e);
+        flashErreur = true;
+      }
     }
   }
 }
 ---
 
-<Admin title="Mon mot de passe">
+<Admin title="Mon compte">
   {flash && (
     <p
       class={`mb-4 max-w-md text-sm rounded px-3 py-2 border ${
@@ -54,8 +74,48 @@ if (Astro.request.method === "POST") {
     </p>
   )}
 
+  {/* L'adresse du compte (08/12) : c'est elle qui sert à se connecter. */}
+  <h2 class="mb-2 text-base font-semibold">Mon adresse e-mail</h2>
+  <p class="mb-3 text-sm text-bo-muted max-w-xl">
+    Vous vous connectez avec <strong>{monEmail}</strong>. Pour en changer,
+    tapez la nouvelle et votre mot de passe actuel : cet appareil reste
+    connecté.
+  </p>
+  <form
+    method="POST"
+    class="mb-8 max-w-md space-y-4 bg-bo-surface border border-bo-border rounded-lg p-5"
+  >
+    <input type="hidden" name="_action" value="email" />
+    <label class="block">
+      <span class="text-sm">Nouvelle adresse e-mail</span>
+      <input
+        name="email"
+        type="email"
+        required
+        autocomplete="email"
+        class="mt-1 block w-full border border-bo-border rounded px-2 py-1.5"
+      />
+    </label>
+    <label class="block">
+      <span class="text-sm">Mot de passe actuel</span>
+      <input
+        name="motDePasse"
+        type="password"
+        required
+        autocomplete="current-password"
+        class="mt-1 block w-full border border-bo-border rounded px-2 py-1.5"
+      />
+    </label>
+    <button
+      class="rounded bg-bo-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+    >
+      Changer mon adresse
+    </button>
+  </form>
+
+  <h2 class="mb-2 text-base font-semibold">Mon mot de passe</h2>
   <p class="mb-6 text-sm text-bo-muted max-w-xl">
-    Le mot de passe du compte <strong>{user?.email}</strong>. Une fois changé,
+    Le mot de passe du compte <strong>{monEmail}</strong>. Une fois changé,
     vos autres appareils devront se reconnecter.
     {user?.role === "owner" && (
       <>

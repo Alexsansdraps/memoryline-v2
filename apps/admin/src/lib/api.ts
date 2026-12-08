@@ -3391,6 +3391,12 @@ export function adminApi(request?: Request) {
      */
     changerMonMotDePasse: (ancien: string, nouveau: string) =>
       req<{ ok: boolean }>("POST", "/auth/mot-de-passe", { ancien, nouveau }, cookie),
+    /**
+     * Change l'adresse e-mail du compte CONNECTÉ, quel que soit son rôle
+     * (08/12), avec son mot de passe actuel. Sa session reste ouverte.
+     */
+    changerMonEmail: (email: string, motDePasse: string) =>
+      req<{ ok: boolean; email: string }>("POST", "/auth/email", { email, motDePasse }, cookie),
     upsertUser: (data: {
       id?: number;
       email: string;

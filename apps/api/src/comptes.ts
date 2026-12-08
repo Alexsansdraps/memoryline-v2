@@ -42,6 +42,7 @@ import {
 } from "./commandes.js";
 import {
   courrierBienvenue,
+  courrierEmailModifie,
   courrierMotDePasseModifie,
   courrierReinitialisation,
   envoyer,
@@ -1132,6 +1133,70 @@ export function mountCompteRoutes(app: Hono): void {
       }),
     );
     return c.json({ ok: true });
+  });
+
+  /**
+   * Le client change l'adresse e-mail de son compte (08/12, Alexandra : « les
+   * clients ET les utilisateurs du BO doivent pouvoir modifier leur adresse
+   * email »).
+   *
+   * Le mot de passe actuel est demandé, comme pour en changer : une session
+   * restée ouverte ne doit pas suffire à détourner le compte. L'adresse sert à
+   * se connecter et à recevoir commandes et liens de réinitialisation : un
+   * avis part donc à l'ANCIENNE, qui dit la nouvelle.
+   *
+   * Les codes disent l'erreur sans corps à lire (le site ne lit que le
+   * statut) : 400 adresse invalide, 403 mot de passe faux, 409 adresse déjà
+   * prise par un compte, 422 c'est déjà la sienne.
+   */
+  app.post("/compte/email", async (c) => {
+    const moi = await clientDeLaRequete(c);
+    if (!moi) return c.json({ error: "Non authentifié" }, 401);
+    const b = await c.req.json().catch(() => ({}) as Record<string, unknown>);
+    const email = String(b.email ?? "").trim().toLowerCase();
+    const motDePasse = String(b.motDePasse ?? "");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254)
+      return c.json({ error: "Adresse e-mail invalide" }, 400);
+    const [compte] = await db
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.id, moi.id));
+    if (!compte?.passwordHash || !(await verifyPassword(motDePasse, compte.passwordHash)))
+      return c.json({ error: "Mot de passe actuel incorrect" }, 403);
+    const ancienne = compte.email;
+    if ((ancienne ?? "").toLowerCase() === email)
+      return c.json({ error: "C'est déjà l'adresse du compte" }, 422);
+    // L'index d'unicité ne couvre que les comptes : un conflit lisible plutôt
+    // qu'une erreur Postgres brute.
+    const [pris] = await db
+      .select({ id: schema.customers.id })
+      .from(schema.customers)
+      .where(
+        and(
+          memeEmail(email),
+          isNotNull(schema.customers.passwordHash),
+          ne(schema.customers.id, moi.id),
+        ),
+      );
+    if (pris) return c.json({ error: "Un compte utilise déjà cette adresse" }, 409);
+    const [client] = await db
+      .update(schema.customers)
+      .set({ email })
+      .where(eq(schema.customers.id, moi.id))
+      .returning();
+    const langue = langueDuDestinataire({
+      compte: compte.langue,
+      commande: langueLue(b.langue),
+    });
+    await previenirLeClient(
+      ancienne,
+      courrierEmailModifie({
+        prenomClient: prenomDe(compte, langue),
+        nouvelleAdresse: email,
+        langue,
+      }),
+    );
+    return c.json({ customer: publique(client!) });
   });
 
   /**

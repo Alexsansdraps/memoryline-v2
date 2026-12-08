@@ -383,6 +383,17 @@ export const changerMotDePasse = (
   });
 
 /**
+ * La nouvelle adresse du compte, avec le mot de passe actuel (08/12). L'API
+ * dit l'erreur par son statut : 400 adresse invalide, 403 mot de passe faux,
+ * 409 adresse déjà prise, 422 c'est déjà la sienne. `langue` : celle de la
+ * page, pour l'avis qui part à l'ancienne adresse.
+ */
+export const changerEmail = (
+  astro: ContexteAstro,
+  corps: { email: string; motDePasse: string; langue?: Langue },
+) => appelClient(astro, "/compte/email", { methode: "POST", corps });
+
+/**
  * `langue` : celle de la page. Le courrier part pourtant dans la langue du
  * compte quand le client l'a choisie — c'est l'API qui tranche.
  */

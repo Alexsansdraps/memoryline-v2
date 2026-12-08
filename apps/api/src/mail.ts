@@ -1564,6 +1564,42 @@ export function courrierMotDePasseModifie(d: {
   };
 }
 
+/**
+ * Avis de sécurité : l'adresse e-mail du compte vient de changer (08/12).
+ *
+ * Il part à l'ANCIENNE adresse, la seule qui puisse alerter quelqu'un dont le
+ * compte serait en train de lui échapper : la nouvelle appartient peut-être à
+ * celui qui le prend. Il dit la nouvelle adresse, pour qu'on la reconnaisse
+ * (ou pas), et le seul geste utile : répondre, pour que la boutique remette
+ * l'adresse d'origine.
+ */
+export function courrierEmailModifie(d: {
+  prenomClient: string;
+  /** La nouvelle adresse du compte. */
+  nouvelleAdresse: string;
+  langue?: Langue;
+}): Courrier {
+  const langue = d.langue ?? "fr";
+  const t = tc(langue);
+  return {
+    to: "",
+    subject: t("emailModifie.objet"),
+    html: gabarit(
+      t("commun.bonjour", { prenom: d.prenomClient }),
+      `<p style="margin:0">${texteHtml(langue, "emailModifie.intro", {
+        email: `<strong>${h(d.nouvelleAdresse)}</strong>`,
+      })}</p>
+       <p style="margin:16px 0 0">${texteHtml(langue, "emailModifie.alerte")}</p>
+       <p style="margin:20px 0 0;color:#5b5b54;font-size:14px">${texteHtml(langue, "mdpModifie.avis")}</p>`,
+      langue,
+    ),
+    text:
+      `${t("commun.bonjour", { prenom: d.prenomClient })}\n\n` +
+      t("emailModifie.intro", { email: d.nouvelleAdresse }) +
+      `\n\n${t("emailModifie.alerte")}\n\nMemory Line`,
+  };
+}
+
 export interface RemboursementCourrier {
   prenomClient: string;
   numero: string;

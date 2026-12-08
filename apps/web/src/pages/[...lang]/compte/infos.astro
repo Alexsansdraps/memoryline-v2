@@ -2,6 +2,7 @@
 import CompteCadre from "../../../components/CompteCadre.astro";
 import {
   adresses as lireAdresses,
+  changerEmail,
   changerMotDePasse,
   decouperNom,
   exigerSession,
@@ -59,6 +60,31 @@ if (session.etat === "connecte" && Astro.request.method === "POST") {
       // actuel d'un nouveau trop court — celui-ci étant déjà écarté plus
       // haut, il ne reste que le premier cas.
       erreur = r.statut === 400 ? "compte.err.mdp_actuel" : r.erreur;
+    }
+  } else if (formulaire.get("action") === "email") {
+    // La nouvelle adresse du compte (08/12), avec le mot de passe actuel.
+    // L'API dit l'erreur par son statut seul.
+    const email = texte("email").toLowerCase();
+    const motDePasse = String(formulaire.get("motDePasse") ?? "");
+    if (!email || !motDePasse) erreur = "compte.err.champs";
+    else if (email === (client?.email ?? "").toLowerCase()) erreur = "compte.err.email_identique";
+    else {
+      const r = await changerEmail(Astro, { email, motDePasse, langue });
+      if (r.ok)
+        return rediriger(
+          Astro,
+          `${lien(langue, "/compte/infos")}?enregistre=email`,
+        );
+      erreur =
+        r.statut === 400
+          ? "compte.err.email_invalide"
+          : r.statut === 403
+            ? "compte.err.mdp_actuel"
+            : r.statut === 409
+              ? "compte.err.deja_inscrit"
+              : r.statut === 422
+                ? "compte.err.email_identique"
+                : r.erreur;
     }
   } else {
     // Une valeur qui n'est pas l'une des cinq langues (formulaire trafiqué)
@@ -155,7 +181,9 @@ const champ =
       <p class="mb-6 border border-sage/50 bg-sage/10 px-4 py-3">
         {enregistre === "mdp"
           ? tr("compte.infos.mdp_change")
-          : tr("compte.infos.enregistre")}
+          : enregistre === "email"
+            ? tr("compte.infos.email_change")
+            : tr("compte.infos.enregistre")}
       </p>
     )
   }
@@ -166,8 +194,8 @@ const champ =
         <form method="post" class="space-y-4">
           <label class="block">
             <span class="text-sm font-medium">{tr("compte.email")}</span>
-            {/* L'adresse identifie le compte : elle se change au back-office,
-                pas ici. */}
+            {/* L'adresse identifie le compte : elle se change plus bas, avec
+                le mot de passe (08/12), pas avec le reste. */}
             <input
               type="email"
               value={client.email}
@@ -237,6 +265,43 @@ const champ =
             {tr("compte.infos.enregistrer")}
           </button>
         </form>
+
+        {/* Changer d'adresse (08/12, Alexandra : « les clients ET les
+            utilisateurs du BO doivent pouvoir modifier leur adresse email ») :
+            le mot de passe actuel est demandé, et un avis part à l'ancienne
+            adresse. */}
+        <section class="border-t border-ink/10 pt-8">
+          <h2 class="mb-4 text-2xl">{tr("compte.infos.email_titre")}</h2>
+          <form method="post" class="space-y-4">
+            <input type="hidden" name="action" value="email" />
+            <label class="block">
+              <span class="text-sm font-medium">{tr("compte.infos.email_nouvelle")}</span>
+              <input
+                type="email"
+                name="email"
+                required
+                autocomplete="email"
+                class={champ}
+              />
+            </label>
+            <label class="block">
+              <span class="text-sm font-medium">{tr("compte.infos.mdp_ancien")}</span>
+              <input
+                type="password"
+                name="motDePasse"
+                required
+                autocomplete="current-password"
+                class={champ}
+              />
+            </label>
+            <button
+              type="submit"
+              class="rounded-full bg-ink px-6 py-3 font-medium text-paper transition-colors hover:bg-ink/85"
+            >
+              {tr("compte.infos.email_bouton")}
+            </button>
+          </form>
+        </section>
 
         <section class="border-t border-ink/10 pt-8">
           <h2 class="mb-4 text-2xl">{tr("compte.infos.mdp_titre")}</h2>

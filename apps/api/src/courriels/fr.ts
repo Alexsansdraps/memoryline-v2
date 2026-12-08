@@ -232,6 +232,14 @@ export const fr = {
   "mdpModifie.texteAlerteLien":
     "Si ce n'est pas vous, demandez tout de suite un nouveau mot de passe depuis la page de connexion : {lien}",
 
+  /* --- Adresse e-mail modifiée (08/12) ---------------------------------- */
+
+  "emailModifie.objet": "L'adresse e-mail de votre compte a été modifiée",
+  "emailModifie.intro":
+    "L'adresse e-mail de votre compte Memory Line vient d'être changée depuis votre compte. Nos prochains messages partiront à {email}.",
+  "emailModifie.alerte":
+    "Si vous n'êtes pas à l'origine de ce changement, répondez tout de suite à ce message : nous remettrons votre adresse et vous aiderons à reprendre la main sur votre compte.",
+
   /* --- Réinitialisation du mot de passe ----------------------------------- */
 
   "reinit.objet": "Réinitialiser votre mot de passe",

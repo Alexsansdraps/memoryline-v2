@@ -208,6 +208,14 @@ export const es: Partial<Record<CleCourriel, string>> = {
   "mdpModifie.texteAlerteLien":
     "Si no has sido tú, pide de inmediato una nueva contraseña desde la página de inicio de sesión: {lien}",
 
+  /* --- Adresse e-mail modifiée (08/12) ---------------------------------- */
+
+  "emailModifie.objet": "Se ha cambiado la dirección de correo de tu cuenta",
+  "emailModifie.intro":
+    "La dirección de correo de tu cuenta Memory Line se acaba de cambiar desde tu cuenta. Nuestros próximos mensajes se enviarán a {email}.",
+  "emailModifie.alerte":
+    "Si no has hecho tú este cambio, responde enseguida a este mensaje: restableceremos tu dirección y te ayudaremos a recuperar el control de tu cuenta.",
+
   /* --- Réinitialisation du mot de passe ----------------------------------- */
 
   "reinit.objet": "Restablece tu contraseña",

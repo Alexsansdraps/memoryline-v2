@@ -209,6 +209,14 @@ export const en: Partial<Record<CleCourriel, string>> = {
   "mdpModifie.texteAlerteLien":
     "If this wasn't you, request a new password straight away from the log-in page: {lien}",
 
+  /* --- Adresse e-mail modifiée (08/12) ---------------------------------- */
+
+  "emailModifie.objet": "Your account email address has been changed",
+  "emailModifie.intro":
+    "The email address of your Memory Line account has just been changed from your account. Our next messages will go to {email}.",
+  "emailModifie.alerte":
+    "If you didn't make this change, reply to this message straight away: we'll restore your address and help you regain control of your account.",
+
   /* --- Réinitialisation du mot de passe ----------------------------------- */
 
   "reinit.objet": "Reset your password",

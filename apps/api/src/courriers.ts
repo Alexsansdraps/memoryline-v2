@@ -25,6 +25,7 @@ import {
   courrierExpediee,
   courrierFacture,
   courrierMotDePasseModifie,
+  courrierEmailModifie,
   courrierCarteCadeau,
   courrierPreteAuStand,
   courrierPreteAuRetrait,
@@ -143,6 +144,7 @@ type IdModele =
   | "panier-abandonne"
   | "bienvenue"
   | "mot-de-passe-modifie"
+  | "email-modifie"
   | "reinitialisation";
 
 interface Modele {
@@ -233,6 +235,13 @@ const MODELES: Modele[] = [
     nom: "Mot de passe modifié",
     quand:
       "Avis de sécurité, dès qu'un mot de passe change : depuis le compte, ou par un lien de réinitialisation.",
+    besoinCommande: false,
+  },
+  {
+    id: "email-modifie",
+    nom: "Adresse e-mail modifiée",
+    quand:
+      "Avis de sécurité, envoyé à l'ancienne adresse quand un client change celle de son compte (08/12).",
     besoinCommande: false,
   },
   {
@@ -714,6 +723,12 @@ function rendre(
         prenomClient: prenom,
         parReinitialisation: true,
         lien: `${ORIGINE}${cheminSite(langue, "/compte/mot-de-passe-oublie")}`,
+      });
+    case "email-modifie":
+      return courrierEmailModifie({
+        langue,
+        prenomClient: prenom,
+        nouvelleAdresse: "camille.nouvelle@exemple.fr",
       });
     case "reinitialisation":
       // Le jeton d'un vrai lien ne vit qu'une heure et n'existe que pour la

@@ -351,7 +351,7 @@ const badgeCaisse =
           <div class="flex flex-wrap gap-x-4 gap-y-1">
             {Astro.locals.user && (
               <a href={url("/mot-de-passe")} class="text-white/80 hover:text-white">
-                Mon mot de passe
+                Mon compte
               </a>
             )}
             <form method="POST" action={url("/logout")}>
@@ -496,7 +496,7 @@ const badgeCaisse =
             {Astro.locals.user && <span class="hidden lg:inline">{Astro.locals.user.email}</span>}
             {Astro.locals.user && (
               <a href={url("/mot-de-passe")} class="hidden text-bo-accent hover:underline md:inline">
-                Mon mot de passe
+                Mon compte
               </a>
             )}
             <form method="POST" action={url("/logout")} class="hidden md:block">

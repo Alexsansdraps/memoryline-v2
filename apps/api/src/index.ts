@@ -2526,6 +2526,52 @@ app.post("/auth/mot-de-passe", async (c) => {
   return c.json({ ok: true });
 });
 
+/**
+ * Chacun change SON adresse e-mail, quel que soit son rôle (08/12, Alexandra :
+ * « les clients ET les utilisateurs du BO doivent pouvoir modifier leur
+ * adresse email »). Hors de « /admin/* » pour la même raison que le mot de
+ * passe : un vendeur n'y a que des lectures, mais son adresse est à lui.
+ *
+ * Le mot de passe actuel est demandé, et ses mauvais essais comptent avec
+ * ceux de la connexion. La session reste ouverte : elle tient au compte, pas
+ * à son adresse. Les journaux gardent l'adresse de l'époque.
+ */
+app.post("/auth/email", async (c) => {
+  const user = await validateSession(getCookie(c, SESSION_COOKIE));
+  if (!user) return c.json({ error: "Non authentifié" }, 401);
+  const ip = clientIp(c);
+  if (loginRateLimited(ip))
+    return c.json({ error: "Trop de tentatives, réessayez plus tard" }, 429);
+  const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const email = String(b.email ?? "").trim().toLowerCase();
+  const motDePasse = String(b.motDePasse ?? "");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254)
+    return c.json({ error: "Cette adresse e-mail n'est pas valide." }, 400);
+  const [compte] = await db
+    .select({ email: schema.adminUsers.email, passwordHash: schema.adminUsers.passwordHash })
+    .from(schema.adminUsers)
+    .where(eq(schema.adminUsers.id, user.adminUserId));
+  if (!compte || !(await verifyPassword(motDePasse, compte.passwordHash))) {
+    noteFailedLogin(ip);
+    return c.json({ error: "Le mot de passe actuel n'est pas le bon." }, 400);
+  }
+  if (compte.email.toLowerCase() === email)
+    return c.json({ error: "C'est déjà l'adresse de votre compte." }, 400);
+  // Archivés compris : un compte rangé garde son adresse réservée (index
+  // unique), et le dire vaut mieux qu'une erreur Postgres brute.
+  const [pris] = await db
+    .select({ id: schema.adminUsers.id })
+    .from(schema.adminUsers)
+    .where(sqlOp`lower(${schema.adminUsers.email}) = ${email}`);
+  if (pris)
+    return c.json({ error: "Un autre compte du back-office utilise déjà cette adresse." }, 409);
+  await db
+    .update(schema.adminUsers)
+    .set({ email })
+    .where(eq(schema.adminUsers.id, user.adminUserId));
+  return c.json({ ok: true, email });
+});
+
 app.get("/auth/me", async (c) => {
   const user = await validateSession(getCookie(c, SESSION_COOKIE));
   if (!user) return c.json({ user: null }, 401);
