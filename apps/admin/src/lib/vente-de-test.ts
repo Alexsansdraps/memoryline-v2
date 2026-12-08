@@ -46,8 +46,8 @@ export function compteRenduMiseEnTest(r: {
     n <= 0
       ? "Aucune vente n'a été annulée."
       : n === 1
-        ? "1 vente annulée : elle ne compte plus dans vos chiffres et se range dans l'onglet « Annulées », d'où vous pourrez la supprimer. Aucun courriel n'est parti."
-        : `${n} ventes annulées : elles ne comptent plus dans vos chiffres et se rangent dans l'onglet « Annulées », d'où vous pourrez les supprimer. Aucun courriel n'est parti.`;
+        ? "1 vente annulée : elle ne compte plus dans vos chiffres et se range dans l'onglet « Annulées/supprimées », d'où vous pourrez la supprimer. Aucun courriel n'est parti."
+        : `${n} ventes annulées : elles ne comptent plus dans vos chiffres et se rangent dans l'onglet « Annulées/supprimées », d'où vous pourrez les supprimer. Aucun courriel n'est parti.`;
   const ecartees = r.ecartees ?? [];
   if (!ecartees.length) return passees;
   // Deux ventes refusées pour la même raison ne la font pas lire deux fois.

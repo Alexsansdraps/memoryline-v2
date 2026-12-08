@@ -1120,11 +1120,16 @@ const chezStripe = paiement?.provider === "stripe" ? paiement.externalRef : null
                 // Au stand (26/11), « Remettre à imprimer » ne se confirme
                 // pas : rien n'a voyagé, aucun courriel ne part, et « Marquer
                 // terminée » le défait aussitôt.
+                // Hors du stand, chaque passage se confirme (08/12, Alexandra :
+                // « surtout il faut une confirmation », après « Livrée »
+                // cliquée par erreur), en disant s'il écrit au client.
                 const confirmer = courrier
                   ? `Passer la commande à « ${e.libelle} » ? ${ANNONCE_COURRIER[courrier]}`
                   : p.ok && !p.inchange && p.annulerExpeditions && parcoursT !== "stand"
                     ? `Revenir à « ${e.libelle} » ? Les expéditions enregistrées seront annulées (aucun courriel ne part).`
-                    : null;
+                    : p.ok && !p.inchange && parcoursT !== "stand"
+                      ? `${arriere ? "Revenir" : "Passer la commande"} à « ${e.libelle} » ? Aucun courriel n'est envoyé au client.`
+                      : null;
                 // Les mots du geste, au stand (26/11, Alexandra : « qu'on
                 // doive le faire soit dans la commande soit sur la liste ») :
                 // « Marquer terminée », et pour l'erreur « Remettre à

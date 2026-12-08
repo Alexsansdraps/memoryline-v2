@@ -156,7 +156,10 @@ const ONGLETS: {
         // test et mets plutôt annulées ») : plus d'onglet « Test » à part.
         {
           cle: "annulees",
-          label: "Annulées",
+          // « Annulées/supprimées » (08/12, Alexandra : « annulées =>
+          // annulées/supprimées ») : c'est d'ici qu'une vente annulée se
+          // supprime. Une supprimée n'y reste pas : elle n'existe plus.
+          label: "Annulées/supprimées",
           filtres: { etape: "annulee" },
         },
         // Les essais faits sur la tablette, mis en test par la sélection
@@ -347,28 +350,88 @@ const CLASSE_TON: Record<string, string> = {
   en_cours: "bg-sky-100 text-sky-900",
   fait: "bg-green-100 text-green-900",
 };
+/** Une étape du menu d'une ligne (08/12). */
+interface ChoixEtape {
+  etape: string;
+  libelle: string;
+  actuelle: boolean;
+  /** Choisissable : une étape d'après que le passage accepte. */
+  possible: boolean;
+  /** Pourquoi elle ne se choisit pas (survol). */
+  raison?: string;
+  /** Ce que le passage fait, dit avant de le faire. */
+  confirme?: string;
+}
 /**
- * Le statut d'une ligne et l'étape d'après, s'il y en a une à proposer d'un
- * clic. Une reprise de Shopify (sans étape) garde l'ancien libellé.
+ * Le statut d'une ligne et les étapes qu'on peut lui choisir. Une reprise de
+ * Shopify (sans étape) garde l'ancien libellé.
+ *
+ * 08/12 (Alexandra, après une commande passée « Livrée » d'un clic par
+ * erreur : « surtout il faut une confirmation », « plutôt un bouton avec le
+ * statut sélectionné dans le select », « les trucs déjà passés sont grisés »,
+ * « les trucs qu'on peut sélectionner sont avec une confirme qui explique ») :
+ * toutes les étapes du parcours, l'actuelle choisie, les passées grisées, et
+ * chaque étape d'après avec ce que le passage fait. Revenir en arrière se fait
+ * sur la fiche, qui connaît le bordereau.
  */
 function statutDeLaLigne(o: OrderRow) {
   if (!o.etapeTraitement || !o.parcours) return null;
   const parcours = o.parcours as ParcoursTraitement;
   const etape = o.etapeTraitement as EtapeTraitement;
   const rang = rangEtape(parcours, etape);
-  const suivante = rang === null ? undefined : ETAPES_DU_PARCOURS[parcours][Math.floor(rang) + 1];
-  const passage = suivante ? passageEtape(parcours, etape, suivante) : null;
+  const texte = libelleEtape(etape, parcours);
+  const choix: ChoixEtape[] = [];
+  if (rang !== null) {
+    ETAPES_DU_PARCOURS[parcours].forEach((e, i) => {
+      const libelle = libelleEtape(e, parcours);
+      // « En partie » se constate sans se choisir : elle s'intercale, choisie,
+      // entre les étapes passées et celles d'après.
+      if (!Number.isInteger(rang) && i === Math.ceil(rang))
+        choix.push({ etape, libelle: texte, actuelle: true, possible: false });
+      if (i < rang) {
+        choix.push({
+          etape: e,
+          libelle: `✓ ${libelle}`,
+          actuelle: false,
+          possible: false,
+          raison: "Étape déjà passée. Pour revenir en arrière, passez par la fiche de la commande.",
+        });
+        return;
+      }
+      if (i === rang) {
+        choix.push({ etape: e, libelle, actuelle: true, possible: false });
+        return;
+      }
+      const p = passageEtape(parcours, etape, e);
+      if (!p.ok || p.inchange) {
+        choix.push({ etape: e, libelle, actuelle: false, possible: false, raison: p.ok ? undefined : p.raison });
+        return;
+      }
+      const articles = !p.expedier
+        ? null
+        : parcours === "retrait"
+          ? "Les articles restants sont marqués remis au client."
+          : "Les articles restants sont marqués partis, avec le suivi du bordereau SendCloud s'il y en a un, sinon sans suivi (pour en saisir un, passez par la fiche de la commande).";
+      choix.push({
+        etape: e,
+        libelle: p.courrier ? `${libelle} ✉` : libelle,
+        actuelle: false,
+        possible: true,
+        confirme: [
+          `${o.number} : passer de « ${texte} » à « ${libelle} » ?`,
+          p.courrier ? ANNONCE_COURRIER[p.courrier] : "Aucun courriel n'est envoyé au client.",
+          articles,
+          "Pour revenir en arrière ensuite, il faudra passer par la fiche de la commande.",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      });
+    });
+  }
   return {
-    texte: libelleEtape(etape, parcours),
+    texte,
     classe: CLASSE_TON[etape === "a_encaisser" ? "a_faire" : tonEtape(etape)]!,
-    suivante:
-      suivante && passage?.ok && !passage.inchange
-        ? {
-            etape: suivante,
-            libelle: libelleEtape(suivante, parcours),
-            courrier: passage.courrier ? ANNONCE_COURRIER[passage.courrier] : null,
-          }
-        : null,
+    choix: choix.some((c) => c.possible) ? choix : [],
   };
 }
 const filtreActif =
@@ -618,8 +681,8 @@ const filtreActif =
             <button
               type="button"
               data-bulk="test"
-              data-confirme="Annuler les ventes sélectionnées ? C'est sans retour : elles sortent des chiffres et de la liste, et se rangent dans l'onglet « Annulées », d'où vous pourrez les supprimer. Aucun courriel."
-              title="Annulées sans courriel, hors des chiffres, rangées dans l'onglet « Annulées »."
+              data-confirme="Annuler les ventes sélectionnées ? C'est sans retour : elles sortent des chiffres et de la liste, et se rangent dans l'onglet « Annulées/supprimées », d'où vous pourrez les supprimer. Aucun courriel."
+              title="Annulées sans courriel, hors des chiffres, rangées dans l'onglet « Annulées/supprimées »."
               class="rounded border border-bo-border bg-bo-surface px-3 py-1.5 hover:bg-bo-bg"
             >
               Annuler ces ventes
@@ -811,7 +874,41 @@ const filtreActif =
                     Plus de statut au stand (08/12, Alexandra : « enlève les
                     statuts dans les commandes salons ») : la colonne n'y
                     garde que ses boutons. */}
-                {channel === "salon" ? null : statut ? (
+                {channel === "salon" ? null : statut && estProprietaire && statut.choix.length ? (
+                  // Le statut se change dans son menu, puis « Valider » : rien
+                  // ne part sans la confirmation qui dit ce que fait le
+                  // passage (08/12, après « Livrée » cliquée par erreur).
+                  <form method="POST" class="flex flex-wrap items-center gap-1" data-etape-ligne>
+                    <input type="hidden" name="_action" value="etape" />
+                    <input type="hidden" name="id" value={o.id} />
+                    <input type="hidden" name="numero" value={o.number} />
+                    <select
+                      name="etape"
+                      aria-label={`Statut de ${o.number}`}
+                      class={`rounded-full border-0 py-0.5 pl-2 pr-6 text-xs ${statut.classe}`}
+                    >
+                      {statut.choix.map((c) => (
+                        <option
+                          value={c.etape}
+                          selected={c.actuelle}
+                          disabled={!c.possible && !c.actuelle}
+                          title={c.raison}
+                          data-confirme={c.confirme}
+                          class={c.possible || c.actuelle ? "text-bo-ink" : "text-bo-muted"}
+                        >
+                          {c.libelle}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      class="rounded border border-bo-border px-2 py-0.5 text-xs hover:bg-bo-bg disabled:cursor-not-allowed disabled:opacity-40"
+                      disabled
+                      title="Choisissez d'abord une autre étape dans le menu."
+                    >
+                      Valider
+                    </button>
+                  </form>
+                ) : statut ? (
                   <span
                     class={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ${statut.classe}`}
                   >
@@ -835,31 +932,9 @@ const filtreActif =
                     juste possibilité d'annuler en statut stand c'est tout ») :
                     « Annuler… », plus bas, est la seule action de statut de
                     la ligne. */}
-                {/* L'étape d'après, d'un clic : l'action du matin. Pas au
-                    stand (26/11, puis 08/12 : seule l'annulation y reste). */}
-                {estProprietaire && channel !== "salon" && statut?.suivante && (
-                  <form
-                    method="POST"
-                    class="mt-1"
-                    data-confirmer={
-                      statut.suivante.courrier
-                        ? `${o.number} → « ${statut.suivante.libelle} » ? ${statut.suivante.courrier}`
-                        : undefined
-                    }
-                  >
-                    <input type="hidden" name="_action" value="etape" />
-                    <input type="hidden" name="id" value={o.id} />
-                    <input type="hidden" name="numero" value={o.number} />
-                    <input type="hidden" name="etape" value={statut.suivante.etape} />
-                    <button
-                      class="rounded border border-bo-border px-2 py-0.5 text-xs hover:bg-bo-bg"
-                      title={statut.suivante.courrier ?? "Aucun courriel."}
-                    >
-                      → {statut.suivante.libelle}
-                      {statut.suivante.courrier ? " ✉" : ""}
-                    </button>
-                  </form>
-                )}
+                {/* Le bouton « → étape d'après » d'un clic a cédé la place au
+                    menu du statut, plus haut (08/12). Pas au stand (26/11,
+                    puis 08/12 : seule l'annulation y reste). */}
                 {/* Une vente du stand (19/11) : Margaux l'annule si le client
                     ne paie pas, ou la supprime (essais), sans ouvrir la fiche. */}
                 {estProprietaire && channel === "salon" && !o.number?.startsWith("SHOP-") && o.etapeTraitement !== "annulee" && o.etapeTraitement !== "panier" && (
@@ -1225,7 +1300,28 @@ const filtreActif =
   });
   cases().forEach((c) => c.addEventListener("change", rafraichir));
 
-  // « → Envoyée ✉ » d'une ligne : l'étape qui écrit au client se confirme.
+  // Le menu du statut d'une ligne (08/12) : « Valider » ne s'allume que pour
+  // une autre étape que l'actuelle, et rien ne part sans la confirmation qui
+  // dit ce que fait le passage (courriel, articles marqués partis).
+  document.querySelectorAll("form[data-etape-ligne]").forEach((f) => {
+    const menu = f.querySelector("select");
+    const valider = f.querySelector("button");
+    const actuelle = menu.value;
+    menu.addEventListener("change", () => {
+      valider.disabled = menu.value === actuelle;
+    });
+    f.addEventListener("submit", (e) => {
+      const choisie = menu.selectedOptions[0];
+      const texte = choisie?.getAttribute("data-confirme");
+      if (menu.value === actuelle || !texte || !confirm(texte)) {
+        e.preventDefault();
+        return;
+      }
+      valider.disabled = true;
+    });
+  });
+
+  // Les autres gestes d'une ligne qui se confirment (annuler, supprimer).
   document.querySelectorAll("form[data-confirmer]").forEach((f) => {
     f.addEventListener("submit", (e) => {
       if (!confirm(f.getAttribute("data-confirmer"))) e.preventDefault();
