@@ -239,7 +239,20 @@ const teinte = (sens: string) =>
       <ul data-lignes class="mt-2 space-y-1 text-sm">
         <li class="text-bo-muted">Lecture…</li>
       </ul>
-      <p data-maj class="mt-2 pb-1 text-xs text-bo-muted"></p>
+      {/* « Actualiser » (08/12, Alexandra : « ajoute un btn pour actualiser
+          la vérification si possible ») : relit tout de suite, sans attendre
+          les 30 secondes. Hors du résumé : un clic dans le résumé replierait
+          l'encadré. */}
+      <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">
+        <p data-maj class="text-xs text-bo-muted"></p>
+        <button
+          type="button"
+          data-actualiser
+          class="rounded border border-bo-border px-2 py-0.5 text-xs hover:bg-bo-bg disabled:opacity-60"
+        >
+          Actualiser
+        </button>
+      </div>
     </details>
   )}
 
@@ -552,6 +565,17 @@ const teinte = (sens: string) =>
             maj.textContent = `Mise à jour impossible à ${heure(new Date())} : nouvel essai dans 30 secondes.`;
           }
         }
+
+        // « Actualiser » (08/12) : relu tout de suite, le bouton en attente le
+        // temps de la lecture pour qu'un double clic ne la lance pas deux fois.
+        const actualiser = boite.querySelector("[data-actualiser]");
+        actualiser?.addEventListener("click", async () => {
+          actualiser.disabled = true;
+          actualiser.textContent = "Lecture…";
+          await relire();
+          actualiser.disabled = false;
+          actualiser.textContent = "Actualiser";
+        });
 
         if (premiereLecture) afficher(premiereLecture);
         else relire();
