@@ -2479,6 +2479,43 @@ export const connexionGoogle = pgTable("connexion_google", {
 });
 
 /**
+ * Les clés d'accès des comptes clients (09/12, Alexandra : « clé d'accès c
+ * bien en + ») : se connecter avec Face ID, son empreinte ou le code de son
+ * téléphone, sans mot de passe (WebAuthn, apps/api/src/cles-acces.ts).
+ *
+ * Une ligne par clé créée depuis « Mes informations ». La base ne garde que
+ * la clé PUBLIQUE : la clé privée ne quitte jamais l'appareil de la cliente,
+ * et une fuite de cette table n'ouvre aucun compte. Supprimée avec le compte.
+ */
+export const clesAcces = pgTable(
+  "cle_acces",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    /** L'identifiant de la clé, donné par l'appareil (base64url). */
+    identifiant: text("identifiant").notNull(),
+    /** La clé publique, au format SPKI (base64url). */
+    clePublique: text("cle_publique").notNull(),
+    /** L'algorithme COSE : -7 (ES256), -257 (RS256) ou -8 (Ed25519). */
+    algorithme: integer("algorithme").notNull(),
+    /** Le compteur de signatures de l'appareil (0 pour les clés synchronisées). */
+    compteur: bigint("compteur", { mode: "number" }).default(0).notNull(),
+    /** Comment joindre l'appareil (« internal », « hybrid »…), séparés par des virgules. */
+    transports: text("transports"),
+    /** « iPhone », « Mac », « Windows »… : lu dans le navigateur à la création. */
+    nom: text("nom"),
+    creeLe: timestamp("cree_le", { withTimezone: true }).defaultNow().notNull(),
+    utiliseLe: timestamp("utilise_le", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("cle_acces_identifiant_uniq").on(t.identifiant),
+    index("cle_acces_customer_idx").on(t.customerId),
+  ],
+);
+
+/**
  * Réglages clé/valeur : contenu et paramètres éditables par la cliente sans
  * toucher au code (textes de la home, promo "2 min", liens, etc.).
  * `value` en JSONB pour accepter texte, nombre, objet…

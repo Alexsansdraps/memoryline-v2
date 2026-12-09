@@ -1,0 +1,88 @@
+---
+/**
+ * « Se connecter avec une clé d'accès » (09/12, Alexandra : « clé d'accès c
+ * bien en + »), sous le formulaire de la page Connexion : Face ID,
+ * l'empreinte ou le code du téléphone, sans rien taper. La clé se crée
+ * d'abord, connectée, dans « Mes informations ».
+ *
+ * Caché tant que le script n'a pas vu que le navigateur sait faire, et
+ * jamais sur la tablette du stand : une clé d'accès n'a rien à faire sur un
+ * écran partagé.
+ */
+import { t, type Langue } from "../i18n/utils.ts";
+
+interface Props {
+  langue: Langue;
+  /** Où aller une fois connectée (déjà contrôlé par retourSur). */
+  destination: string;
+}
+const { langue, destination } = Astro.props;
+const tr = t(langue);
+const actif = !Astro.locals.stand;
+---
+
+{
+  actif && (
+    <div
+      data-cle-acces-connexion
+      data-destination={destination}
+      data-msg-echec={tr("compte.cle.echec")}
+      data-msg-inconnue={tr("compte.cle.inconnue")}
+      hidden
+      class="mt-4"
+    >
+      <button
+        type="button"
+        class="flex w-full items-center justify-center gap-3 rounded-full border border-ink/55 px-6 py-3 font-medium transition-colors hover:bg-ink/5 disabled:opacity-50"
+      >
+        {/* Une clé : le dessin que les systèmes eux-mêmes montrent pour les clés d'accès. */}
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="8" cy="15" r="4" />
+          <path d="m10.85 12.15 8.65-8.65" />
+          <path d="m18 5 2 2" />
+          <path d="m15 8 2 2" />
+        </svg>
+        <span>{tr("compte.cle.connexion")}</span>
+      </button>
+      <p data-message role="alert" hidden class="mt-3 text-sm text-terracotta-deep" />
+    </div>
+  )
+}
+
+<script>
+  import { clesAccesPossibles, connexionParCle } from "../lib/cle-acces-navigateur.ts";
+
+  document.querySelectorAll<HTMLElement>("[data-cle-acces-connexion]").forEach((bloc) => {
+    if (!clesAccesPossibles()) return;
+    const bouton = bloc.querySelector("button");
+    const message = bloc.querySelector<HTMLElement>("[data-message]");
+    if (!bouton || !message) return;
+    const seConnecter = connexionParCle();
+    bloc.hidden = false;
+    bouton.addEventListener("click", async () => {
+      bouton.disabled = true;
+      message.hidden = true;
+      const issue = await seConnecter();
+      if (issue === "ok") {
+        window.location.assign(bloc.dataset.destination || "/compte");
+        return;
+      }
+      bouton.disabled = false;
+      // Fenêtre fermée par la personne : rien à lui dire.
+      if (issue === "annule") return;
+      message.textContent =
+        (issue === "inconnue" ? bloc.dataset.msgInconnue : bloc.dataset.msgEchec) ?? "";
+      message.hidden = false;
+    });
+  });
+</script>

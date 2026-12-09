@@ -127,6 +127,7 @@ import { mountRedirections } from "./redirections-ecran.js";
 import { redirectionsPeutEtreChangees, versionDesRedirections } from "./redirections.js";
 import { mountCompteRoutes } from "./comptes.js";
 import { mountConnexionGoogle } from "./connexion-google.js";
+import { mountClesAcces } from "./cles-acces.js";
 import { mountAnalytiqueRoutes } from "./analytique.js";
 import {
   mountOrdreAffichageRoutes,
@@ -2743,6 +2744,7 @@ mountPaiementsReglages(app);
 mountCompteRoutes(app);
 // Se connecter avec Google (08/12) : /compte/google, /debut et /retour.
 mountConnexionGoogle(app);
+mountClesAcces(app);
 
 mountConfiguratorRoutes(app);
 

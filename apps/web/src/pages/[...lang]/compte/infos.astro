@@ -1,13 +1,17 @@
 ---
 import CompteCadre from "../../../components/CompteCadre.astro";
+import ClesAccesCompte from "../../../components/ClesAccesCompte.astro";
 import {
   adresses as lireAdresses,
   changerEmail,
   changerMotDePasse,
+  clesAcces as lireClesAcces,
   decouperNom,
   exigerSession,
   majInfos,
   rediriger,
+  supprimerCleAcces,
+  type CleAccesDuCompte,
   type Client,
 } from "../../../lib/compte.ts";
 import {
@@ -86,6 +90,16 @@ if (session.etat === "connecte" && Astro.request.method === "POST") {
                 ? "compte.err.email_identique"
                 : r.erreur;
     }
+  } else if (formulaire.get("action") === "supprimer-cle") {
+    // Une clé d'accès retirée du compte (09/12) : elle reste sur l'appareil,
+    // mais n'ouvre plus rien.
+    const r = await supprimerCleAcces(Astro, Number(formulaire.get("cle")));
+    if (r.ok)
+      return rediriger(
+        Astro,
+        `${lien(langue, "/compte/infos")}?enregistre=cle-supprimee#cles-acces`,
+      );
+    erreur = r.erreur;
   } else {
     // Une valeur qui n'est pas l'une des cinq langues (formulaire trafiqué)
     // ne part pas : la langue déjà choisie reste ce qu'elle était.
@@ -157,6 +171,10 @@ if (client && !telAffiche) {
 const langueRetenue = client?.langue;
 const langueCourriels: Langue = estLangue(langueRetenue) ? langueRetenue : langue;
 
+/* Les clés d'accès du compte (09/12) ; jamais sur la tablette du stand. */
+const avecClesAcces = !!client && !Astro.locals.stand;
+const cles: CleAccesDuCompte[] = avecClesAcces ? await lireClesAcces(Astro) : [];
+
 const enregistre = Astro.url.searchParams.get("enregistre");
 const champ =
   "mt-1 w-full border-0 border-b border-ink/55 bg-transparent px-0 py-3 focus:border-terracotta focus:outline-none";
@@ -183,7 +201,11 @@ const champ =
           ? tr("compte.infos.mdp_change")
           : enregistre === "email"
             ? tr("compte.infos.email_change")
-            : tr("compte.infos.enregistre")}
+            : enregistre === "cle"
+              ? tr("compte.cle.creee_ok")
+              : enregistre === "cle-supprimee"
+                ? tr("compte.cle.supprimee_ok")
+                : tr("compte.infos.enregistre")}
       </p>
     )
   }
@@ -365,6 +387,8 @@ const champ =
             </button>
           </form>
         </section>
+
+        {avecClesAcces && <ClesAccesCompte langue={langue} cles={cles} />}
       </div>
     )
   }

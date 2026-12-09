@@ -368,6 +368,24 @@ export async function connexionGoogleActive(astro: ContexteAstro): Promise<boole
   return r.ok && r.donnees?.actif === true;
 }
 
+/** Une clé d'accès du compte (09/12), telle que « Mes informations » la liste. */
+export interface CleAccesDuCompte {
+  id: number;
+  /** « iPhone », « Mac »… ; null si le navigateur ne le disait pas. */
+  nom: string | null;
+  creeLe: string;
+  utiliseLe: string | null;
+}
+
+/** Les clés d'accès du compte connecté ; liste vide si l'API ne répond pas. */
+export async function clesAcces(astro: ContexteAstro): Promise<CleAccesDuCompte[]> {
+  const r = await appel<{ cles?: CleAccesDuCompte[] }>(astro, "/compte/cle-acces");
+  return r.ok && Array.isArray(r.donnees?.cles) ? r.donnees.cles : [];
+}
+
+export const supprimerCleAcces = (astro: ContexteAstro, id: number) =>
+  appel<{ ok: boolean }>(astro, "/compte/cle-acces/supprimer", { methode: "POST", corps: { id } });
+
 export const majInfos = (
   astro: ContexteAstro,
   corps: {

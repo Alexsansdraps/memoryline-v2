@@ -1,6 +1,7 @@
 ---
 import CompteCadre from "../../../components/CompteCadre.astro";
 import BoutonGoogle from "../../../components/BoutonGoogle.astro";
+import BoutonCleAcces from "../../../components/BoutonCleAcces.astro";
 import {
   estLangue,
   langueDepuisParam,
@@ -103,6 +104,9 @@ const champ =
       {tr("compte.connexion.bouton")}
     </button>
   </form>
+
+  {/* Se connecter avec une clé d'accès (09/12), sans rien taper. */}
+  <BoutonCleAcces langue={langue} destination={apresConnexion()} />
 
   <p class="mt-4 text-sm">
     <a

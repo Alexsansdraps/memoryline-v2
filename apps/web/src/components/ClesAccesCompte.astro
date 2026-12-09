@@ -1,0 +1,108 @@
+---
+/**
+ * La section « Clés d'accès » de « Mes informations » (09/12, Alexandra :
+ * « clé d'accès c bien en + ») : les clés du compte, le bouton qui en crée
+ * une sur l'appareil où l'on est, et la suppression de chacune.
+ *
+ * La création passe par le script (l'appareil doit la confirmer : Face ID,
+ * empreinte, code) ; la suppression est un simple formulaire, traité par la
+ * page (action « supprimer-cle »).
+ */
+import type { CleAccesDuCompte } from "../lib/compte.ts";
+import { lien, t, type Langue } from "../i18n/utils.ts";
+
+interface Props {
+  langue: Langue;
+  cles: CleAccesDuCompte[];
+}
+const { langue, cles } = Astro.props;
+const tr = t(langue);
+
+/** « 9 déc. 2026 », dans la langue de la page. */
+const date = (iso: string) =>
+  new Date(iso).toLocaleDateString(langue, { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
+---
+
+<section id="cles-acces" class="border-t border-ink/10 pt-8">
+  <h2 class="mb-4 text-2xl">{tr("compte.cle.titre")}</h2>
+  <p class="mb-4 text-sm text-ink-soft">{tr("compte.cle.intro")}</p>
+
+  {
+    cles.length > 0 && (
+      <ul class="mb-4 divide-y divide-ink/10 border-y border-ink/10">
+        {cles.map((cle) => (
+          <li class="flex items-center justify-between gap-4 py-3">
+            <span>
+              <span class="font-medium">{cle.nom ?? tr("compte.cle.appareil")}</span>
+              <span class="block text-xs text-ink-soft">
+                {tr("compte.cle.creee")} {date(cle.creeLe)}
+              </span>
+            </span>
+            <form method="post">
+              <input type="hidden" name="action" value="supprimer-cle" />
+              <input type="hidden" name="cle" value={cle.id} />
+              <button type="submit" class="text-sm underline underline-offset-4 hover:text-terracotta">
+                {tr("compte.cle.supprimer")}
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  <div
+    data-cle-acces-creation
+    data-apres={`${lien(langue, "/compte/infos")}?enregistre=cle#cles-acces`}
+    data-msg-echec={tr("compte.cle.echec_creation")}
+    data-msg-deja={tr("compte.cle.deja")}
+    data-msg-incompatible={tr("compte.cle.incompatible")}
+  >
+    <button
+      type="button"
+      class="rounded-full bg-ink px-6 py-3 font-medium text-paper transition-colors hover:bg-ink/85 disabled:opacity-50"
+    >
+      {tr("compte.cle.creer")}
+    </button>
+    <p data-message role="alert" hidden class="mt-3 text-sm text-terracotta-deep" />
+  </div>
+</section>
+
+<script>
+  import { clesAccesPossibles, creationDeCle } from "../lib/cle-acces-navigateur.ts";
+
+  document.querySelectorAll<HTMLElement>("[data-cle-acces-creation]").forEach((bloc) => {
+    const bouton = bloc.querySelector("button");
+    const message = bloc.querySelector<HTMLElement>("[data-message]");
+    if (!bouton || !message) return;
+    const dire = (texte: string | undefined) => {
+      message.textContent = texte ?? "";
+      message.hidden = false;
+    };
+    // Navigateur qui ne sait pas faire : on le dit, plutôt qu'un bouton qui ne fait rien.
+    if (!clesAccesPossibles()) {
+      bouton.hidden = true;
+      dire(bloc.dataset.msgIncompatible);
+      return;
+    }
+    const creer = creationDeCle();
+    bouton.addEventListener("click", async () => {
+      bouton.disabled = true;
+      message.hidden = true;
+      const issue = await creer();
+      if (issue === "ok") {
+        window.location.assign(bloc.dataset.apres || window.location.pathname);
+        return;
+      }
+      bouton.disabled = false;
+      if (issue === "annule") return;
+      dire(
+        issue === "deja"
+          ? bloc.dataset.msgDeja
+          : issue === "incompatible"
+            ? bloc.dataset.msgIncompatible
+            : bloc.dataset.msgEchec,
+      );
+    });
+  });
+</script>
